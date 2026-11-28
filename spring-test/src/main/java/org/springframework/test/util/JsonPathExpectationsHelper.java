@@ -1,34 +1,30 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.util;
 
+import java.lang.reflect.Type;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
+import com.jayway.jsonpath.Configuration;
+import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
+import com.jayway.jsonpath.TypeRef;
+import com.jayway.jsonpath.spi.mapper.MappingProvider;
+import org.hamcrest.CoreMatchers;
 import org.hamcrest.Matcher;
+import org.hamcrest.MatcherAssert;
+import org.jspecify.annotations.Nullable;
 
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.Assert;
+import org.springframework.util.ClassUtils;
 import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
-
-import static org.hamcrest.MatcherAssert.*;
-import static org.hamcrest.core.IsInstanceOf.*;
-import static org.springframework.test.util.AssertionErrors.*;
 
 /**
  * A helper class for applying assertions via JSON path expressions.
@@ -40,6 +36,7 @@ import static org.springframework.test.util.AssertionErrors.*;
  * @author Juergen Hoeller
  * @author Craig Andrews
  * @author Sam Brannen
+ * @author Stephane Nicoll
  * @since 3.2
  */
 public class JsonPathExpectationsHelper {
@@ -48,17 +45,42 @@ public class JsonPathExpectationsHelper {
 
 	private final JsonPath jsonPath;
 
+	private final Configuration configuration;
+
+	/**
+	 * Construct a new {@code JsonPathExpectationsHelper} using the
+	 * {@linkplain Configuration#defaultConfiguration() default configuration}.
+	 * @param expression the {@link JsonPath} expression; never {@code null} or empty
+	 * @since 6.2
+	 */
+	public JsonPathExpectationsHelper(String expression) {
+		this(expression, (Configuration) null);
+	}
+
+	/**
+	 * Construct a new {@code JsonPathExpectationsHelper}.
+	 * @param expression the {@link JsonPath} expression; never {@code null} or empty
+	 * @param configuration the {@link Configuration} to use or {@code null} to use the
+	 * {@linkplain Configuration#defaultConfiguration() default configuration}
+	 * @since 6.2
+	 */
+	public JsonPathExpectationsHelper(String expression, @Nullable Configuration configuration) {
+		Assert.hasText(expression, "expression must not be null or empty");
+		this.expression = expression;
+		this.jsonPath = JsonPath.compile(this.expression);
+		this.configuration = (configuration != null) ? configuration : Configuration.defaultConfiguration();
+	}
 
 	/**
 	 * Construct a new {@code JsonPathExpectationsHelper}.
 	 * @param expression the {@link JsonPath} expression; never {@code null} or empty
 	 * @param args arguments to parameterize the {@code JsonPath} expression with,
 	 * using formatting specifiers defined in {@link String#format(String, Object...)}
+	 * @deprecated in favor of calling {@link String#formatted(Object...)} upfront
 	 */
+	@Deprecated(since = "6.2", forRemoval = true)
 	public JsonPathExpectationsHelper(String expression, Object... args) {
-		Assert.hasText(expression, "expression must not be null or empty");
-		this.expression = String.format(expression, args);
-		this.jsonPath = JsonPath.compile(this.expression);
+		this(expression.formatted(args), (Configuration) null);
 	}
 
 
@@ -69,9 +91,9 @@ public class JsonPathExpectationsHelper {
 	 * @param matcher the matcher with which to assert the result
 	 */
 	@SuppressWarnings("unchecked")
-	public <T> void assertValue(String content, Matcher<T> matcher) {
+	public <T> void assertValue(String content, Matcher<? super T> matcher) {
 		T value = (T) evaluateJsonPath(content);
-		assertThat("JSON path \"" + this.expression + "\"", value, matcher);
+		MatcherAssert.assertThat("JSON path \"" + this.expression + "\"", value, matcher);
 	}
 
 	/**
@@ -80,13 +102,29 @@ public class JsonPathExpectationsHelper {
 	 * matching numbers reliably for example coercing an integer into a double.
 	 * @param content the JSON content
 	 * @param matcher the matcher with which to assert the result
-	 * @param targetType a the expected type of the resulting value
+	 * @param targetType the expected type of the resulting value
 	 * @since 4.3.3
 	 */
-	@SuppressWarnings("unchecked")
-	public <T> void assertValue(String content, Matcher<T> matcher, Class<T> targetType) {
-		T value = (T) evaluateJsonPath(content, targetType);
-		assertThat("JSON path \"" + this.expression + "\"", value, matcher);
+	public <T> void assertValue(String content, Matcher<? super T> matcher, Class<T> targetType) {
+		T value = evaluateJsonPath(content, targetType);
+		MatcherAssert.assertThat("JSON path \"" + this.expression + "\"", value, matcher);
+	}
+
+	/**
+	 * An overloaded variant of {@link #assertValue(String, Matcher)} that also
+	 * accepts a target type for the resulting value that allows generic types
+	 * to be defined.
+	 * <p>This must be used with a {@link Configuration} that defines a more
+	 * elaborate {@link MappingProvider} as the default one cannot handle
+	 * generic types.
+	 * @param content the JSON content
+	 * @param matcher the matcher with which to assert the result
+	 * @param targetType the expected type of the resulting value
+	 * @since 6.2
+	 */
+	public <T> void assertValue(String content, Matcher<? super T> matcher, ParameterizedTypeReference<T> targetType) {
+		T value = evaluateJsonPath(content, targetType);
+		MatcherAssert.assertThat("JSON path \"" + this.expression + "\"", value, matcher);
 	}
 
 	/**
@@ -95,25 +133,32 @@ public class JsonPathExpectationsHelper {
 	 * @param content the JSON content
 	 * @param expectedValue the expected value
 	 */
-	public void assertValue(String content, Object expectedValue) {
+	public void assertValue(String content, @Nullable Object expectedValue) {
 		Object actualValue = evaluateJsonPath(content);
-		if ((actualValue instanceof List) && !(expectedValue instanceof List)) {
-			@SuppressWarnings("rawtypes")
-			List actualValueList = (List) actualValue;
+		if ((actualValue instanceof List<?> actualValueList) && !(expectedValue instanceof List)) {
 			if (actualValueList.isEmpty()) {
-				fail("No matching value at JSON path \"" + this.expression + "\"");
+				AssertionErrors.fail("No matching value at JSON path \"" + this.expression + "\"");
 			}
 			if (actualValueList.size() != 1) {
-				fail("Got a list of values " + actualValue + " instead of the expected single value " + expectedValue);
+				AssertionErrors.fail("Got a list of values " + actualValue +
+						" instead of the expected single value " + expectedValue);
 			}
 			actualValue = actualValueList.get(0);
 		}
-		else if (actualValue != null && expectedValue != null) {
-			if (!actualValue.getClass().equals(expectedValue.getClass())) {
+		else if (actualValue != null && expectedValue != null &&
+				!actualValue.getClass().equals(expectedValue.getClass())) {
+			try {
 				actualValue = evaluateJsonPath(content, expectedValue.getClass());
 			}
+			catch (AssertionError error) {
+				String message = String.format(
+					"At JSON path \"%s\", value <%s> of type <%s> cannot be converted to type <%s>",
+					this.expression, actualValue, ClassUtils.getDescriptiveType(actualValue),
+					ClassUtils.getDescriptiveType(expectedValue));
+				throw new AssertionError(message, error.getCause());
+			}
 		}
-		assertEquals("JSON path \"" + this.expression + "\"", expectedValue, actualValue);
+		AssertionErrors.assertEquals("JSON path \"" + this.expression + "\"", expectedValue, actualValue);
 	}
 
 	/**
@@ -124,7 +169,7 @@ public class JsonPathExpectationsHelper {
 	 */
 	public void assertValueIsString(String content) {
 		Object value = assertExistsAndReturn(content);
-		assertThat(failureReason("a string", value), value, instanceOf(String.class));
+		MatcherAssert.assertThat(failureReason("a string", value), value, CoreMatchers.instanceOf(String.class));
 	}
 
 	/**
@@ -135,7 +180,7 @@ public class JsonPathExpectationsHelper {
 	 */
 	public void assertValueIsBoolean(String content) {
 		Object value = assertExistsAndReturn(content);
-		assertThat(failureReason("a boolean", value), value, instanceOf(Boolean.class));
+		MatcherAssert.assertThat(failureReason("a boolean", value), value, CoreMatchers.instanceOf(Boolean.class));
 	}
 
 	/**
@@ -146,7 +191,7 @@ public class JsonPathExpectationsHelper {
 	 */
 	public void assertValueIsNumber(String content) {
 		Object value = assertExistsAndReturn(content);
-		assertThat(failureReason("a number", value), value, instanceOf(Number.class));
+		MatcherAssert.assertThat(failureReason("a number", value), value, CoreMatchers.instanceOf(Number.class));
 	}
 
 	/**
@@ -156,7 +201,7 @@ public class JsonPathExpectationsHelper {
 	 */
 	public void assertValueIsArray(String content) {
 		Object value = assertExistsAndReturn(content);
-		assertThat(failureReason("an array", value), value, instanceOf(List.class));
+		MatcherAssert.assertThat(failureReason("an array", value), value, CoreMatchers.instanceOf(List.class));
 	}
 
 	/**
@@ -167,15 +212,16 @@ public class JsonPathExpectationsHelper {
 	 */
 	public void assertValueIsMap(String content) {
 		Object value = assertExistsAndReturn(content);
-		assertThat(failureReason("a map", value), value, instanceOf(Map.class));
+		MatcherAssert.assertThat(failureReason("a map", value), value, CoreMatchers.instanceOf(Map.class));
 	}
 
 	/**
 	 * Evaluate the JSON path expression against the supplied {@code content}
-	 * and assert that a non-null value exists at the given path.
-	 * <p>If the JSON path expression is not
+	 * and assert that a non-null value, possibly an empty array or map, exists
+	 * at the given path.
+	 * <p>Note that if the JSON path expression is not
 	 * {@linkplain JsonPath#isDefinite() definite}, this method asserts
-	 * that the value at the given path is not <em>empty</em>.
+	 * that the list of values at the given path is not <em>empty</em>.
 	 * @param content the JSON content
 	 */
 	public void exists(String content) {
@@ -184,10 +230,10 @@ public class JsonPathExpectationsHelper {
 
 	/**
 	 * Evaluate the JSON path expression against the supplied {@code content}
-	 * and assert that a value does not exist at the given path.
-	 * <p>If the JSON path expression is not
+	 * and assert that a non-null value does not exist at the given path.
+	 * <p>Note that if the JSON path expression is not
 	 * {@linkplain JsonPath#isDefinite() definite}, this method asserts
-	 * that the value at the given path is <em>empty</em>.
+	 * that the list of values at the given path is <em>empty</em>.
 	 * @param content the JSON content
 	 */
 	public void doesNotExist(String content) {
@@ -199,11 +245,11 @@ public class JsonPathExpectationsHelper {
 			return;
 		}
 		String reason = failureReason("no value", value);
-		if (pathIsIndefinite() && value instanceof List) {
-			assertTrue(reason, ((List<?>) value).isEmpty());
+		if (pathIsIndefinite() && value instanceof List<?> list) {
+			AssertionErrors.assertTrue(reason, list.isEmpty());
 		}
 		else {
-			assertTrue(reason, (value == null));
+			AssertionErrors.assertTrue(reason, (value == null));
 		}
 	}
 
@@ -216,7 +262,7 @@ public class JsonPathExpectationsHelper {
 	 */
 	public void assertValueIsEmpty(String content) {
 		Object value = evaluateJsonPath(content);
-		assertTrue(failureReason("an empty value", value), ObjectUtils.isEmpty(value));
+		AssertionErrors.assertTrue(failureReason("an empty value", value), ObjectUtils.isEmpty(value));
 	}
 
 	/**
@@ -228,46 +274,144 @@ public class JsonPathExpectationsHelper {
 	 */
 	public void assertValueIsNotEmpty(String content) {
 		Object value = evaluateJsonPath(content);
-		assertTrue(failureReason("a non-empty value", value), !ObjectUtils.isEmpty(value));
+		AssertionErrors.assertTrue(failureReason("a non-empty value", value), !ObjectUtils.isEmpty(value));
 	}
 
-	private String failureReason(String expectedDescription, Object value) {
+	/**
+	 * Evaluate the JSON path expression against the supplied {@code content}
+	 * and assert that a value, possibly {@code null}, exists.
+	 * <p>If the JSON path expression is not
+	 * {@linkplain JsonPath#isDefinite() definite}, this method asserts
+	 * that the list of values at the given path is not <em>empty</em>.
+	 * @param content the JSON content
+	 * @since 5.0.3
+	 */
+	public void hasJsonPath(String content) {
+		Object value = evaluateJsonPath(content);
+		if (pathIsIndefinite() && value instanceof List<?> list) {
+			String message = "No values for JSON path \"" + this.expression + "\"";
+			AssertionErrors.assertTrue(message, !list.isEmpty());
+		}
+	}
+
+	/**
+	 * Evaluate the JSON path expression against the supplied {@code content}
+	 * and assert that a value, including {@code null} values, does not exist
+	 * at the given path.
+	 * <p>If the JSON path expression is not
+	 * {@linkplain JsonPath#isDefinite() definite}, this method asserts
+	 * that the list of values at the given path is <em>empty</em>.
+	 * @param content the JSON content
+	 * @since 5.0.3
+	 */
+	public void doesNotHaveJsonPath(String content) {
+		Object value;
+		try {
+			value = evaluateJsonPath(content);
+		}
+		catch (AssertionError ex) {
+			return;
+		}
+		if (pathIsIndefinite() && value instanceof List<?> list) {
+			AssertionErrors.assertTrue(failureReason("no values", value), list.isEmpty());
+		}
+		else {
+			AssertionErrors.fail(failureReason("no value", value));
+		}
+	}
+
+	private String failureReason(String expectedDescription, @Nullable Object value) {
 		return String.format("Expected %s at JSON path \"%s\" but found: %s", expectedDescription, this.expression,
 				ObjectUtils.nullSafeToString(StringUtils.quoteIfString(value)));
 	}
 
-	private Object evaluateJsonPath(String content) {
-		String message = "No value at JSON path \"" + this.expression + "\"";
+	/**
+	 * Evaluate the JSON path and return the resulting value.
+	 * @param content the content to evaluate against
+	 * @return the result of the evaluation
+	 * @throws AssertionError if the evaluation fails
+	 */
+	public @Nullable Object evaluateJsonPath(String content) {
 		try {
-			return this.jsonPath.read(content);
+			return this.jsonPath.read(content, this.configuration);
 		}
 		catch (Throwable ex) {
-			throw new AssertionError(message, ex);
+			throw new AssertionError("No value at JSON path \"" + this.expression + "\"", ex);
 		}
 	}
 
-	private Object evaluateJsonPath(String content, Class<?> targetType) {
-		String message = "No value at JSON path \"" + this.expression + "\"";
-		try {
-			return JsonPath.parse(content).read(this.expression, targetType);
-		}
-		catch (Throwable ex) {
-			throw new AssertionError(message, ex);
-		}
+	/**
+	 * Variant of {@link #evaluateJsonPath(String)} with a target type.
+	 * <p>This can be useful for matching numbers reliably for example coercing an
+	 * integer into a double or when the configured {@link MappingProvider} can
+	 * handle more complex object structures.
+	 * @param content the content to evaluate against
+	 * @param targetType the requested target type
+	 * @return the result of the evaluation
+	 * @throws AssertionError if the evaluation fails
+	 */
+	public <T> T evaluateJsonPath(String content, Class<T> targetType) {
+		return evaluateExpression(content, context -> context.read(this.expression, targetType));
 	}
 
-	private Object assertExistsAndReturn(String content) {
+	/**
+	 * Variant of {@link #evaluateJsonPath(String)} with a target type that has
+	 * generics.
+	 * <p>This must be used with a {@link Configuration} that defines a more
+	 * elaborate {@link MappingProvider} as the default one cannot handle
+	 * generic types.
+	 * @param content the content to evaluate against
+	 * @param targetType the requested target type
+	 * @return the result of the evaluation
+	 * @throws AssertionError if the evaluation fails
+	 * @since 6.2
+	 */
+	public <T> T evaluateJsonPath(String content, ParameterizedTypeReference<T> targetType) {
+		return evaluateExpression(content, context ->
+				context.read(this.expression, new TypeRefAdapter<>(targetType)));
+	}
+
+	private @Nullable Object assertExistsAndReturn(String content) {
 		Object value = evaluateJsonPath(content);
 		String reason = "No value at JSON path \"" + this.expression + "\"";
-		assertTrue(reason, value != null);
-		if (pathIsIndefinite() && value instanceof List) {
-			assertTrue(reason, !((List<?>) value).isEmpty());
+		AssertionErrors.assertTrue(reason, value != null);
+		if (pathIsIndefinite() && value instanceof List<?> list) {
+			AssertionErrors.assertTrue(reason, !list.isEmpty());
 		}
 		return value;
 	}
 
 	private boolean pathIsIndefinite() {
 		return !this.jsonPath.isDefinite();
+	}
+
+	private <T> T evaluateExpression(String content, Function<DocumentContext, T> action) {
+		try {
+			DocumentContext context = JsonPath.parse(content, this.configuration);
+			return action.apply(context);
+		}
+		catch (Throwable ex) {
+			String message = "Failed to evaluate JSON path \"" + this.expression + "\"";
+			throw new AssertionError(message, ex);
+		}
+	}
+
+
+	/**
+	 * Adapt JSONPath {@link TypeRef} to {@link ParameterizedTypeReference}.
+	 */
+	private static final class TypeRefAdapter<T> extends TypeRef<T> {
+
+		private final Type type;
+
+		TypeRefAdapter(ParameterizedTypeReference<T> typeReference) {
+			this.type = typeReference.getType();
+		}
+
+		@Override
+		public Type getType() {
+			return this.type;
+		}
 	}
 
 }

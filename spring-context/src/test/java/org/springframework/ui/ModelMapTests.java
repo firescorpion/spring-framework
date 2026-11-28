@@ -1,24 +1,11 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.ui;
 
 import java.io.Serializable;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -27,174 +14,179 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
-import org.junit.Test;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.aop.framework.ProxyFactory;
-import org.springframework.tests.sample.beans.TestBean;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.StringUtils;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /**
  * @author Rick Evans
  * @author Juergen Hoeller
  * @author Chris Beams
  */
-public class ModelMapTests {
+class ModelMapTests {
 
 	@Test
-	public void testNoArgCtorYieldsEmptyModel() throws Exception {
-		assertEquals(0, new ModelMap().size());
+	void noArgCtorYieldsEmptyModel() {
+		assertThat(new ModelMap()).isEmpty();
 	}
 
 	/*
 	 * SPR-2185 - Null model assertion causes backwards compatibility issue
 	 */
 	@Test
-	public void testAddNullObjectWithExplicitKey() throws Exception {
+	void addNullObjectWithExplicitKey() {
 		ModelMap model = new ModelMap();
 		model.addAttribute("foo", null);
-		assertTrue(model.containsKey("foo"));
-		assertNull(model.get("foo"));
+		assertThat(model.containsKey("foo")).isTrue();
+		assertThat(model.get("foo")).isNull();
 	}
 
 	/*
 	 * SPR-2185 - Null model assertion causes backwards compatibility issue
 	 */
 	@Test
-	public void testAddNullObjectViaCtorWithExplicitKey() throws Exception {
+	void addNullObjectViaCtorWithExplicitKey() {
 		ModelMap model = new ModelMap("foo", null);
-		assertTrue(model.containsKey("foo"));
-		assertNull(model.get("foo"));
+		assertThat(model.containsKey("foo")).isTrue();
+		assertThat(model.get("foo")).isNull();
 	}
 
 	@Test
-	public void testNamedObjectCtor() throws Exception {
+	void namedObjectCtor() {
 		ModelMap model = new ModelMap("foo", "bing");
-		assertEquals(1, model.size());
+		assertThat(model).hasSize(1);
 		String bing = (String) model.get("foo");
-		assertNotNull(bing);
-		assertEquals("bing", bing);
+		assertThat(bing).isNotNull();
+		assertThat(bing).isEqualTo("bing");
 	}
 
 	@Test
-	public void testUnnamedCtorScalar() throws Exception {
+	void unnamedCtorScalar() {
 		ModelMap model = new ModelMap("foo", "bing");
-		assertEquals(1, model.size());
+		assertThat(model).hasSize(1);
 		String bing = (String) model.get("foo");
-		assertNotNull(bing);
-		assertEquals("bing", bing);
+		assertThat(bing).isNotNull();
+		assertThat(bing).isEqualTo("bing");
 	}
 
 	@Test
-	public void testOneArgCtorWithScalar() throws Exception {
+	void oneArgCtorWithScalar() {
 		ModelMap model = new ModelMap("bing");
-		assertEquals(1, model.size());
+		assertThat(model).hasSize(1);
 		String string = (String) model.get("string");
-		assertNotNull(string);
-		assertEquals("bing", string);
+		assertThat(string).isNotNull();
+		assertThat(string).isEqualTo("bing");
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	public void testOneArgCtorWithNull() {
+	@Test
+	void oneArgCtorWithNull() {
 		//Null model arguments added without a name being explicitly supplied are not allowed
-		new ModelMap(null);
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				new ModelMap(null));
 	}
 
 	@Test
-	public void testOneArgCtorWithCollection() throws Exception {
+	void oneArgCtorWithCollection() {
 		ModelMap model = new ModelMap(new String[]{"foo", "boing"});
-		assertEquals(1, model.size());
+		assertThat(model).hasSize(1);
 		String[] strings = (String[]) model.get("stringList");
-		assertNotNull(strings);
-		assertEquals(2, strings.length);
-		assertEquals("foo", strings[0]);
-		assertEquals("boing", strings[1]);
+		assertThat(strings).isNotNull();
+		assertThat(strings).hasSize(2);
+		assertThat(strings[0]).isEqualTo("foo");
+		assertThat(strings[1]).isEqualTo("boing");
 	}
 
 	@Test
-	public void testOneArgCtorWithEmptyCollection() throws Exception {
+	void oneArgCtorWithEmptyCollection() {
 		ModelMap model = new ModelMap(new HashSet<>());
 		// must not add if collection is empty...
-		assertEquals(0, model.size());
+		assertThat(model).isEmpty();
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	public void testAddObjectWithNull() throws Exception {
+	@Test
+	void addObjectWithNull() {
 		// Null model arguments added without a name being explicitly supplied are not allowed
 		ModelMap model = new ModelMap();
-		model.addAttribute(null);
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				model.addAttribute(null));
 	}
 
 	@Test
-	public void testAddObjectWithEmptyArray() throws Exception {
+	void addObjectWithEmptyArray() {
 		ModelMap model = new ModelMap(new int[]{});
-		assertEquals(1, model.size());
+		assertThat(model).hasSize(1);
 		int[] ints = (int[]) model.get("intList");
-		assertNotNull(ints);
-		assertEquals(0, ints.length);
+		assertThat(ints).isNotNull();
+		assertThat(ints).isEmpty();
 	}
 
 	@Test
-	public void testAddAllObjectsWithNullMap() throws Exception {
+	void addAllObjectsWithNullMap() {
 		ModelMap model = new ModelMap();
 		model.addAllAttributes((Map<String, ?>) null);
-		assertEquals(0, model.size());
+		assertThat(model).isEmpty();
 	}
 
 	@Test
-	public void testAddAllObjectsWithNullCollection() throws Exception {
+	void addAllObjectsWithNullCollection() {
 		ModelMap model = new ModelMap();
 		model.addAllAttributes((Collection<Object>) null);
-		assertEquals(0, model.size());
+		assertThat(model).isEmpty();
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	public void testAddAllObjectsWithSparseArrayList() throws Exception {
+	@Test
+	void addAllObjectsWithSparseArrayList() {
 		// Null model arguments added without a name being explicitly supplied are not allowed
 		ModelMap model = new ModelMap();
 		ArrayList<String> list = new ArrayList<>();
 		list.add("bing");
 		list.add(null);
-		model.addAllAttributes(list);
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				model.addAllAttributes(list));
 	}
 
 	@Test
-	public void testAddMap() throws Exception {
+	void addMap() {
 		Map<String, String> map = new HashMap<>();
 		map.put("one", "one-value");
 		map.put("two", "two-value");
 		ModelMap model = new ModelMap();
 		model.addAttribute(map);
-		assertEquals(1, model.size());
+		assertThat(model).hasSize(1);
 		String key = StringUtils.uncapitalize(ClassUtils.getShortName(map.getClass()));
-		assertTrue(model.containsKey(key));
+		assertThat(model.containsKey(key)).isTrue();
 	}
 
 	@Test
-	public void testAddObjectNoKeyOfSameTypeOverrides() throws Exception {
+	void addObjectNoKeyOfSameTypeOverrides() {
 		ModelMap model = new ModelMap();
 		model.addAttribute("foo");
 		model.addAttribute("bar");
-		assertEquals(1, model.size());
+		assertThat(model).hasSize(1);
 		String bar = (String) model.get("string");
-		assertEquals("bar", bar);
+		assertThat(bar).isEqualTo("bar");
 	}
 
 	@Test
-	public void testAddListOfTheSameObjects() throws Exception {
+	void addListOfTheSameObjects() {
 		List<TestBean> beans = new ArrayList<>();
 		beans.add(new TestBean("one"));
 		beans.add(new TestBean("two"));
 		beans.add(new TestBean("three"));
 		ModelMap model = new ModelMap();
 		model.addAllAttributes(beans);
-		assertEquals(1, model.size());
+		assertThat(model).hasSize(1);
 	}
 
 	@Test
-	public void testMergeMapWithOverriding() throws Exception {
+	void mergeMapWithOverriding() {
 		Map<String, TestBean> beans = new HashMap<>();
 		beans.put("one", new TestBean("one"));
 		beans.put("two", new TestBean("two"));
@@ -202,40 +194,40 @@ public class ModelMapTests {
 		ModelMap model = new ModelMap();
 		model.put("one", new TestBean("oneOld"));
 		model.mergeAttributes(beans);
-		assertEquals(3, model.size());
-		assertEquals("oneOld", ((TestBean) model.get("one")).getName());
+		assertThat(model).hasSize(3);
+		assertThat(((TestBean) model.get("one")).getName()).isEqualTo("oneOld");
 	}
 
 	@Test
-	public void testInnerClass() throws Exception {
+	void innerClass() {
 		ModelMap map = new ModelMap();
 		SomeInnerClass inner = new SomeInnerClass();
 		map.addAttribute(inner);
-		assertSame(inner, map.get("someInnerClass"));
+		assertThat(map.get("someInnerClass")).isSameAs(inner);
 	}
 
 	@Test
-	public void testInnerClassWithTwoUpperCaseLetters() throws Exception {
+	void innerClassWithTwoUpperCaseLetters() {
 		ModelMap map = new ModelMap();
 		UKInnerClass inner = new UKInnerClass();
 		map.addAttribute(inner);
-		assertSame(inner, map.get("UKInnerClass"));
+		assertThat(map.get("UKInnerClass")).isSameAs(inner);
 	}
 
 	@Test
-	public void testAopCglibProxy() throws Exception {
+	void aopCglibProxy() {
 		ModelMap map = new ModelMap();
 		ProxyFactory factory = new ProxyFactory();
 		SomeInnerClass val = new SomeInnerClass();
 		factory.setTarget(val);
 		factory.setProxyTargetClass(true);
 		map.addAttribute(factory.getProxy());
-		assertTrue(map.containsKey("someInnerClass"));
-		assertEquals(val, map.get("someInnerClass"));
+		assertThat(map.containsKey("someInnerClass")).isTrue();
+		assertThat(val).isEqualTo(map.get("someInnerClass"));
 	}
 
 	@Test
-	public void testAopJdkProxy() throws Exception {
+	void aopJdkProxy() {
 		ModelMap map = new ModelMap();
 		ProxyFactory factory = new ProxyFactory();
 		Map<?, ?> target = new HashMap<>();
@@ -243,11 +235,11 @@ public class ModelMapTests {
 		factory.addInterface(Map.class);
 		Object proxy = factory.getProxy();
 		map.addAttribute(proxy);
-		assertSame(proxy, map.get("map"));
+		assertThat(map.get("map")).isSameAs(proxy);
 	}
 
 	@Test
-	public void testAopJdkProxyWithMultipleInterfaces() throws Exception {
+	void aopJdkProxyWithMultipleInterfaces() {
 		ModelMap map = new ModelMap();
 		Map<?, ?> target = new HashMap<>();
 		ProxyFactory factory = new ProxyFactory();
@@ -258,40 +250,35 @@ public class ModelMapTests {
 		factory.addInterface(Map.class);
 		Object proxy = factory.getProxy();
 		map.addAttribute(proxy);
-		assertSame(proxy, map.get("map"));
+		assertThat(map.get("map")).isSameAs(proxy);
 	}
 
 	@Test
-	public void testAopJdkProxyWithDetectedInterfaces() throws Exception {
+	void aopJdkProxyWithDetectedInterfaces() {
 		ModelMap map = new ModelMap();
 		Map<?, ?> target = new HashMap<>();
 		ProxyFactory factory = new ProxyFactory(target);
 		Object proxy = factory.getProxy();
 		map.addAttribute(proxy);
-		assertSame(proxy, map.get("map"));
+		assertThat(map.get("map")).isSameAs(proxy);
 	}
 
 	@Test
-	public void testRawJdkProxy() throws Exception {
+	void rawJdkProxy() {
 		ModelMap map = new ModelMap();
 		Object proxy = Proxy.newProxyInstance(
 				getClass().getClassLoader(),
 				new Class<?>[] {Map.class},
-				new InvocationHandler() {
-					@Override
-					public Object invoke(Object proxy, Method method, Object[] args) {
-						return "proxy";
-					}
-				});
+				(proxy1, method, args) -> "proxy");
 		map.addAttribute(proxy);
-		assertSame(proxy, map.get("map"));
+		assertThat(map.get("map")).isSameAs(proxy);
 	}
 
 
 	public static class SomeInnerClass {
 
 		@Override
-		public boolean equals(Object obj) {
+		public boolean equals(@Nullable Object obj) {
 			return (obj instanceof SomeInnerClass);
 		}
 

@@ -1,84 +1,94 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
+
 package org.springframework.http.server.reactive;
 
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
 import reactor.core.publisher.Mono;
 
 import org.springframework.http.HttpCookie;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
 import org.springframework.http.ResponseCookie;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.testfixture.http.server.reactive.bootstrap.AbstractHttpHandlerIntegrationTests;
+import org.springframework.web.testfixture.http.server.reactive.bootstrap.HttpServer;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.hamcrest.Matchers.containsInAnyOrder;
-import static org.hamcrest.Matchers.equalToIgnoringCase;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Rossen Stoyanchev
+ * @author Sebastien Deleuze
  */
-@RunWith(Parameterized.class)
-public class CookieIntegrationTests extends AbstractHttpHandlerIntegrationTests {
+class CookieIntegrationTests extends AbstractHttpHandlerIntegrationTests {
 
-	private CookieHandler cookieHandler;
+	private final CookieHandler cookieHandler = new CookieHandler();
+
 
 	@Override
 	protected HttpHandler createHttpHandler() {
-		this.cookieHandler = new CookieHandler();
 		return this.cookieHandler;
 	}
 
 
-	@SuppressWarnings("unchecked")
-	@Test
-	public void basicTest() throws Exception {
-		URI url = new URI("http://localhost:" + port);
-		String header = "SID=31d4d96e407aad42; lang=en-US";
-		ResponseEntity<Void> response = new RestTemplate().exchange(
-				RequestEntity.get(url).header("Cookie", header).build(), Void.class);
+	@ParameterizedHttpServerTest
+	public void basicTest(HttpServer httpServer) throws Exception {
+		startServer(httpServer);
+
+		ResponseEntity<Void> response = getRestClient().get()
+				.header("Cookie", "SID=31d4d96e407aad42; lang=en-US")
+				.retrieve().toBodilessEntity();
 
 		Map<String, List<HttpCookie>> requestCookies = this.cookieHandler.requestCookies;
-		assertEquals(2, requestCookies.size());
-
-		List<HttpCookie> list = requestCookies.get("SID");
-		assertEquals(1, list.size());
-		assertEquals("31d4d96e407aad42", list.iterator().next().getValue());
-
-		list = requestCookies.get("lang");
-		assertEquals(1, list.size());
-		assertEquals("en-US", list.iterator().next().getValue());
+		assertThat(requestCookies).hasSize(2);
+		assertThat(requestCookies.get("SID")).extracting(HttpCookie::getValue).containsExactly("31d4d96e407aad42");
+		assertThat(requestCookies.get("lang")).extracting(HttpCookie::getValue).containsExactly("en-US");
 
 		List<String> headerValues = response.getHeaders().get("Set-Cookie");
-		assertEquals(2, headerValues.size());
+		assertThat(headerValues).hasSize(2);
 
-		assertThat(splitCookie(headerValues.get(0)), containsInAnyOrder(equalTo("SID=31d4d96e407aad42"),
-				equalToIgnoringCase("Path=/"), equalToIgnoringCase("Secure"), equalToIgnoringCase("HttpOnly")));
+		List<String> cookie0 = splitCookie(headerValues.get(0));
+		assertThat(cookie0.remove("SID=31d4d96e407aad42")).as("SID").isTrue();
+		assertThat(cookie0.stream().map(String::toLowerCase))
+				.contains("path=/", "secure", "httponly");
+		List<String> cookie1 = splitCookie(headerValues.get(1));
+		assertThat(cookie1.remove("lang=en-US")).as("lang").isTrue();
+		assertThat(cookie1.stream().map(String::toLowerCase))
+				.containsExactlyInAnyOrder("path=/", "domain=example.com");
+	}
 
-		assertThat(splitCookie(headerValues.get(1)), containsInAnyOrder(equalTo("lang=en-US"),
-				equalToIgnoringCase("Path=/"), equalToIgnoringCase("Domain=example.com")));
+	@ParameterizedHttpServerTest
+	public void partitionedAttributeTest(HttpServer httpServer) throws Exception {
+		startServer(httpServer);
+
+		ResponseEntity<Void> response = getRestClient().get()
+				.header("Cookie", "SID=31d4d96e407aad42; lang=en-US")
+				.retrieve().toBodilessEntity();
+
+		List<String> headerValues = response.getHeaders().get("Set-Cookie");
+		assertThat(headerValues).hasSize(2);
+
+		List<String> cookie0 = splitCookie(headerValues.get(0));
+		assertThat(cookie0.remove("SID=31d4d96e407aad42")).as("SID").isTrue();
+		assertThat(cookie0.stream().map(String::toLowerCase))
+				.contains("partitioned");
+	}
+
+	@ParameterizedHttpServerTest
+	public void cookiesWithSameNameTest(HttpServer httpServer) throws Exception {
+		startServer(httpServer);
+
+		getRestClient().get()
+				.header("Cookie", "SID=31d4d96e407aad42; lang=en-US; lang=zh-CN")
+				.retrieve().toBodilessEntity();
+
+		Map<String, List<HttpCookie>> requestCookies = this.cookieHandler.requestCookies;
+		assertThat(requestCookies).hasSize(2);
+		assertThat(requestCookies.get("SID")).extracting(HttpCookie::getValue).containsExactly("31d4d96e407aad42");
+		assertThat(requestCookies.get("lang")).extracting(HttpCookie::getValue).containsExactly("en-US", "zh-CN");
 	}
 
 	// No client side HttpCookie support yet
@@ -91,7 +101,7 @@ public class CookieIntegrationTests extends AbstractHttpHandlerIntegrationTests 
 	}
 
 
-	private class CookieHandler implements HttpHandler {
+	private static class CookieHandler implements HttpHandler {
 
 		private Map<String, List<HttpCookie>> requestCookies;
 
@@ -103,7 +113,7 @@ public class CookieIntegrationTests extends AbstractHttpHandlerIntegrationTests 
 			this.requestCookies.size(); // Cause lazy loading
 
 			response.getCookies().add("SID", ResponseCookie.from("SID", "31d4d96e407aad42")
-					.path("/").secure(true).httpOnly(true).build());
+					.path("/").secure(true).httpOnly(true).partitioned(true).build());
 			response.getCookies().add("lang", ResponseCookie.from("lang", "en-US")
 					.domain("example.com").path("/").build());
 

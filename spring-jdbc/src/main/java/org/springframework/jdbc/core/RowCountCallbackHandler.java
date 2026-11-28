@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.core;
@@ -19,6 +8,8 @@ package org.springframework.jdbc.core;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.jdbc.support.JdbcUtils;
 
@@ -44,22 +35,22 @@ import org.springframework.jdbc.support.JdbcUtils;
  */
 public class RowCountCallbackHandler implements RowCallbackHandler {
 
-	/** Rows we've seen so far */
+	/** Rows we've seen so far. */
 	private int rowCount;
 
-	/** Columns we've seen so far */
+	/** Columns we've seen so far. */
 	private int columnCount;
 
 	/**
 	 * Indexed from 0. Type (as in java.sql.Types) for the columns
 	 * as returned by ResultSetMetaData object.
 	 */
-	private int[] columnTypes;
+	private int @Nullable [] columnTypes;
 
 	/**
 	 * Indexed from 0. Column name as returned by ResultSetMetaData object.
 	 */
-	private String[] columnNames;
+	private String @Nullable [] columnNames;
 
 
 	/**
@@ -88,7 +79,7 @@ public class RowCountCallbackHandler implements RowCallbackHandler {
 	/**
 	 * Subclasses may override this to perform custom extraction
 	 * or processing. This class's implementation does nothing.
-	 * @param rs ResultSet to extract data from. This method is
+	 * @param rs the ResultSet to extract data from. This method is
 	 * invoked for each row
 	 * @param rowNum number of the current row (starting from 0)
 	 */
@@ -102,8 +93,8 @@ public class RowCountCallbackHandler implements RowCallbackHandler {
 	 * @return the types of the columns as java.sql.Types constants.
 	 * <b>Indexed from 0 to n-1.</b>
 	 */
-	public final int[] getColumnTypes() {
-		return columnTypes;
+	public final int @Nullable [] getColumnTypes() {
+		return this.columnTypes;
 	}
 
 	/**
@@ -112,17 +103,17 @@ public class RowCountCallbackHandler implements RowCallbackHandler {
 	 * @return the names of the columns.
 	 * <b>Indexed from 0 to n-1.</b>
 	 */
-	public final String[] getColumnNames() {
-		return columnNames;
+	public final String @Nullable [] getColumnNames() {
+		return this.columnNames;
 	}
 
 	/**
-	 * Return the row count of this ResultSet
+	 * Return the row count of this ResultSet.
 	 * Only valid after processing is complete
 	 * @return the number of rows in this ResultSet
 	 */
 	public final int getRowCount() {
-		return rowCount;
+		return this.rowCount;
 	}
 
 	/**
@@ -132,7 +123,7 @@ public class RowCountCallbackHandler implements RowCallbackHandler {
 	 * @return the number of columns in this result set
 	 */
 	public final int getColumnCount() {
-		return columnCount;
+		return this.columnCount;
 	}
 
 }

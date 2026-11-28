@@ -1,26 +1,17 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.tags.form;
 
 import java.beans.PropertyEditor;
-import javax.servlet.ServletRequest;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.jsp.JspException;
-import javax.servlet.jsp.PageContext;
+
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.jsp.JspException;
+import jakarta.servlet.jsp.PageContext;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.PropertyAccessor;
 import org.springframework.util.StringUtils;
@@ -33,7 +24,7 @@ import org.springframework.web.servlet.tags.NestedPathTag;
  * Base tag for all data-binding aware JSP form tags.
  *
  * <p>Provides the common {@link #setPath path} and {@link #setId id} properties.
- * Provides sub-classes with utility methods for accessing the {@link BindStatus}
+ * Provides subclasses with utility methods for accessing the {@link BindStatus}
  * of their bound value and also for {@link #writeOptionalAttribute interacting}
  * with the {@link TagWriter}.
  *
@@ -54,17 +45,17 @@ public abstract class AbstractDataBoundFormElementTag extends AbstractFormTag im
 	/**
 	 * The property path from the {@link FormTag#setModelAttribute form object}.
 	 */
-	private String path;
+	private @Nullable String path;
 
 	/**
 	 * The value of the '{@code id}' attribute.
 	 */
-	private String id;
+	private @Nullable String id;
 
 	/**
 	 * The {@link BindStatus} of this tag.
 	 */
-	private BindStatus bindStatus;
+	private @Nullable BindStatus bindStatus;
 
 
 	/**
@@ -90,7 +81,7 @@ public abstract class AbstractDataBoundFormElementTag extends AbstractFormTag im
 	 * Note that the default value may not be valid for certain tags.
 	 */
 	@Override
-	public void setId(String id) {
+	public void setId(@Nullable String id) {
 		this.id = id;
 	}
 
@@ -98,17 +89,17 @@ public abstract class AbstractDataBoundFormElementTag extends AbstractFormTag im
 	 * Get the value of the '{@code id}' attribute.
 	 */
 	@Override
-	public String getId() {
+	public @Nullable String getId() {
 		return this.id;
 	}
 
 
 	/**
 	 * Writes the default set of attributes to the supplied {@link TagWriter}.
-	 * Further abstract sub-classes should override this method to add in
+	 * Further, abstract subclasses should override this method to add in
 	 * any additional default attributes but <strong>must</strong> remember
 	 * to call the {@code super} method.
-	 * <p>Concrete sub-classes should call this method when/if they want
+	 * <p>Concrete subclasses should call this method when/if they want
 	 * to render default attributes.
 	 * @param tagWriter the {@link TagWriter} to which any attributes are to be written
 	 */
@@ -123,7 +114,7 @@ public abstract class AbstractDataBoundFormElementTag extends AbstractFormTag im
 	 * @see #getId()
 	 * @see #autogenerateId()
 	 */
-	protected String resolveId() throws JspException {
+	protected @Nullable String resolveId() throws JspException {
 		Object id = evaluate("id", getId());
 		if (id != null) {
 			String idString = id.toString();
@@ -137,8 +128,9 @@ public abstract class AbstractDataBoundFormElementTag extends AbstractFormTag im
 	 * <p>The default implementation simply delegates to {@link #getName()},
 	 * deleting invalid characters (such as "[" or "]").
 	 */
-	protected String autogenerateId() throws JspException {
-		return StringUtils.deleteAny(getName(), "[]");
+	protected @Nullable String autogenerateId() throws JspException {
+		String name = getName();
+		return (name != null ? StringUtils.deleteAny(name, "[]") : null);
 	}
 
 	/**
@@ -150,7 +142,7 @@ public abstract class AbstractDataBoundFormElementTag extends AbstractFormTag im
 	 * the value of the '{@code name}' attribute without changing the bind path.
 	 * @return the value for the HTML '{@code name}' attribute
 	 */
-	protected String getName() throws JspException {
+	protected @Nullable String getName() throws JspException {
 		return getPropertyPath();
 	}
 
@@ -174,7 +166,7 @@ public abstract class AbstractDataBoundFormElementTag extends AbstractFormTag im
 	 * Get the value of the nested path that may have been exposed by the
 	 * {@link NestedPathTag}.
 	 */
-	protected String getNestedPath() {
+	protected @Nullable String getNestedPath() {
 		return (String) this.pageContext.getAttribute(NESTED_PATH_VARIABLE_NAME, PageContext.REQUEST_SCOPE);
 	}
 
@@ -193,14 +185,14 @@ public abstract class AbstractDataBoundFormElementTag extends AbstractFormTag im
 	 * Get the bound value.
 	 * @see #getBindStatus()
 	 */
-	protected final Object getBoundValue() throws JspException {
+	protected final @Nullable Object getBoundValue() throws JspException {
 		return getBindStatus().getValue();
 	}
 
 	/**
 	 * Get the {@link PropertyEditor}, if any, in use for value bound to this tag.
 	 */
-	protected PropertyEditor getPropertyEditor() throws JspException {
+	protected @Nullable PropertyEditor getPropertyEditor() throws JspException {
 		return getBindStatus().getEditor();
 	}
 
@@ -209,7 +201,7 @@ public abstract class AbstractDataBoundFormElementTag extends AbstractFormTag im
 	 * <p>Use {@link #getPropertyEditor()} for internal rendering purposes.
 	 */
 	@Override
-	public final PropertyEditor getEditor() throws JspException {
+	public final @Nullable PropertyEditor getEditor() throws JspException {
 		return getPropertyEditor();
 	}
 
@@ -217,7 +209,7 @@ public abstract class AbstractDataBoundFormElementTag extends AbstractFormTag im
 	 * Get a display String for the given value, converted by a PropertyEditor
 	 * that the BindStatus may have registered for the value's Class.
 	 */
-	protected String convertToDisplayString(Object value) throws JspException {
+	protected String convertToDisplayString(@Nullable Object value) throws JspException {
 		PropertyEditor editor = (value != null ? getBindStatus().findEditor(value.getClass()) : null);
 		return getDisplayString(value, editor);
 	}
@@ -226,11 +218,11 @@ public abstract class AbstractDataBoundFormElementTag extends AbstractFormTag im
 	 * Process the given form field through a {@link RequestDataValueProcessor}
 	 * instance if one is configured or otherwise returns the same value.
 	 */
-	protected final String processFieldValue(String name, String value, String type) {
+	protected final String processFieldValue(@Nullable String name, String value, String type) {
 		RequestDataValueProcessor processor = getRequestContext().getRequestDataValueProcessor();
 		ServletRequest request = this.pageContext.getRequest();
-		if (processor != null && (request instanceof HttpServletRequest)) {
-			value = processor.processFormFieldValue((HttpServletRequest) request, name, value, type);
+		if (processor != null && request instanceof HttpServletRequest httpServletRequest) {
+			value = processor.processFormFieldValue(httpServletRequest, name, value, type);
 		}
 		return value;
 	}

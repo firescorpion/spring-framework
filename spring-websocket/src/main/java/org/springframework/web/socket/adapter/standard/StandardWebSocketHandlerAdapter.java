@@ -1,27 +1,16 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.adapter.standard;
 
 import java.nio.ByteBuffer;
-import javax.websocket.CloseReason;
-import javax.websocket.Endpoint;
-import javax.websocket.EndpointConfig;
-import javax.websocket.MessageHandler;
 
+import jakarta.websocket.CloseReason;
+import jakarta.websocket.Endpoint;
+import jakarta.websocket.EndpointConfig;
+import jakarta.websocket.MessageHandler;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
@@ -41,7 +30,7 @@ import org.springframework.web.socket.handler.ExceptionWebSocketHandlerDecorator
  */
 public class StandardWebSocketHandlerAdapter extends Endpoint {
 
-	private static final Log logger = LogFactory.getLog(StandardWebSocketHandlerAdapter.class);
+	private final Log logger = LogFactory.getLog(StandardWebSocketHandlerAdapter.class);
 
 	private final WebSocketHandler handler;
 
@@ -57,8 +46,11 @@ public class StandardWebSocketHandlerAdapter extends Endpoint {
 
 
 	@Override
-	public void onOpen(final javax.websocket.Session session, EndpointConfig config) {
+	public void onOpen(final jakarta.websocket.Session session, EndpointConfig config) {
 		this.wsSession.initializeNativeSession(session);
+
+		// The following inner classes need to remain since lambdas would not retain their
+		// declared generic types (which need to be seen by the underlying WebSocket engine)
 
 		if (this.handler.supportsPartialMessages()) {
 			session.addMessageHandler(new MessageHandler.Partial<String>() {
@@ -89,9 +81,9 @@ public class StandardWebSocketHandlerAdapter extends Endpoint {
 			});
 		}
 
-		session.addMessageHandler(new MessageHandler.Whole<javax.websocket.PongMessage>() {
+		session.addMessageHandler(new MessageHandler.Whole<jakarta.websocket.PongMessage>() {
 			@Override
-			public void onMessage(javax.websocket.PongMessage message) {
+			public void onMessage(jakarta.websocket.PongMessage message) {
 				handlePongMessage(session, message.getApplicationData());
 			}
 		});
@@ -104,7 +96,7 @@ public class StandardWebSocketHandlerAdapter extends Endpoint {
 		}
 	}
 
-	private void handleTextMessage(javax.websocket.Session session, String payload, boolean isLast) {
+	private void handleTextMessage(jakarta.websocket.Session session, String payload, boolean isLast) {
 		TextMessage textMessage = new TextMessage(payload, isLast);
 		try {
 			this.handler.handleMessage(this.wsSession, textMessage);
@@ -114,7 +106,7 @@ public class StandardWebSocketHandlerAdapter extends Endpoint {
 		}
 	}
 
-	private void handleBinaryMessage(javax.websocket.Session session, ByteBuffer payload, boolean isLast) {
+	private void handleBinaryMessage(jakarta.websocket.Session session, ByteBuffer payload, boolean isLast) {
 		BinaryMessage binaryMessage = new BinaryMessage(payload, isLast);
 		try {
 			this.handler.handleMessage(this.wsSession, binaryMessage);
@@ -124,7 +116,7 @@ public class StandardWebSocketHandlerAdapter extends Endpoint {
 		}
 	}
 
-	private void handlePongMessage(javax.websocket.Session session, ByteBuffer payload) {
+	private void handlePongMessage(jakarta.websocket.Session session, ByteBuffer payload) {
 		PongMessage pongMessage = new PongMessage(payload);
 		try {
 			this.handler.handleMessage(this.wsSession, pongMessage);
@@ -135,20 +127,20 @@ public class StandardWebSocketHandlerAdapter extends Endpoint {
 	}
 
 	@Override
-	public void onClose(javax.websocket.Session session, CloseReason reason) {
+	public void onClose(jakarta.websocket.Session session, CloseReason reason) {
 		CloseStatus closeStatus = new CloseStatus(reason.getCloseCode().getCode(), reason.getReasonPhrase());
 		try {
 			this.handler.afterConnectionClosed(this.wsSession, closeStatus);
 		}
 		catch (Throwable ex) {
-			if (logger.isErrorEnabled()) {
-				logger.error("Unhandled error for " + this.wsSession, ex);
+			if (logger.isWarnEnabled()) {
+				logger.warn("Unhandled on-close exception for " + this.wsSession, ex);
 			}
 		}
 	}
 
 	@Override
-	public void onError(javax.websocket.Session session, Throwable exception) {
+	public void onError(jakarta.websocket.Session session, Throwable exception) {
 		try {
 			this.handler.handleTransportError(this.wsSession, exception);
 		}

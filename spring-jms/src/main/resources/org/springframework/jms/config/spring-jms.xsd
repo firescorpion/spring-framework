@@ -7,7 +7,7 @@
 		elementFormDefault="qualified"
 		attributeFormDefault="unqualified">
 
-	<xsd:import namespace="http://www.springframework.org/schema/tool" schemaLocation="http://www.springframework.org/schema/tool/spring-tool.xsd"/>
+	<xsd:import namespace="http://www.springframework.org/schema/tool" schemaLocation="https://www.springframework.org/schema/tool/spring-tool.xsd"/>
 
 	<xsd:annotation>
 		<xsd:documentation><![CDATA[
@@ -20,12 +20,12 @@
 	<xsd:element name="annotation-driven">
 		<xsd:annotation>
 			<xsd:documentation><![CDATA[
-	Enables the detection of @JmsListener annotation on any Spring-managed object. If
-	present, a message listener container will be created to receive the relevant
+	Enables the detection of @JmsListener annotation on any Spring-managed object.
+	If present, a message listener container will be created to receive the relevant
 	messages and invoke the annotated method accordingly.
 
-	See Javadoc for the org.springframework.jms.annotation.EnableJms annotation for
-	information	on code-based alternatives to this XML element.
+	See org.springframework.jms.annotation.EnableJms javadoc for information on
+	code-based alternatives to this XML element.
 			]]></xsd:documentation>
 		</xsd:annotation>
 		<xsd:complexType>
@@ -68,7 +68,7 @@
 	processor. By default, DefaultMessageHandlerMethodFactory is used and it can be configured
 	further to support additional method arguments or to customize conversion and validation
 	support. See org.springframework.messaging.handler.annotation.support.DefaultMessageHandlerMethodFactory
-	Javadoc for more details.
+	javadoc for more details.
 					]]></xsd:documentation>
 					<xsd:appinfo>
 						<tool:annotation kind="ref">
@@ -77,8 +77,6 @@
 					</xsd:appinfo>
 				</xsd:annotation>
 			</xsd:attribute>
-
-
 		</xsd:complexType>
 	</xsd:element>
 
@@ -153,7 +151,7 @@
 					]]></xsd:documentation>
 					<xsd:appinfo>
 						<tool:annotation kind="ref">
-							<tool:expected-type type="javax.jms.ConnectionFactory"/>
+							<tool:expected-type type="jakarta.jms.ConnectionFactory"/>
 						</tool:annotation>
 					</xsd:appinfo>
 				</xsd:annotation>
@@ -180,7 +178,7 @@
 	A reference to the DestinationResolver strategy for resolving destination names.
 	Default is a DynamicDestinationResolver, using the JMS provider's queue/topic
 	name resolution. Alternatively, specify a reference to a JndiDestinationResolver
-	(typically in a J2EE environment).
+	(typically in a Jakarta EE environment).
 					]]></xsd:documentation>
 					<xsd:appinfo>
 						<tool:annotation kind="ref">
@@ -262,7 +260,7 @@
 	The cache level for JMS resources: "none", "connection", "session", "consumer"
 	or "auto". By default ("auto"), the cache level will effectively be "consumer",
 	unless an external transaction manager has been specified - in which case the
-	effective default will be "none" (assuming J2EE-style transaction management
+	effective default will be "none" (assuming Jakarta EE-style transaction management
 	where the given ConnectionFactory is an XA-aware pool).
 					]]></xsd:documentation>
 				</xsd:annotation>
@@ -298,7 +296,7 @@
 				<xsd:annotation>
 					<xsd:documentation><![CDATA[
 	A reference to an external PlatformTransactionManager (typically an
-	XA-based transaction coordinator, e.g. Spring's JtaTransactionManager).
+	XA-based transaction coordinator, for example, Spring's JtaTransactionManager).
 	If not specified, native acknowledging will be used (see "acknowledge" attribute).
 					]]></xsd:documentation>
 					<xsd:appinfo>
@@ -312,8 +310,8 @@
 				<xsd:annotation>
 					<xsd:documentation><![CDATA[
 	The number of concurrent sessions/consumers to start for each listener.
-	Can either be a simple number indicating the maximum number (e.g. "5")
-	or a range indicating the lower as well as the upper limit (e.g. "3-5").
+	Can either be a simple number indicating the maximum number (for example, "5")
+	or a range indicating the lower as well as the upper limit (for example, "3-5").
 	Note that a specified minimum is just a hint and might be ignored at runtime.
 	Default is 1; keep concurrency limited to 1 in case of a topic listener
 	or if message ordering is important; consider raising it for general queues.
@@ -378,14 +376,13 @@
 	<xsd:element name="jca-listener-container">
 		<xsd:annotation>
 			<xsd:documentation><![CDATA[
-	Each listener child element will be hosted by a container whose configuration
-	is determined by this parent element. This variant builds standard JCA-based
-	listener containers, operating against a specified JCA ResourceAdapter
-	(which needs to be provided by the JMS message broker, e.g. ActiveMQ). When
-	a factory-id attribute is present, the configuration defined by this element is
-	exposed as a org.springframework.jms.config.JmsListenerContainerFactory. It is
-	therefore possible to only define this element without any child to just expose
-	a container factory.
+	Each listener child element will be hosted by a container whose configuration is
+	determined by this parent element. This variant builds standard JCA-based listener
+	containers, operating against a specified JCA ResourceAdapter (which needs to be
+	provided by the JMS message broker, for example, ActiveMQ). When a factory-id attribute is
+	present, the configuration defined by this element is exposed as a bean of type
+	org.springframework.jms.config.JmsListenerContainerFactory. It is therefore possible
+	to only define this element without any child to just expose a container factory.
 			]]></xsd:documentation>
 			<xsd:appinfo>
 				<tool:annotation>
@@ -400,7 +397,8 @@
 			<xsd:attribute name="factory-id" type="xsd:string">
 				<xsd:annotation>
 					<xsd:documentation><![CDATA[
-	Expose the settings defined by this element as a org.springframework.jms.config.JmsListenerContainerFactory
+	Expose the settings defined by this element as a bean of type
+	org.springframework.jms.config.JmsListenerContainerFactory
 	so that they can be reused with other endpoints.
 				]]></xsd:documentation>
 				</xsd:annotation>
@@ -413,7 +411,7 @@
 					]]></xsd:documentation>
 					<xsd:appinfo>
 						<tool:annotation kind="ref">
-							<tool:expected-type type="javax.resource.spi.ResourceAdapter"/>
+							<tool:expected-type type="jakarta.resource.spi.ResourceAdapter"/>
 						</tool:annotation>
 					</xsd:appinfo>
 				</xsd:annotation>
@@ -437,7 +435,7 @@
 					<xsd:documentation><![CDATA[
 	A reference to the DestinationResolver strategy for resolving destination names.
 	Default is to pass in the destination name Strings into the JCA ActivationSpec as-is.
-	Alternatively, specify a reference to a JndiDestinationResolver (typically in a J2EE
+	Alternatively, specify a reference to a JndiDestinationResolver (typically in a Jakarta EE
 	environment, in particular if the server insists on receiving Destination objects).
 					]]></xsd:documentation>
 					<xsd:appinfo>
@@ -478,8 +476,8 @@
 			<xsd:attribute name="response-destination-type" default="queue">
 				<xsd:annotation>
 					<xsd:documentation><![CDATA[
-	The JMS destination type for responses: "queue", "topic". Default
-	is the value of the "destination-type" attribute.
+	The JMS destination type for responses: "queue", "topic".
+	Default is the value of the "destination-type" attribute.
 					]]></xsd:documentation>
 				</xsd:annotation>
 				<xsd:simpleType>
@@ -518,7 +516,7 @@
 			<xsd:attribute name="transaction-manager" type="xsd:string">
 				<xsd:annotation>
 					<xsd:documentation><![CDATA[
-	A reference to the Spring JtaTransactionManager or [javax.transaction.TransactionManager],
+	A reference to the Spring JtaTransactionManager or [jakarta.transaction.TransactionManager],
 	for kicking off an XA transaction for each incoming message.
 	If not specified, native acknowledging will be used (see "acknowledge" attribute).
 					]]></xsd:documentation>
@@ -531,8 +529,8 @@
 				<xsd:annotation>
 					<xsd:documentation><![CDATA[
 	The number of concurrent sessions/consumers to start for each listener.
-	Can either be a simple number indicating the maximum number (e.g. "5")
-	or a range indicating the lower as well as the upper limit (e.g. "3-5").
+	Can either be a simple number indicating the maximum number (for example, "5")
+	or a range indicating the lower as well as the upper limit (for example, "3-5").
 	Note that a specified minimum is just a hint and will typically be ignored
 	at runtime when using a JCA listener container. Default is 1.
 					]]></xsd:documentation>
@@ -626,8 +624,8 @@
 			<xsd:annotation>
 				<xsd:documentation><![CDATA[
 	The number of concurrent sessions/consumers to start for this listener.
-	Can either be a simple number indicating the maximum number (e.g. "5")
-	or a range indicating the lower as well as the upper limit (e.g. "3-5").
+	Can either be a simple number indicating the maximum number (for example, "5")
+	or a range indicating the lower as well as the upper limit (for example, "3-5").
 	Note that a specified minimum is just a hint and might be ignored at runtime.
 	Default is the value provided by the container.
 					]]></xsd:documentation>

@@ -1,41 +1,31 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.tags.form;
 
 import java.io.Writer;
-import javax.servlet.jsp.JspException;
-import javax.servlet.jsp.tagext.Tag;
 
-import org.junit.Test;
+import jakarta.servlet.jsp.JspException;
+import jakarta.servlet.jsp.tagext.Tag;
+import org.junit.jupiter.api.Test;
 
-import org.springframework.tests.sample.beans.TestBean;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.web.servlet.support.BindStatus;
 import org.springframework.web.servlet.tags.BindTag;
 import org.springframework.web.servlet.tags.NestedPathTag;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /**
  * @author Rob Harrop
  * @author Rick Evans
  * @author Jeremy Grelle
  */
-public class InputTagTests extends AbstractFormTagTests {
+class InputTagTests extends AbstractFormTagTests {
 
 	private InputTag tag;
 
@@ -54,7 +44,7 @@ public class InputTagTests extends AbstractFormTagTests {
 		// set up test data
 		this.rob = new TestBean();
 		this.rob.setName("Rob");
-		this.rob.setMyFloat(new Float(12.34));
+		this.rob.setMyFloat(12.34f);
 
 		TestBean sally = new TestBean();
 		sally.setName("Sally");
@@ -69,10 +59,10 @@ public class InputTagTests extends AbstractFormTagTests {
 
 
 	@Test
-	public void simpleBind() throws Exception {
+	void simpleBind() throws Exception {
 		this.tag.setPath("name");
 
-		assertEquals(Tag.SKIP_BODY, this.tag.doStartTag());
+		assertThat(this.tag.doStartTag()).isEqualTo(Tag.SKIP_BODY);
 
 		String output = getOutput();
 		assertTagOpened(output);
@@ -83,25 +73,44 @@ public class InputTagTests extends AbstractFormTagTests {
 	}
 
 	@Test
-	public void simpleBindTagWithinForm() throws Exception {
+	void simpleBindTagWithinForm() throws Exception {
 		BindTag bindTag = new BindTag();
 		bindTag.setPath("name");
 		bindTag.setPageContext(getPageContext());
 		bindTag.doStartTag();
 
 		BindStatus bindStatus = (BindStatus) getPageContext().findAttribute(BindTag.STATUS_VARIABLE_NAME);
-		assertEquals("Rob", bindStatus.getValue());
+		assertThat(bindStatus.getValue()).isEqualTo("Rob");
 	}
 
 	@Test
-	public void simpleBindWithHtmlEscaping() throws Exception {
-		final String NAME = "Rob \"I Love Mangos\" Harrop";
-		final String HTML_ESCAPED_NAME = "Rob &quot;I Love Mangos&quot; Harrop";
+	void simpleBindWithHtmlEscaping() throws Exception {
+		final String NAME = "Rob \"I Love Cafés\" Harrop";
+		final String HTML_ESCAPED_NAME = "Rob &quot;I Love Caf&eacute;s&quot; Harrop";
 
 		this.tag.setPath("name");
 		this.rob.setName(NAME);
 
-		assertEquals(Tag.SKIP_BODY, this.tag.doStartTag());
+		assertThat(this.tag.doStartTag()).isEqualTo(Tag.SKIP_BODY);
+
+		String output = getOutput();
+		assertTagOpened(output);
+		assertTagClosed(output);
+
+		assertContainsAttribute(output, "type", getType());
+		assertValueAttribute(output, HTML_ESCAPED_NAME);
+	}
+
+	@Test
+	void simpleBindWithHtmlEscapingAndCharacterEncoding() throws Exception {
+		final String NAME = "Rob \"I Love Cafés\" Harrop";
+		final String HTML_ESCAPED_NAME = "Rob &quot;I Love Cafés&quot; Harrop";
+
+		getPageContext().getResponse().setCharacterEncoding("UTF-8");
+		this.tag.setPath("name");
+		this.rob.setName(NAME);
+
+		assertThat(this.tag.doStartTag()).isEqualTo(Tag.SKIP_BODY);
 
 		String output = getOutput();
 		assertTagOpened(output);
@@ -116,10 +125,10 @@ public class InputTagTests extends AbstractFormTagTests {
 	}
 
 	@Test
-	public void complexBind() throws Exception {
+	void complexBind() throws Exception {
 		this.tag.setPath("spouse.name");
 
-		assertEquals(Tag.SKIP_BODY, this.tag.doStartTag());
+		assertThat(this.tag.doStartTag()).isEqualTo(Tag.SKIP_BODY);
 
 		String output = getOutput();
 		assertTagOpened(output);
@@ -132,7 +141,7 @@ public class InputTagTests extends AbstractFormTagTests {
 	}
 
 	@Test
-	public void withAllAttributes() throws Exception {
+	void withAllAttributes() throws Exception {
 		String title = "aTitle";
 		String id = "123";
 		String size = "12";
@@ -196,7 +205,7 @@ public class InputTagTests extends AbstractFormTagTests {
 		this.tag.setDynamicAttribute(null, dynamicAttribute1, dynamicAttribute1);
 		this.tag.setDynamicAttribute(null, dynamicAttribute2, dynamicAttribute2);
 
-		assertEquals(Tag.SKIP_BODY, this.tag.doStartTag());
+		assertThat(this.tag.doStartTag()).isEqualTo(Tag.SKIP_BODY);
 
 		String output = getOutput();
 		assertTagOpened(output);
@@ -238,7 +247,7 @@ public class InputTagTests extends AbstractFormTagTests {
 	}
 
 	@Test
-	public void withNestedBind() throws Exception {
+	void withNestedBind() throws Exception {
 		NestedPathTag nestedPathTag = new NestedPathTag();
 		nestedPathTag.setPath("spouse.");
 		nestedPathTag.setPageContext(getPageContext());
@@ -246,7 +255,7 @@ public class InputTagTests extends AbstractFormTagTests {
 
 		this.tag.setPath("name");
 
-		assertEquals(Tag.SKIP_BODY, this.tag.doStartTag());
+		assertThat(this.tag.doStartTag()).isEqualTo(Tag.SKIP_BODY);
 
 		String output = getOutput();
 		assertTagOpened(output);
@@ -257,7 +266,7 @@ public class InputTagTests extends AbstractFormTagTests {
 	}
 
 	@Test
-	public void withNestedBindTagWithinForm() throws Exception {
+	void withNestedBindTagWithinForm() throws Exception {
 		NestedPathTag nestedPathTag = new NestedPathTag();
 		nestedPathTag.setPath("spouse.");
 		nestedPathTag.setPageContext(getPageContext());
@@ -269,11 +278,11 @@ public class InputTagTests extends AbstractFormTagTests {
 		bindTag.doStartTag();
 
 		BindStatus bindStatus = (BindStatus) getPageContext().findAttribute(BindTag.STATUS_VARIABLE_NAME);
-		assertEquals("Sally", bindStatus.getValue());
+		assertThat(bindStatus.getValue()).isEqualTo("Sally");
 	}
 
 	@Test
-	public void withErrors() throws Exception {
+	void withErrors() throws Exception {
 		this.tag.setPath("name");
 		this.tag.setCssClass("good");
 		this.tag.setCssErrorClass("bad");
@@ -283,7 +292,7 @@ public class InputTagTests extends AbstractFormTagTests {
 		errors.rejectValue("name", "too.short", "Too Short");
 		exposeBindingResult(errors);
 
-		assertEquals(Tag.SKIP_BODY, this.tag.doStartTag());
+		assertThat(this.tag.doStartTag()).isEqualTo(Tag.SKIP_BODY);
 
 		String output = getOutput();
 		assertTagOpened(output);
@@ -295,7 +304,29 @@ public class InputTagTests extends AbstractFormTagTests {
 	}
 
 	@Test
-	public void disabledFalse() throws Exception {
+	void withErrorsAndHtmlEscaping() throws Exception {
+		this.tag.setPath("name");
+		this.tag.setCssClass("\"good\"");
+		this.tag.setCssErrorClass("\"bad\"");
+
+		BeanPropertyBindingResult errors = new BeanPropertyBindingResult(this.rob, COMMAND_NAME);
+		errors.rejectValue("name", "some.code", "Default Message");
+		errors.rejectValue("name", "too.short", "Too Short");
+		exposeBindingResult(errors);
+
+		assertThat(this.tag.doStartTag()).isEqualTo(Tag.SKIP_BODY);
+
+		String output = getOutput();
+		assertTagOpened(output);
+		assertTagClosed(output);
+
+		assertContainsAttribute(output, "type", getType());
+		assertValueAttribute(output, "Rob");
+		assertContainsAttribute(output, "class", "&quot;bad&quot;");
+	}
+
+	@Test
+	void disabledFalse() throws Exception {
 		this.tag.setPath("name");
 		this.tag.setDisabled(false);
 		this.tag.doStartTag();
@@ -305,14 +336,14 @@ public class InputTagTests extends AbstractFormTagTests {
 	}
 
 	@Test
-	public void withCustomBinder() throws Exception {
+	void withCustomBinder() throws Exception {
 		this.tag.setPath("myFloat");
 
 		BeanPropertyBindingResult errors = new BeanPropertyBindingResult(this.rob, COMMAND_NAME);
 		errors.getPropertyAccessor().registerCustomEditor(Float.class, new SimpleFloatEditor());
 		exposeBindingResult(errors);
 
-		assertEquals(Tag.SKIP_BODY, this.tag.doStartTag());
+		assertThat(this.tag.doStartTag()).isEqualTo(Tag.SKIP_BODY);
 
 		String output = getOutput();
 		assertTagOpened(output);
@@ -322,15 +353,12 @@ public class InputTagTests extends AbstractFormTagTests {
 		assertValueAttribute(output, "12.34f");
 	}
 
-	/**
-	 * See SPR-3127 (http://opensource.atlassian.com/projects/spring/browse/SPR-3127)
-	 */
-	@Test
-	public void readOnlyAttributeRenderingWhenReadonlyIsTrue() throws Exception {
+	@Test // SPR-3127
+	void readOnlyAttributeRenderingWhenReadonlyIsTrue() throws Exception {
 		this.tag.setPath("name");
 		this.tag.setReadonly(true);
 
-		assertEquals(Tag.SKIP_BODY, this.tag.doStartTag());
+		assertThat(this.tag.doStartTag()).isEqualTo(Tag.SKIP_BODY);
 
 		String output = getOutput();
 		assertTagOpened(output);
@@ -342,11 +370,11 @@ public class InputTagTests extends AbstractFormTagTests {
 	}
 
 	@Test
-	public void dynamicTypeAttribute() throws JspException {
+	void dynamicTypeAttribute() throws JspException {
 		this.tag.setPath("myFloat");
 		this.tag.setDynamicAttribute(null, "type", "number");
 
-		assertEquals(Tag.SKIP_BODY, this.tag.doStartTag());
+		assertThat(this.tag.doStartTag()).isEqualTo(Tag.SKIP_BODY);
 
 		String output = getOutput();
 		assertTagOpened(output);
@@ -357,33 +385,25 @@ public class InputTagTests extends AbstractFormTagTests {
 	}
 
 	@Test
-	public void dynamicTypeRadioAttribute() throws JspException {
-		try {
-			this.tag.setDynamicAttribute(null, "type", "radio");
-			fail("Expected exception");
-		}
-		catch (IllegalArgumentException e) {
-			assertEquals("Attribute type=\"radio\" is not allowed", e.getMessage());
-		}
+	void dynamicTypeRadioAttribute() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				this.tag.setDynamicAttribute(null, "type", "radio"))
+			.withMessage("Attribute type=\"radio\" is not allowed");
 	}
 
 	@Test
-	public void dynamicTypeCheckboxAttribute() throws JspException {
-		try {
-			this.tag.setDynamicAttribute(null, "type", "checkbox");
-			fail("Expected exception");
-		}
-		catch (IllegalArgumentException e) {
-			assertEquals("Attribute type=\"checkbox\" is not allowed", e.getMessage());
-		}
+	void dynamicTypeCheckboxAttribute() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				this.tag.setDynamicAttribute(null, "type", "checkbox"))
+			.withMessage("Attribute type=\"checkbox\" is not allowed");
 	}
 
 	protected final void assertTagClosed(String output) {
-		assertTrue("Tag not closed properly", output.endsWith("/>"));
+		assertThat(output).as("Tag not closed properly").endsWith("/>");
 	}
 
 	protected final void assertTagOpened(String output) {
-		assertTrue("Tag not opened properly", output.startsWith("<input "));
+		assertThat(output).as("Tag not opened properly").startsWith("<input ");
 	}
 
 	@SuppressWarnings("serial")

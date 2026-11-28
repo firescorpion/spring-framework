@@ -1,3 +1,8 @@
+/*
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
+ */
+
 package org.springframework.jdbc.core;
 
 import java.sql.Types;
@@ -13,8 +18,8 @@ import java.sql.Types;
 public class SqlReturnUpdateCount extends SqlParameter {
 
 	/**
-	 * Create a new instance of the {@link SqlReturnUpdateCount} class.
-	 * @param name name of the parameter, as used in input and output maps
+	 * Create a new SqlReturnUpdateCount.
+	 * @param name the name of the parameter, as used in input and output maps
 	 */
 	public SqlReturnUpdateCount(String name) {
 		super(name, Types.INTEGER);
@@ -22,9 +27,7 @@ public class SqlReturnUpdateCount extends SqlParameter {
 
 
 	/**
-	 * Return whether this parameter holds input values that should be set
-	 * before execution even if they are {@code null}.
-	 * <p>This implementation always returns {@code false}.
+	 * This implementation always returns {@code false}.
 	 */
 	@Override
 	public boolean isInputValueProvided() {
@@ -32,12 +35,11 @@ public class SqlReturnUpdateCount extends SqlParameter {
 	}
 
 	/**
-	 * Return whether this parameter is an implicit return parameter used during the
-	 * results preocessing of the CallableStatement.getMoreResults/getUpdateCount.
-	 * <p>This implementation always returns {@code true}.
+	 * This implementation always returns {@code true}.
 	 */
 	@Override
 	public boolean isResultsParameter() {
 		return true;
 	}
+
 }

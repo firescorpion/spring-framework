@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.config;
@@ -26,17 +15,21 @@ import org.springframework.beans.factory.support.AbstractBeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionBuilder;
 import org.springframework.beans.factory.xml.AbstractSimpleBeanDefinitionParser;
 import org.springframework.beans.factory.xml.ParserContext;
+import org.springframework.util.StringUtils;
 import org.springframework.util.xml.DomUtils;
 
 /**
- * Parse the <mvc:script-template-configurer> MVC namespace element and register a
- * {@code ScriptTemplateConfigurer} bean.
+ * Parse the <code>&lt;mvc:script-template-configurer&gt;</code> MVC namespace element and
+ * register a {@code ScriptTemplateConfigurer} bean.
  *
  * @author Sebastien Deleuze
  * @since 4.2
  */
 public class ScriptTemplateConfigurerBeanDefinitionParser extends AbstractSimpleBeanDefinitionParser {
 
+	/**
+	 * The bean name used for the {@code ScriptTemplateConfigurer}.
+	 */
 	public static final String BEAN_NAME = "mvcScriptTemplateConfigurer";
 
 
@@ -58,7 +51,7 @@ public class ScriptTemplateConfigurerBeanDefinitionParser extends AbstractSimple
 			for (Element childElement : childElements) {
 				locations.add(childElement.getAttribute("location"));
 			}
-			builder.addPropertyValue("scripts", locations.toArray(new String[locations.size()]));
+			builder.addPropertyValue("scripts", StringUtils.toStringArray(locations));
 		}
 		builder.addPropertyValue("engineName", element.getAttribute("engine-name"));
 		if (element.hasAttribute("render-object")) {

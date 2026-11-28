@@ -1,26 +1,12 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.mvc.method.annotation;
 
-import java.util.Map;
-import java.util.Map.Entry;
-import javax.servlet.ServletRequest;
+import org.jspecify.annotations.Nullable;
 
-import org.springframework.beans.MutablePropertyValues;
 import org.springframework.web.bind.ServletRequestDataBinder;
 import org.springframework.web.servlet.HandlerMapping;
 
@@ -28,10 +14,24 @@ import org.springframework.web.servlet.HandlerMapping;
  * Subclass of {@link ServletRequestDataBinder} that adds URI template variables
  * to the values used for data binding.
  *
+ * <p><strong>WARNING</strong>: Data binding can lead to security issues by exposing
+ * parts of the object graph that are not meant to be accessed or modified by
+ * external clients. Therefore, the design and use of data binding should be considered
+ * carefully with regard to security. For more details, please refer to the dedicated
+ * sections on data binding for
+ * <a href="https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-data-binding.html#mvc-data-binding-design">Spring Web MVC</a> and
+ * <a href="https://docs.spring.io/spring-framework/reference/web/webflux/data-binding.html#webflux-data-binding-design">Spring WebFlux</a>
+ * in the reference manual.
+ *
  * @author Rossen Stoyanchev
  * @since 3.1
+ * @see ServletRequestDataBinder
+ * @see HandlerMapping#URI_TEMPLATE_VARIABLES_ATTRIBUTE
+ * @deprecated in favor of the relocated
+ * {@link org.springframework.web.servlet.support.ExtendedServletRequestDataBinder}
  */
-public class ExtendedServletRequestDataBinder extends ServletRequestDataBinder {
+@Deprecated(since = "7.0.2", forRemoval = true)
+public class ExtendedServletRequestDataBinder extends org.springframework.web.servlet.support.ExtendedServletRequestDataBinder {
 
 	/**
 	 * Create a new instance, with default object name.
@@ -39,7 +39,7 @@ public class ExtendedServletRequestDataBinder extends ServletRequestDataBinder {
 	 * if the binder is just used to convert a plain parameter value)
 	 * @see #DEFAULT_OBJECT_NAME
 	 */
-	public ExtendedServletRequestDataBinder(Object target) {
+	public ExtendedServletRequestDataBinder(@Nullable Object target) {
 		super(target);
 	}
 
@@ -50,29 +50,8 @@ public class ExtendedServletRequestDataBinder extends ServletRequestDataBinder {
 	 * @param objectName the name of the target object
 	 * @see #DEFAULT_OBJECT_NAME
 	 */
-	public ExtendedServletRequestDataBinder(Object target, String objectName) {
+	public ExtendedServletRequestDataBinder(@Nullable Object target, String objectName) {
 		super(target, objectName);
-	}
-
-	/**
-	 * Merge URI variables into the property values to use for data binding.
-	 */
-	@Override
-	@SuppressWarnings("unchecked")
-	protected void addBindValues(MutablePropertyValues mpvs, ServletRequest request) {
-		String attr = HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE;
-		Map<String, String> uriVars = (Map<String, String>) request.getAttribute(attr);
-		if (uriVars != null) {
-			for (Entry<String, String> entry : uriVars.entrySet()) {
-				if (mpvs.contains(entry.getKey())) {
-					logger.warn("Skipping URI variable '" + entry.getKey()
-							+ "' since the request contains a bind value with the same name.");
-				}
-				else {
-					mpvs.addPropertyValue(entry.getKey(), entry.getValue());
-				}
-			}
-		}
 	}
 
 }

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.sockjs.client;
@@ -28,34 +17,29 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
-import javax.servlet.Filter;
-import javax.servlet.FilterChain;
-import javax.servlet.FilterConfig;
-import javax.servlet.ServletException;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.FilterConfig;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-
-import org.junit.After;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.Timeout;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.testfixture.EnabledForTestGroups;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.ServletServerHttpRequest;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
-import org.springframework.tests.Assume;
-import org.springframework.tests.TestGroup;
-import org.springframework.util.concurrent.ListenableFutureCallback;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHttpHeaders;
@@ -67,12 +51,12 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.socket.server.HandshakeHandler;
 import org.springframework.web.socket.server.RequestUpgradeStrategy;
+import org.springframework.web.socket.server.standard.StandardWebSocketUpgradeStrategy;
 import org.springframework.web.socket.server.support.DefaultHandshakeHandler;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
+import static org.springframework.core.testfixture.TestGroup.LONG_RUNNING;
 
 /**
  * Abstract base class for integration tests using the
@@ -82,10 +66,8 @@ import static org.junit.Assert.fail;
  * @author Rossen Stoyanchev
  * @author Sam Brannen
  */
-public abstract class AbstractSockJsIntegrationTests {
-
-	@Rule
-	public final TestName testName = new TestName();
+@EnabledForTestGroups(LONG_RUNNING)
+abstract class AbstractSockJsIntegrationTests {
 
 	protected Log logger = LogFactory.getLog(getClass());
 
@@ -101,31 +83,29 @@ public abstract class AbstractSockJsIntegrationTests {
 	private String baseUrl;
 
 
-	@BeforeClass
-	public static void performanceTestGroupAssumption() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
-	}
+	@BeforeEach
+	void setup(TestInfo testInfo) throws Exception {
+		logger.debug("Setting up '" + testInfo.getTestMethod().get().getName() + "'");
 
-
-	@Before
-	public void setup() throws Exception {
-		logger.debug("Setting up '" + this.testName.getMethodName() + "'");
 		this.testFilter = new TestFilter();
+
 		this.wac = new AnnotationConfigWebApplicationContext();
 		this.wac.register(TestConfig.class, upgradeStrategyConfigClass());
+
 		this.server = createWebSocketTestServer();
 		this.server.setup();
 		this.server.deployConfig(this.wac, this.testFilter);
-		// Set ServletContext in WebApplicationContext after deployment but before
-		// starting the server.
+		this.server.start();
+
 		this.wac.setServletContext(this.server.getServletContext());
 		this.wac.refresh();
-		this.server.start();
+
 		this.baseUrl = "http://localhost:" + this.server.getPort();
 	}
 
-	@After
-	public void teardown() throws Exception {
+
+	@AfterEach
+	void teardown() {
 		try {
 			this.sockJsClient.stop();
 		}
@@ -152,7 +132,10 @@ public abstract class AbstractSockJsIntegrationTests {
 		}
 	}
 
-	protected abstract Class<?> upgradeStrategyConfigClass();
+
+	protected Class<?> upgradeStrategyConfigClass() {
+		return StandardWebSocketUpgradeStrategy.class;
+	}
 
 	protected abstract WebSocketTestServer createWebSocketTestServer();
 
@@ -165,18 +148,19 @@ public abstract class AbstractSockJsIntegrationTests {
 		this.sockJsClient.start();
 	}
 
+
 	@Test
-	public void echoWebSocket() throws Exception {
+	void echoWebSocket() throws Exception {
 		testEcho(100, createWebSocketTransport(), null);
 	}
 
 	@Test
-	public void echoXhrStreaming() throws Exception {
+	void echoXhrStreaming() throws Exception {
 		testEcho(100, createXhrTransport(), null);
 	}
 
 	@Test
-	public void echoXhr() throws Exception {
+	void echoXhr() throws Exception {
 		AbstractXhrTransport xhrTransport = createXhrTransport();
 		xhrTransport.setXhrStreamingDisabled(true);
 		testEcho(100, xhrTransport, null);
@@ -185,7 +169,7 @@ public abstract class AbstractSockJsIntegrationTests {
 	// SPR-13254
 
 	@Test
-	public void echoXhrWithHeaders() throws Exception {
+	void echoXhrWithHeaders() throws Exception {
 		AbstractXhrTransport xhrTransport = createXhrTransport();
 		xhrTransport.setXhrStreamingDisabled(true);
 
@@ -195,70 +179,64 @@ public abstract class AbstractSockJsIntegrationTests {
 
 		for (Map.Entry<String, HttpHeaders> entry : this.testFilter.requests.entrySet()) {
 			HttpHeaders httpHeaders = entry.getValue();
-			assertEquals("No auth header for: " + entry.getKey(), "123", httpHeaders.getFirst("auth"));
+			assertThat(httpHeaders.getFirst("auth")).as("No auth header for: " + entry.getKey()).isEqualTo("123");
 		}
 	}
 
 	@Test
-	public void receiveOneMessageWebSocket() throws Exception {
+	void receiveOneMessageWebSocket() throws Exception {
 		testReceiveOneMessage(createWebSocketTransport(), null);
 	}
 
 	@Test
-	public void receiveOneMessageXhrStreaming() throws Exception {
+	void receiveOneMessageXhrStreaming() throws Exception {
 		testReceiveOneMessage(createXhrTransport(), null);
 	}
 
 	@Test
-	public void receiveOneMessageXhr() throws Exception {
+	void receiveOneMessageXhr() throws Exception {
 		AbstractXhrTransport xhrTransport = createXhrTransport();
 		xhrTransport.setXhrStreamingDisabled(true);
 		testReceiveOneMessage(xhrTransport, null);
 	}
 
 	@Test
-	public void infoRequestFailure() throws Exception {
+	void infoRequestFailure() throws Exception {
 		TestClientHandler handler = new TestClientHandler();
 		this.testFilter.sendErrorMap.put("/info", 500);
 		CountDownLatch latch = new CountDownLatch(1);
 		initSockJsClient(createWebSocketTransport());
-		this.sockJsClient.doHandshake(handler, this.baseUrl + "/echo").addCallback(
-				new ListenableFutureCallback<WebSocketSession>() {
-					@Override
-					public void onSuccess(WebSocketSession result) {
-					}
-
-					@Override
-					public void onFailure(Throwable ex) {
-						latch.countDown();
-					}
-				}
-		);
-		assertTrue(latch.await(5000, TimeUnit.MILLISECONDS));
+		this.sockJsClient.execute(handler, this.baseUrl + "/echo").whenComplete((result, ex) -> {
+			if (ex != null) {
+				latch.countDown();
+			}
+		});
+		assertThat(latch.await(5000, TimeUnit.MILLISECONDS)).isTrue();
 	}
 
 	@Test
-	public void fallbackAfterTransportFailure() throws Exception {
+	void fallbackAfterTransportFailure() throws Exception {
 		this.testFilter.sendErrorMap.put("/websocket", 200);
 		this.testFilter.sendErrorMap.put("/xhr_streaming", 500);
 		TestClientHandler handler = new TestClientHandler();
 		initSockJsClient(createWebSocketTransport(), createXhrTransport());
-		WebSocketSession session = this.sockJsClient.doHandshake(handler, this.baseUrl + "/echo").get();
-		assertEquals("Fallback didn't occur", XhrClientSockJsSession.class, session.getClass());
+		WebSocketSession session = this.sockJsClient.execute(handler, this.baseUrl + "/echo").get();
+		assertThat(session.getClass()).as("Fallback didn't occur").isEqualTo(XhrClientSockJsSession.class);
 		TextMessage message = new TextMessage("message1");
 		session.sendMessage(message);
 		handler.awaitMessage(message, 5000);
 	}
 
-	@Test(timeout = 5000)
-	public void fallbackAfterConnectTimeout() throws Exception {
+	@Test
+	@Timeout(5)
+	void fallbackAfterConnectTimeout() throws Exception {
 		TestClientHandler clientHandler = new TestClientHandler();
 		this.testFilter.sleepDelayMap.put("/xhr_streaming", 10000L);
 		this.testFilter.sendErrorMap.put("/xhr_streaming", 503);
 		initSockJsClient(createXhrTransport());
-		this.sockJsClient.setConnectTimeoutScheduler(this.wac.getBean(ThreadPoolTaskScheduler.class));
-		WebSocketSession clientSession = sockJsClient.doHandshake(clientHandler, this.baseUrl + "/echo").get();
-		assertEquals("Fallback didn't occur", XhrClientSockJsSession.class, clientSession.getClass());
+		// this.sockJsClient.setConnectTimeoutScheduler(this.wac.getBean(ThreadPoolTaskScheduler.class));
+		WebSocketSession clientSession = sockJsClient.execute(clientHandler, this.baseUrl + "/echo").get();
+		assertThat(clientSession.getClass()).as("Fallback didn't occur").isEqualTo(XhrClientSockJsSession.class);
 		TextMessage message = new TextMessage("message1");
 		clientSession.sendMessage(message);
 		clientHandler.awaitMessage(message, 5000);
@@ -273,28 +251,26 @@ public abstract class AbstractSockJsIntegrationTests {
 		}
 		TestClientHandler handler = new TestClientHandler();
 		initSockJsClient(transport);
-		URI url = new URI(this.baseUrl + "/echo");
-		WebSocketSession session = this.sockJsClient.doHandshake(handler, headers, url).get();
+		URI url = URI.create(this.baseUrl + "/echo");
+		WebSocketSession session = this.sockJsClient.execute(handler, headers, url).get();
 		for (TextMessage message : messages) {
 			session.sendMessage(message);
 		}
 		handler.awaitMessageCount(messageCount, 5000);
 		for (TextMessage message : messages) {
-			assertTrue("Message not received: " + message, handler.receivedMessages.remove(message));
+			assertThat(handler.receivedMessages.remove(message)).as("Message not received: " + message).isTrue();
 		}
-		assertEquals("Remaining messages: " + handler.receivedMessages, 0, handler.receivedMessages.size());
+		assertThat(handler.receivedMessages).as("Remaining messages: " + handler.receivedMessages).isEmpty();
 		session.close();
 	}
 
-	private void testReceiveOneMessage(Transport transport, WebSocketHttpHeaders headers)
-			throws Exception {
-
+	private void testReceiveOneMessage(Transport transport, WebSocketHttpHeaders headers) throws Exception {
 		TestClientHandler clientHandler = new TestClientHandler();
 		initSockJsClient(transport);
-		this.sockJsClient.doHandshake(clientHandler, headers, new URI(this.baseUrl + "/test")).get();
+		this.sockJsClient.execute(clientHandler, headers, URI.create(this.baseUrl + "/test")).get();
 		TestServerHandler serverHandler = this.wac.getBean(TestServerHandler.class);
 
-		assertNotNull("afterConnectionEstablished should have been called", clientHandler.session);
+		assertThat(clientHandler.session).as("afterConnectionEstablished should have been called").isNotNull();
 		serverHandler.awaitSession(5000);
 
 		TextMessage message = new TextMessage("message1");
@@ -311,15 +287,15 @@ public abstract class AbstractSockJsIntegrationTests {
 			try {
 				Thread.sleep(timeToSleep);
 			}
-			catch (InterruptedException e) {
-				throw new IllegalStateException("Interrupted while waiting for " + description, e);
+			catch (InterruptedException ex) {
+				throw new IllegalStateException("Interrupted while waiting for " + description, ex);
 			}
 		}
 		throw new IllegalStateException("Timed out waiting for " + description);
 	}
 
 
-	@Configuration
+	@Configuration(proxyBeanMethods = false)
 	@EnableWebSocket
 	static class TestConfig implements WebSocketConfigurer {
 
@@ -339,6 +315,7 @@ public abstract class AbstractSockJsIntegrationTests {
 		}
 	}
 
+
 	private static class TestClientHandler extends TextWebSocketHandler {
 
 		private final BlockingQueue<TextMessage> receivedMessages = new LinkedBlockingQueue<>();
@@ -346,7 +323,6 @@ public abstract class AbstractSockJsIntegrationTests {
 		private volatile WebSocketSession session;
 
 		private volatile Throwable transportError;
-
 
 		@Override
 		public void afterConnectionEstablished(WebSocketSession session) throws Exception {
@@ -371,7 +347,7 @@ public abstract class AbstractSockJsIntegrationTests {
 		public void awaitMessage(TextMessage expected, long timeToWait) throws InterruptedException {
 			TextMessage actual = this.receivedMessages.poll(timeToWait, TimeUnit.MILLISECONDS);
 			if (actual != null) {
-				assertEquals(expected, actual);
+				assertThat(actual).isEqualTo(expected);
 			}
 			else if (this.transportError != null) {
 				throw new AssertionError("Transport error", this.transportError);
@@ -382,6 +358,7 @@ public abstract class AbstractSockJsIntegrationTests {
 		}
 	}
 
+
 	private static class EchoHandler extends TextWebSocketHandler {
 
 		@Override
@@ -390,20 +367,22 @@ public abstract class AbstractSockJsIntegrationTests {
 		}
 	}
 
+
 	private static class TestServerHandler extends TextWebSocketHandler {
 
 		private WebSocketSession session;
 
 		@Override
-		public void afterConnectionEstablished(WebSocketSession session) throws Exception {
+		public void afterConnectionEstablished(WebSocketSession session) {
 			this.session = session;
 		}
 
-		public WebSocketSession awaitSession(long timeToWait) throws InterruptedException {
+		public WebSocketSession awaitSession(long timeToWait) {
 			awaitEvent(() -> this.session != null, timeToWait, " session");
 			return this.session;
 		}
 	}
+
 
 	private static class TestFilter implements Filter {
 
@@ -412,7 +391,6 @@ public abstract class AbstractSockJsIntegrationTests {
 		private final Map<String, Long> sleepDelayMap = new HashMap<>();
 
 		private final Map<String, Integer> sendErrorMap = new HashMap<>();
-
 
 		@Override
 		public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
@@ -424,18 +402,18 @@ public abstract class AbstractSockJsIntegrationTests {
 			this.requests.put(uri, headers);
 
 			for (String suffix : this.sleepDelayMap.keySet()) {
-				if ((httpRequest).getRequestURI().endsWith(suffix)) {
+				if (httpRequest.getRequestURI().endsWith(suffix)) {
 					try {
 						Thread.sleep(this.sleepDelayMap.get(suffix));
 						break;
 					}
-					catch (InterruptedException e) {
-						e.printStackTrace();
+					catch (InterruptedException ex) {
+						ex.printStackTrace();
 					}
 				}
 			}
 			for (String suffix : this.sendErrorMap.keySet()) {
-				if ((httpRequest).getRequestURI().endsWith(suffix)) {
+				if (httpRequest.getRequestURI().endsWith(suffix)) {
 					((HttpServletResponse) response).sendError(this.sendErrorMap.get(suffix));
 					return;
 				}

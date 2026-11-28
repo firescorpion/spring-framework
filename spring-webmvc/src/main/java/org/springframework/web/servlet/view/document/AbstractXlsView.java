@@ -1,28 +1,16 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.view.document;
 
-import java.io.Closeable;
 import java.io.IOException;
 import java.util.Map;
-import javax.servlet.ServletOutputStream;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Workbook;
 
@@ -33,11 +21,14 @@ import org.springframework.web.servlet.view.AbstractView;
  * Compatible with Apache POI 3.5 and higher.
  *
  * <p>For working with the workbook in the subclass, see
- * <a href="http://poi.apache.org">Apache's POI site</a>
+ * <a href="https://poi.apache.org">Apache's POI site</a>
  *
  * @author Juergen Hoeller
  * @since 4.2
+ * @deprecated since 7.0. Libraries or applications can provide their own {@code View}
+ * class or perform rendering in web handlers directly.
  */
+@Deprecated(since = "7.0", forRemoval = true)
 public abstract class AbstractXlsView extends AbstractView {
 
 	/**
@@ -71,7 +62,7 @@ public abstract class AbstractXlsView extends AbstractView {
 		response.setContentType(getContentType());
 
 		// Flush byte array to servlet output stream.
-		renderWorkbook(workbook, response);;
+		renderWorkbook(workbook, response);
 	}
 
 
@@ -98,11 +89,7 @@ public abstract class AbstractXlsView extends AbstractView {
 	protected void renderWorkbook(Workbook workbook, HttpServletResponse response) throws IOException {
 		ServletOutputStream out = response.getOutputStream();
 		workbook.write(out);
-
-		// Closeable only implemented as of POI 3.10
-		if (workbook instanceof Closeable) {
-			((Closeable) workbook).close();
-		}
+		workbook.close();
 	}
 
 	/**

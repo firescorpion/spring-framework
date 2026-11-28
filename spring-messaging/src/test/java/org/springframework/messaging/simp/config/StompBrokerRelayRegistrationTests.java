@@ -1,41 +1,29 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.messaging.simp.config;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.StubMessageChannel;
 import org.springframework.messaging.SubscribableChannel;
 import org.springframework.messaging.simp.stomp.StompBrokerRelayMessageHandler;
+import org.springframework.util.StringUtils;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Unit tests for
- * {@link org.springframework.messaging.simp.config.StompBrokerRelayRegistration}.
+ * Tests for {@link StompBrokerRelayRegistration}.
  *
  * @author Rossen Stoyanchev
  */
-public class StompBrokerRelayRegistrationTests {
-
+class StompBrokerRelayRegistrationTests {
 
 	@Test
-	public void test() {
+	void test() {
 
 		SubscribableChannel inChannel = new StubMessageChannel();
 		MessageChannel outChannel = new StubMessageChannel();
@@ -52,14 +40,14 @@ public class StompBrokerRelayRegistrationTests {
 
 		StompBrokerRelayMessageHandler handler = registration.getMessageHandler(new StubMessageChannel());
 
-		assertArrayEquals(prefixes, handler.getDestinationPrefixes().toArray(new String[2]));
-		assertEquals("clientlogin", handler.getClientLogin());
-		assertEquals("clientpasscode", handler.getClientPasscode());
-		assertEquals("syslogin", handler.getSystemLogin());
-		assertEquals("syspasscode", handler.getSystemPasscode());
-		assertEquals(123, handler.getSystemHeartbeatReceiveInterval());
-		assertEquals(456, handler.getSystemHeartbeatSendInterval());
-		assertEquals("example.org", handler.getVirtualHost());
+		assertThat(StringUtils.toStringArray(handler.getDestinationPrefixes())).isEqualTo(prefixes);
+		assertThat(handler.getClientLogin()).isEqualTo("clientlogin");
+		assertThat(handler.getClientPasscode()).isEqualTo("clientpasscode");
+		assertThat(handler.getSystemLogin()).isEqualTo("syslogin");
+		assertThat(handler.getSystemPasscode()).isEqualTo("syspasscode");
+		assertThat(handler.getSystemHeartbeatReceiveInterval()).isEqualTo(123);
+		assertThat(handler.getSystemHeartbeatSendInterval()).isEqualTo(456);
+		assertThat(handler.getVirtualHost()).isEqualTo("example.org");
 	}
 
 }

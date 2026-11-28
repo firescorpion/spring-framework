@@ -1,33 +1,21 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.mock.web;
 
-import javax.servlet.jsp.PageContext;
+import jakarta.servlet.jsp.PageContext;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Test;
-
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Unit tests for the {@code MockPageContext} class.
+ * Tests for the {@code MockPageContext} class.
  *
  * @author Rick Evans
  */
-public class MockPageContextTests {
+class MockPageContextTests {
 
 	private final String key = "foo";
 
@@ -36,23 +24,23 @@ public class MockPageContextTests {
 	private final MockPageContext ctx = new MockPageContext();
 
 	@Test
-	public void setAttributeWithNoScopeUsesPageScope() throws Exception {
+	void setAttributeWithNoScopeUsesPageScope() {
 		ctx.setAttribute(key, value);
-		assertEquals(value, ctx.getAttribute(key, PageContext.PAGE_SCOPE));
-		assertNull(ctx.getAttribute(key, PageContext.APPLICATION_SCOPE));
-		assertNull(ctx.getAttribute(key, PageContext.REQUEST_SCOPE));
-		assertNull(ctx.getAttribute(key, PageContext.SESSION_SCOPE));
+		assertThat(ctx.getAttribute(key, PageContext.PAGE_SCOPE)).isEqualTo(value);
+		assertThat(ctx.getAttribute(key, PageContext.APPLICATION_SCOPE)).isNull();
+		assertThat(ctx.getAttribute(key, PageContext.REQUEST_SCOPE)).isNull();
+		assertThat(ctx.getAttribute(key, PageContext.SESSION_SCOPE)).isNull();
 	}
 
 	@Test
-	public void removeAttributeWithNoScopeSpecifiedRemovesValueFromAllScopes() throws Exception {
+	void removeAttributeWithNoScopeSpecifiedRemovesValueFromAllScopes() {
 		ctx.setAttribute(key, value, PageContext.APPLICATION_SCOPE);
 		ctx.removeAttribute(key);
 
-		assertNull(ctx.getAttribute(key, PageContext.PAGE_SCOPE));
-		assertNull(ctx.getAttribute(key, PageContext.APPLICATION_SCOPE));
-		assertNull(ctx.getAttribute(key, PageContext.REQUEST_SCOPE));
-		assertNull(ctx.getAttribute(key, PageContext.SESSION_SCOPE));
+		assertThat(ctx.getAttribute(key, PageContext.PAGE_SCOPE)).isNull();
+		assertThat(ctx.getAttribute(key, PageContext.APPLICATION_SCOPE)).isNull();
+		assertThat(ctx.getAttribute(key, PageContext.REQUEST_SCOPE)).isNull();
+		assertThat(ctx.getAttribute(key, PageContext.SESSION_SCOPE)).isNull();
 	}
 
 }

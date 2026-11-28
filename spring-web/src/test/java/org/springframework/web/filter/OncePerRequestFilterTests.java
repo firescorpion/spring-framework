@@ -1,0 +1,166 @@
+/*
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
+ */
+
+package org.springframework.web.filter;
+
+import java.io.IOException;
+
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.web.testfixture.servlet.MockFilterChain;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
+import org.springframework.web.util.WebUtils;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Tests for {@link OncePerRequestFilter}.
+ *
+ * @author Rossen Stoyanchev
+ * @since 5.1.9
+ */
+class OncePerRequestFilterTests {
+
+	private final TestOncePerRequestFilter filter = new TestOncePerRequestFilter();
+
+	private MockHttpServletRequest request;
+
+	private MockFilterChain filterChain;
+
+
+	@BeforeEach
+	@SuppressWarnings("serial")
+	void setup() throws Exception {
+		this.request = new MockHttpServletRequest();
+		this.request.setScheme("http");
+		this.request.setServerName("localhost");
+		this.request.setServerPort(80);
+		this.filterChain = new MockFilterChain(new HttpServlet() {});
+	}
+
+
+	@Test
+	void filterOnce() throws ServletException, IOException {
+
+		// Already filtered
+		this.request.setAttribute(this.filter.getAlreadyFilteredAttributeName(), Boolean.TRUE);
+
+		this.filter.doFilter(this.request, new MockHttpServletResponse(), this.filterChain);
+		assertThat(this.filter.didFilter).isFalse();
+		assertThat(this.filter.didFilterNestedErrorDispatch).isFalse();
+
+		// Remove already filtered
+		this.request.removeAttribute(this.filter.getAlreadyFilteredAttributeName());
+		this.filter.reset();
+
+		this.filter.doFilter(this.request, new MockHttpServletResponse(), this.filterChain);
+		assertThat(this.filter.didFilter).isTrue();
+		assertThat(this.filter.didFilterNestedErrorDispatch).isFalse();
+	}
+
+	@Test
+	void shouldNotFilterErrorDispatch() throws ServletException, IOException {
+
+		initErrorDispatch();
+
+		this.filter.doFilter(this.request, new MockHttpServletResponse(), this.filterChain);
+		assertThat(this.filter.didFilter).isFalse();
+		assertThat(this.filter.didFilterNestedErrorDispatch).isFalse();
+	}
+
+	@Test
+	void shouldNotFilterNestedErrorDispatch() throws ServletException, IOException {
+
+		initErrorDispatch();
+		this.request.setAttribute(this.filter.getAlreadyFilteredAttributeName(), Boolean.TRUE);
+
+		this.filter.doFilter(this.request, new MockHttpServletResponse(), this.filterChain);
+		assertThat(this.filter.didFilter).isFalse();
+		assertThat(this.filter.didFilterNestedErrorDispatch).isFalse();
+	}
+
+	@Test // gh-23196
+	void filterNestedErrorDispatch() throws ServletException, IOException {
+
+		// Opt in for ERROR dispatch
+		this.filter.setShouldNotFilterErrorDispatch(false);
+
+		this.request.setAttribute(this.filter.getAlreadyFilteredAttributeName(), Boolean.TRUE);
+		initErrorDispatch();
+
+		this.filter.doFilter(this.request, new MockHttpServletResponse(), this.filterChain);
+		assertThat(this.filter.didFilter).isFalse();
+		assertThat(this.filter.didFilterNestedErrorDispatch).isTrue();
+	}
+
+	private void initErrorDispatch() {
+		this.request.setDispatcherType(DispatcherType.ERROR);
+		this.request.setAttribute(WebUtils.ERROR_REQUEST_URI_ATTRIBUTE, "/error");
+	}
+
+
+	private static class TestOncePerRequestFilter extends OncePerRequestFilter {
+
+		private boolean shouldNotFilter;
+
+		private boolean shouldNotFilterAsyncDispatch = true;
+
+		private boolean shouldNotFilterErrorDispatch = true;
+
+		private boolean didFilter;
+
+		private boolean didFilterNestedErrorDispatch;
+
+
+		public void setShouldNotFilterErrorDispatch(boolean shouldNotFilterErrorDispatch) {
+			this.shouldNotFilterErrorDispatch = shouldNotFilterErrorDispatch;
+		}
+
+		public void reset() {
+			this.didFilter = false;
+			this.didFilterNestedErrorDispatch = false;
+		}
+
+
+		@Override
+		protected boolean shouldNotFilter(HttpServletRequest request) {
+			return this.shouldNotFilter;
+		}
+
+		@Override
+		protected boolean shouldNotFilterAsyncDispatch() {
+			return this.shouldNotFilterAsyncDispatch;
+		}
+
+		@Override
+		protected boolean shouldNotFilterErrorDispatch() {
+			return this.shouldNotFilterErrorDispatch;
+		}
+
+		@Override
+		protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+				FilterChain filterChain) {
+
+			this.didFilter = true;
+		}
+
+		@Override
+		protected void doFilterNestedErrorDispatch(HttpServletRequest request, HttpServletResponse response,
+				FilterChain filterChain) throws ServletException, IOException {
+
+			this.didFilterNestedErrorDispatch = true;
+			super.doFilterNestedErrorDispatch(request, response, filterChain);
+		}
+	}
+
+}

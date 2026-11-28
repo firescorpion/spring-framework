@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.config.annotation;
@@ -37,9 +26,10 @@ import org.springframework.util.CollectionUtils;
  * <p>This class is typically imported via {@link EnableWebSocketMessageBroker}.
  *
  * @author Rossen Stoyanchev
+ * @author Sebastien Deleuze
  * @since 4.0
  */
-@Configuration
+@Configuration(proxyBeanMethods = false)
 public class DelegatingWebSocketMessageBrokerConfiguration extends WebSocketMessageBrokerConfigurationSupport {
 
 	private final List<WebSocketMessageBrokerConfigurer> configurers = new ArrayList<>();
@@ -111,6 +101,17 @@ public class DelegatingWebSocketMessageBrokerConfiguration extends WebSocketMess
 		for (WebSocketMessageBrokerConfigurer configurer : this.configurers) {
 			configurer.configureMessageBroker(registry);
 		}
+	}
+
+	@Override
+	protected int initPhase() {
+		for (WebSocketMessageBrokerConfigurer configurer : this.configurers) {
+			Integer phase = configurer.getPhase();
+			if (phase != null) {
+				return phase;
+			}
+		}
+		return super.initPhase();
 	}
 
 }

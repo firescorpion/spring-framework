@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.method.support;
@@ -19,42 +8,56 @@ package org.springframework.web.method.support;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.core.MethodParameter;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
 
 /**
- * Supports parameters of a given type and resolves them using a stub value.
- * Also records the resolved parameter value.
+ * Stub resolver for a fixed value type and/or value.
  *
  * @author Rossen Stoyanchev
  */
 public class StubArgumentResolver implements HandlerMethodArgumentResolver {
 
-	private final Class<?> parameterType;
+	private final Class<?> valueType;
 
-	private final Object stubValue;
+	private final @Nullable Object value;
 
 	private List<MethodParameter> resolvedParameters = new ArrayList<>();
 
-	public StubArgumentResolver(Class<?> supportedParameterType, Object stubValue) {
-		this.parameterType = supportedParameterType;
-		this.stubValue = stubValue;
+
+	public StubArgumentResolver(Object value) {
+		this(value.getClass(), value);
 	}
+
+	public StubArgumentResolver(Class<?> valueType) {
+		this(valueType, null);
+	}
+
+	public StubArgumentResolver(Class<?> valueType, @Nullable Object value) {
+		this.valueType = valueType;
+		this.value = value;
+	}
+
 
 	public List<MethodParameter> getResolvedParameters() {
 		return resolvedParameters;
 	}
 
+
 	@Override
 	public boolean supportsParameter(MethodParameter parameter) {
-		return parameter.getParameterType().equals(this.parameterType);
+		return parameter.getParameterType().equals(this.valueType);
 	}
 
 	@Override
 	public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
-			NativeWebRequest webRequest, WebDataBinderFactory binderFactory) throws Exception {
+			NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
+
 		this.resolvedParameters.add(parameter);
-		return this.stubValue;
+		return this.value;
 	}
+
 }

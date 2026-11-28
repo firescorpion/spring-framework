@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.event.test;
@@ -24,7 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Test utility to collect and assert events.
@@ -47,7 +36,7 @@ public class EventCollector {
 
 	/**
 	 * Return the events that the specified listener has received. The list of events
-	 * is ordered according to their reception order.
+	 * is ordered according to the order in which they were received.
 	 */
 	public List<Object> getEvents(Identifiable listener) {
 		return this.content.get(listener.getId());
@@ -58,7 +47,7 @@ public class EventCollector {
 	 */
 	public void assertNoEventReceived(String listenerId) {
 		List<Object> events = this.content.getOrDefault(listenerId, Collections.emptyList());
-		assertEquals("Expected no events but got " + events, 0, events.size());
+		assertThat(events).as("Expected no events but got " + events).isEmpty();
 	}
 
 	/**
@@ -74,9 +63,9 @@ public class EventCollector {
 	 */
 	public void assertEvent(String listenerId, Object... events) {
 		List<Object> actual = this.content.getOrDefault(listenerId, Collections.emptyList());
-		assertEquals("Wrong number of events", events.length, actual.size());
+		assertThat(actual).as("Wrong number of events").hasSameSizeAs(events);
 		for (int i = 0; i < events.length; i++) {
-			assertEquals("Wrong event at index " + i, events[i], actual.get(i));
+			assertThat(actual.get(i)).as("Wrong event at index " + i).isEqualTo(events[i]);
 		}
 	}
 
@@ -98,8 +87,8 @@ public class EventCollector {
 		for (Map.Entry<String, List<Object>> entry : this.content.entrySet()) {
 			actual += entry.getValue().size();
 		}
-		assertEquals("Wrong number of total events (" + this.content.size() +
-				") registered listener(s)", number, actual);
+		assertThat(actual).as("Wrong number of total events (" + this.content.size() +
+				") registered listener(s)").isEqualTo(number);
 	}
 
 	/**

@@ -1,95 +1,108 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.sockjs.client;
 
 import java.net.URI;
+import java.util.concurrent.CompletableFuture;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.util.concurrent.SettableListenableFuture;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHandler;
+import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.WebSocketSession;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.entry;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 /**
- * Unit tests for
- * {@link org.springframework.web.socket.sockjs.client.AbstractXhrTransport}.
+ * Tests for {@link AbstractXhrTransport}.
  *
  * @author Rossen Stoyanchev
+ * @author Sam Brannen
  */
-public class XhrTransportTests {
+class XhrTransportTests {
+
+	private final TestXhrTransport transport = new TestXhrTransport();
+
 
 	@Test
-	public void infoResponse() throws Exception {
-		TestXhrTransport transport = new TestXhrTransport();
+	void infoResponse() {
 		transport.infoResponseToReturn = new ResponseEntity<>("body", HttpStatus.OK);
-		assertEquals("body", transport.executeInfoRequest(new URI("http://example.com/info"), null));
+		assertThat(transport.executeInfoRequest(URI.create("https://example.com/info"), null)).isEqualTo("body");
 	}
 
-	@Test(expected = HttpServerErrorException.class)
-	public void infoResponseError() throws Exception {
-		TestXhrTransport transport = new TestXhrTransport();
-		transport.infoResponseToReturn = new ResponseEntity<>("body", HttpStatus.BAD_REQUEST);
-		assertEquals("body", transport.executeInfoRequest(new URI("http://example.com/info"), null));
+	@Test  // gh-35792
+	void infoResponseWithWebSocketHttpHeaders() {
+		transport.infoResponseToReturn = new ResponseEntity<>("body", HttpStatus.OK);
+
+		var headers = new WebSocketHttpHeaders();
+		headers.setSecWebSocketAccept("enigma");
+		headers.add("foo", "bar");
+
+		transport.executeInfoRequest(URI.create("https://example.com/info"), headers);
+
+		assertThat(transport.actualInfoHeaders).isNotNull();
+		assertThat(transport.actualInfoHeaders.toSingleValueMap()).containsExactly(
+			entry(WebSocketHttpHeaders.SEC_WEBSOCKET_ACCEPT, "enigma"),
+			entry("foo", "bar")
+		);
 	}
 
 	@Test
-	public void sendMessage() throws Exception {
+	void infoResponseError() {
+		transport.infoResponseToReturn = new ResponseEntity<>("body", HttpStatus.BAD_REQUEST);
+		assertThatExceptionOfType(HttpServerErrorException.class).isThrownBy(() ->
+				transport.executeInfoRequest(URI.create("https://example.com/info"), null));
+	}
+
+	@Test
+	void sendMessage() {
 		HttpHeaders requestHeaders = new HttpHeaders();
 		requestHeaders.set("foo", "bar");
 		requestHeaders.setContentType(MediaType.APPLICATION_JSON);
-		TestXhrTransport transport = new TestXhrTransport();
 		transport.sendMessageResponseToReturn = new ResponseEntity<>(HttpStatus.NO_CONTENT);
-		URI url = new URI("http://example.com");
+		URI url = URI.create("https://example.com");
 		transport.executeSendRequest(url, requestHeaders, new TextMessage("payload"));
-		assertEquals(2, transport.actualSendRequestHeaders.size());
-		assertEquals("bar", transport.actualSendRequestHeaders.getFirst("foo"));
-		assertEquals(MediaType.APPLICATION_JSON, transport.actualSendRequestHeaders.getContentType());
-	}
-
-	@Test(expected = HttpServerErrorException.class)
-	public void sendMessageError() throws Exception {
-		TestXhrTransport transport = new TestXhrTransport();
-		transport.sendMessageResponseToReturn = new ResponseEntity<>(HttpStatus.BAD_REQUEST);
-		URI url = new URI("http://example.com");
-		transport.executeSendRequest(url, null, new TextMessage("payload"));
+		assertThat(transport.actualSendRequestHeaders.size()).isEqualTo(2);
+		assertThat(transport.actualSendRequestHeaders.getFirst("foo")).isEqualTo("bar");
+		assertThat(transport.actualSendRequestHeaders.getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
 	}
 
 	@Test
-	public void connect() throws Exception {
+	void sendMessageError() {
+		transport.sendMessageResponseToReturn = new ResponseEntity<>(HttpStatus.BAD_REQUEST);
+		URI url = URI.create("https://example.com");
+		assertThatExceptionOfType(HttpServerErrorException.class).isThrownBy(() ->
+				transport.executeSendRequest(url, new HttpHeaders(), new TextMessage("payload")));
+	}
+
+	@Test
+	void connect() {
 		HttpHeaders handshakeHeaders = new HttpHeaders();
 		handshakeHeaders.setOrigin("foo");
 
-		TransportRequest request = mock(TransportRequest.class);
-		given(request.getSockJsUrlInfo()).willReturn(new SockJsUrlInfo(new URI("http://example.com")));
+		TransportRequest request = mock();
+		given(request.getSockJsUrlInfo()).willReturn(new SockJsUrlInfo(URI.create("https://example.com")));
 		given(request.getHandshakeHeaders()).willReturn(handshakeHeaders);
+		given(request.getHttpRequestHeaders()).willReturn(new HttpHeaders());
 
-		TestXhrTransport transport = new TestXhrTransport();
-		WebSocketHandler handler = mock(WebSocketHandler.class);
-		transport.connect(request, handler);
+		WebSocketHandler handler = mock();
+		transport.connectAsync(request, handler);
 
 		ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
 		verify(request).getSockJsUrlInfo();
@@ -99,12 +112,12 @@ public class XhrTransportTests {
 		verify(request).getHttpRequestHeaders();
 		verifyNoMoreInteractions(request);
 
-		assertEquals(1, transport.actualHandshakeHeaders.size());
-		assertEquals("foo", transport.actualHandshakeHeaders.getOrigin());
+		assertThat(transport.actualHandshakeHeaders.size()).isOne();
+		assertThat(transport.actualHandshakeHeaders.getOrigin()).isEqualTo("foo");
 
-		assertFalse(transport.actualSession.isDisconnected());
+		assertThat(transport.actualSession.isDisconnected()).isFalse();
 		captor.getValue().run();
-		assertTrue(transport.actualSession.isDisconnected());
+		assertThat(transport.actualSession.isDisconnected()).isTrue();
 	}
 
 
@@ -118,11 +131,13 @@ public class XhrTransportTests {
 
 		private HttpHeaders actualHandshakeHeaders;
 
-		private XhrClientSockJsSession actualSession;
+		private HttpHeaders actualInfoHeaders;
 
+		private XhrClientSockJsSession actualSession;
 
 		@Override
 		protected ResponseEntity<String> executeInfoRequestInternal(URI infoUrl, HttpHeaders headers) {
+			this.actualInfoHeaders = headers;
 			return this.infoResponseToReturn;
 		}
 
@@ -135,7 +150,7 @@ public class XhrTransportTests {
 		@Override
 		protected void connectInternal(TransportRequest request, WebSocketHandler handler, URI receiveUrl,
 				HttpHeaders handshakeHeaders, XhrClientSockJsSession session,
-				SettableListenableFuture<WebSocketSession> connectFuture) {
+				CompletableFuture<WebSocketSession> connectFuture) {
 
 			this.actualHandshakeHeaders = handshakeHeaders;
 			this.actualSession = session;

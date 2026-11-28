@@ -1,20 +1,11 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
 import org.springframework.util.ObjectUtils;
@@ -24,6 +15,7 @@ import org.springframework.util.ObjectUtils;
  *
  * @author Rossen Stoyanchev
  * @since 4.0
+ * @param <T> the payload type
  */
 public abstract class AbstractWebSocketMessage<T> implements WebSocketMessage<T> {
 
@@ -56,8 +48,9 @@ public abstract class AbstractWebSocketMessage<T> implements WebSocketMessage<T>
 
 
 	/**
-	 * Return the message payload, never be {@code null}.
+	 * Return the message payload (never {@code null}).
 	 */
+	@Override
 	public T getPayload() {
 		return this.payload;
 	}
@@ -65,21 +58,16 @@ public abstract class AbstractWebSocketMessage<T> implements WebSocketMessage<T>
 	/**
 	 * Whether this is the last part of a message sent as a series of partial messages.
 	 */
+	@Override
 	public boolean isLast() {
 		return this.last;
 	}
 
 
 	@Override
-	public boolean equals(Object other) {
-		if (this == other) {
-			return true;
-		}
-		if (!(other instanceof AbstractWebSocketMessage)) {
-			return false;
-		}
-		AbstractWebSocketMessage<?> otherMessage = (AbstractWebSocketMessage<?>) other;
-		return ObjectUtils.nullSafeEquals(this.payload, otherMessage.payload);
+	public boolean equals(@Nullable Object other) {
+		return (this == other || (other instanceof AbstractWebSocketMessage<?> that &&
+				ObjectUtils.nullSafeEquals(this.payload, that.payload)));
 	}
 
 	@Override

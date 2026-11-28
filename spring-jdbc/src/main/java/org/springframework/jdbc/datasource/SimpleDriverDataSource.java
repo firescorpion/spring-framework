@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.datasource;
@@ -20,6 +9,8 @@ import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.SQLException;
 import java.util.Properties;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.BeanUtils;
 import org.springframework.util.Assert;
@@ -34,17 +25,18 @@ import org.springframework.util.Assert;
  * connection pool, implementing the same standard interface, but creating new
  * Connections on every call.
  *
- * <p>In a J2EE container, it is recommended to use a JNDI DataSource provided by
+ * <p>In a Jakarta EE container, it is recommended to use a JNDI DataSource provided by
  * the container. Such a DataSource can be exposed as a DataSource bean in a Spring
  * ApplicationContext via {@link org.springframework.jndi.JndiObjectFactoryBean},
  * for seamless switching to and from a local DataSource bean like this class.
  *
- * <p>If you need a "real" connection pool outside of a J2EE container, consider
- * <a href="http://commons.apache.org/proper/commons-dbcp">Apache Commons DBCP</a>
- * or <a href="http://sourceforge.net/projects/c3p0">C3P0</a>.
- * Commons DBCP's BasicDataSource and C3P0's ComboPooledDataSource are full
- * connection pool beans, supporting the same basic properties as this class
- * plus specific settings (such as minimal/maximal pool size etc).
+ * <p>This {@code SimpleDriverDataSource} class was originally designed alongside
+ * <a href="https://commons.apache.org/proper/commons-dbcp">Apache Commons DBCP</a>
+ * and <a href="https://sourceforge.net/projects/c3p0">C3P0</a>, featuring bean-style
+ * {@code BasicDataSource}/{@code ComboPooledDataSource} classes with configuration
+ * properties for local resource setups. For a modern JDBC connection pool, consider
+ * <a href="https://github.com/brettwooldridge/HikariCP">HikariCP</a> instead,
+ * exposing a corresponding {@code HikariDataSource} instance to the application.
  *
  * @author Juergen Hoeller
  * @since 2.5.5
@@ -52,7 +44,7 @@ import org.springframework.util.Assert;
  */
 public class SimpleDriverDataSource extends AbstractDriverBasedDataSource {
 
-	private Driver driver;
+	private @Nullable Driver driver;
 
 
 	/**
@@ -91,7 +83,7 @@ public class SimpleDriverDataSource extends AbstractDriverBasedDataSource {
 	 * Create a new DriverManagerDataSource with the given standard Driver parameters.
 	 * @param driver the JDBC Driver object
 	 * @param url the JDBC URL to use for accessing the DriverManager
-	 * @param conProps JDBC connection properties
+	 * @param conProps the JDBC connection properties
 	 * @see java.sql.Driver#connect(String, java.util.Properties)
 	 */
 	public SimpleDriverDataSource(Driver driver, String url, Properties conProps) {
@@ -117,14 +109,14 @@ public class SimpleDriverDataSource extends AbstractDriverBasedDataSource {
 	 * Driver instance.
 	 * @see #setDriverClass
 	 */
-	public void setDriver(Driver driver) {
+	public void setDriver(@Nullable Driver driver) {
 		this.driver = driver;
 	}
 
 	/**
 	 * Return the JDBC Driver instance to use.
 	 */
-	public Driver getDriver() {
+	public @Nullable Driver getDriver() {
 		return this.driver;
 	}
 
@@ -132,8 +124,8 @@ public class SimpleDriverDataSource extends AbstractDriverBasedDataSource {
 	@Override
 	protected Connection getConnectionFromDriver(Properties props) throws SQLException {
 		Driver driver = getDriver();
+		Assert.state(driver != null, "Driver has not been set");
 		String url = getUrl();
-		Assert.notNull(driver, "Driver must not be null");
 		if (logger.isDebugEnabled()) {
 			logger.debug("Creating new JDBC Driver Connection to [" + url + "]");
 		}

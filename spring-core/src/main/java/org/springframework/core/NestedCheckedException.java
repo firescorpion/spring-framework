@@ -1,28 +1,15 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Handy class for wrapping checked {@code Exceptions} with a root cause.
- *
- * <p>This class is {@code abstract} to force the programmer to extend
- * the class. {@code getMessage} will include nested exception
- * information; {@code printStackTrace} and other like methods will
- * delegate to the wrapped exception, if any.
+ * This class is {@code abstract} to force the programmer to extend the class.
  *
  * <p>The similarity between this class and the {@link NestedRuntimeException}
  * class is unavoidable, as Java forces these two classes to have different
@@ -31,19 +18,12 @@ package org.springframework.core;
  * @author Rod Johnson
  * @author Juergen Hoeller
  * @see #getMessage
- * @see #printStackTrace
  * @see NestedRuntimeException
  */
 public abstract class NestedCheckedException extends Exception {
 
-	/** Use serialVersionUID from Spring 1.2 for interoperability */
+	/** Use serialVersionUID from Spring 1.2 for interoperability. */
 	private static final long serialVersionUID = 7100714597678207546L;
-
-	static {
-		// Eagerly load the NestedExceptionUtils class to avoid classloader deadlock
-		// issues on OSGi when calling getMessage(). Reported by Don Brown; SPR-5607.
-		NestedExceptionUtils.class.getName();
-	}
 
 
 	/**
@@ -60,18 +40,8 @@ public abstract class NestedCheckedException extends Exception {
 	 * @param msg the detail message
 	 * @param cause the nested exception
 	 */
-	public NestedCheckedException(String msg, Throwable cause) {
+	public NestedCheckedException(@Nullable String msg, @Nullable Throwable cause) {
 		super(msg, cause);
-	}
-
-
-	/**
-	 * Return the detail message, including the message from the nested exception
-	 * if there is one.
-	 */
-	@Override
-	public String getMessage() {
-		return NestedExceptionUtils.buildMessage(super.getMessage(), getCause());
 	}
 
 
@@ -79,14 +49,8 @@ public abstract class NestedCheckedException extends Exception {
 	 * Retrieve the innermost cause of this exception, if any.
 	 * @return the innermost exception, or {@code null} if none
 	 */
-	public Throwable getRootCause() {
-		Throwable rootCause = null;
-		Throwable cause = getCause();
-		while (cause != null && cause != rootCause) {
-			rootCause = cause;
-			cause = cause.getCause();
-		}
-		return rootCause;
+	public @Nullable Throwable getRootCause() {
+		return NestedExceptionUtils.getRootCause(this);
 	}
 
 	/**
@@ -109,7 +73,7 @@ public abstract class NestedCheckedException extends Exception {
 	 * @param exType the exception type to look for
 	 * @return whether there is a nested exception of the specified type
 	 */
-	public boolean contains(Class<?> exType) {
+	public boolean contains(@Nullable Class<?> exType) {
 		if (exType == null) {
 			return false;
 		}
@@ -120,8 +84,8 @@ public abstract class NestedCheckedException extends Exception {
 		if (cause == this) {
 			return false;
 		}
-		if (cause instanceof NestedCheckedException) {
-			return ((NestedCheckedException) cause).contains(exType);
+		if (cause instanceof NestedCheckedException exception) {
+			return exception.contains(exType);
 		}
 		else {
 			while (cause != null) {

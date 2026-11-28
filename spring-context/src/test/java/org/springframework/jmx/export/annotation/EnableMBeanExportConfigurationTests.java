@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jmx.export.annotation;
@@ -19,12 +8,9 @@ package org.springframework.jmx.export.annotation;
 import javax.management.MBeanServer;
 import javax.management.ObjectName;
 
-import org.junit.After;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.ExpectedException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
-import org.springframework.beans.factory.config.PropertyPlaceholderConfigurer;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -34,7 +20,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.MBeanExportConfiguration;
 import org.springframework.context.annotation.Scope;
 import org.springframework.context.annotation.ScopedProxyMode;
-import org.springframework.jmx.export.MBeanExporterTests;
+import org.springframework.context.testfixture.jmx.export.Person;
 import org.springframework.jmx.export.TestDynamicMBean;
 import org.springframework.jmx.export.metadata.InvalidMetadataException;
 import org.springframework.jmx.support.MBeanServerFactoryBean;
@@ -42,7 +28,8 @@ import org.springframework.jmx.support.ObjectNameManager;
 import org.springframework.jmx.support.RegistrationPolicy;
 import org.springframework.mock.env.MockEnvironment;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * Tests for {@link EnableMBeanExport} and {@link MBeanExportConfiguration}.
@@ -51,22 +38,21 @@ import static org.junit.Assert.*;
  * @author Stephane Nicoll
  * @see AnnotationLazyInitMBeanTests
  */
-public class EnableMBeanExportConfigurationTests {
-
-	@Rule
-	public final ExpectedException thrown = ExpectedException.none();
+class EnableMBeanExportConfigurationTests {
 
 	private AnnotationConfigApplicationContext ctx;
 
-	@After
-	public void closeContext() {
+
+	@AfterEach
+	void closeContext() {
 		if (this.ctx != null) {
 			this.ctx.close();
 		}
 	}
 
+
 	@Test
-	public void testLazyNaming() throws Exception {
+	void lazyNaming() throws Exception {
 		load(LazyNamingConfiguration.class);
 		validateAnnotationTestBean();
 	}
@@ -76,37 +62,37 @@ public class EnableMBeanExportConfigurationTests {
 	}
 
 	@Test
-	public void testOnlyTargetClassIsExposed() throws Exception {
+	void onlyTargetClassIsExposed() throws Exception {
 		load(ProxyConfiguration.class);
 		validateAnnotationTestBean();
 	}
 
 	@Test
 	@SuppressWarnings("resource")
-	public void testPackagePrivateExtensionCantBeExposed() {
-		this.thrown.expect(InvalidMetadataException.class);
-		this.thrown.expectMessage(PackagePrivateTestBean.class.getName());
-		this.thrown.expectMessage("must be public");
-		new AnnotationConfigApplicationContext(PackagePrivateConfiguration.class);
+	void packagePrivateExtensionCantBeExposed() {
+		assertThatExceptionOfType(InvalidMetadataException.class).isThrownBy(() ->
+				new AnnotationConfigApplicationContext(PackagePrivateConfiguration.class))
+			.withMessageContaining(PackagePrivateTestBean.class.getName())
+			.withMessageContaining("must be public");
 	}
 
 	@Test
 	@SuppressWarnings("resource")
-	public void testPackagePrivateImplementationCantBeExposed() {
-		this.thrown.expect(InvalidMetadataException.class);
-		this.thrown.expectMessage(PackagePrivateAnnotationTestBean.class.getName());
-		this.thrown.expectMessage("must be public");
-		new AnnotationConfigApplicationContext(PackagePrivateInterfaceImplementationConfiguration.class);
+	void packagePrivateImplementationCantBeExposed() {
+		assertThatExceptionOfType(InvalidMetadataException.class).isThrownBy(() ->
+				new AnnotationConfigApplicationContext(PackagePrivateInterfaceImplementationConfiguration.class))
+			.withMessageContaining(PackagePrivateAnnotationTestBean.class.getName())
+			.withMessageContaining("must be public");
 	}
 
 	@Test
-	public void testPackagePrivateClassExtensionCanBeExposed() throws Exception {
+	void packagePrivateClassExtensionCanBeExposed() throws Exception {
 		load(PackagePrivateExtensionConfiguration.class);
 		validateAnnotationTestBean();
 	}
 
 	@Test
-	public void testPlaceholderBased() throws Exception {
+	void placeholderBased() throws Exception {
 		MockEnvironment env = new MockEnvironment();
 		env.setProperty("serverName", "server");
 		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
@@ -118,7 +104,7 @@ public class EnableMBeanExportConfigurationTests {
 	}
 
 	@Test
-	public void testLazyAssembling() throws Exception {
+	void lazyAssembling() throws Exception {
 		System.setProperty("domain", "bean");
 		load(LazyAssemblingConfiguration.class);
 		try {
@@ -135,7 +121,7 @@ public class EnableMBeanExportConfigurationTests {
 	}
 
 	@Test
-	public void testComponentScan() throws Exception {
+	void componentScan() throws Exception {
 		load(ComponentScanConfiguration.class);
 		MBeanServer server = (MBeanServer) this.ctx.getBean("server");
 		validateMBeanAttribute(server, "bean:name=testBean4", null);
@@ -148,9 +134,9 @@ public class EnableMBeanExportConfigurationTests {
 
 	private void validateMBeanAttribute(MBeanServer server, String objectName, String expected) throws Exception {
 		ObjectName oname = ObjectNameManager.getInstance(objectName);
-		assertNotNull(server.getObjectInstance(oname));
+		assertThat(server.getObjectInstance(oname)).isNotNull();
 		String name = (String) server.getAttribute(oname, "Name");
-		assertEquals("Invalid name returned", expected, name);
+		assertThat(name).as("Invalid name returned").isEqualTo(expected);
 	}
 
 
@@ -159,7 +145,7 @@ public class EnableMBeanExportConfigurationTests {
 	static class LazyNamingConfiguration {
 
 		@Bean
-		public MBeanServerFactoryBean server() throws Exception {
+		public MBeanServerFactoryBean server() {
 			return new MBeanServerFactoryBean();
 		}
 
@@ -178,7 +164,7 @@ public class EnableMBeanExportConfigurationTests {
 	static class ProxyConfiguration {
 
 		@Bean
-		public MBeanServerFactoryBean server() throws Exception {
+		public MBeanServerFactoryBean server() {
 			return new MBeanServerFactoryBean();
 		}
 
@@ -199,7 +185,7 @@ public class EnableMBeanExportConfigurationTests {
 	static class PlaceholderBasedConfiguration {
 
 		@Bean
-		public MBeanServerFactoryBean server() throws Exception {
+		public MBeanServerFactoryBean server() {
 			return new MBeanServerFactoryBean();
 		}
 
@@ -219,16 +205,11 @@ public class EnableMBeanExportConfigurationTests {
 	static class LazyAssemblingConfiguration {
 
 		@Bean
-		public PropertyPlaceholderConfigurer ppc() {
-			return new PropertyPlaceholderConfigurer();
-		}
-
-		@Bean
-		public MBeanServerFactoryBean server() throws Exception {
+		public MBeanServerFactoryBean server() {
 			return new MBeanServerFactoryBean();
 		}
 
-		@Bean(name="bean:name=testBean4")
+		@Bean("bean:name=testBean4")
 		@Lazy
 		public AnnotationTestBean testBean4() {
 			AnnotationTestBean bean = new AnnotationTestBean();
@@ -237,8 +218,8 @@ public class EnableMBeanExportConfigurationTests {
 			return bean;
 		}
 
-		@Bean(name="bean:name=testBean5")
-		public AnnotationTestBeanFactory testBean5() throws Exception {
+		@Bean("bean:name=testBean5")
+		public AnnotationTestBeanFactory testBean5() {
 			return new AnnotationTestBeanFactory();
 		}
 
@@ -250,8 +231,8 @@ public class EnableMBeanExportConfigurationTests {
 
 		@Bean(name="spring:mbean=another")
 		@Lazy
-		public MBeanExporterTests.Person person() {
-			MBeanExporterTests.Person person = new MBeanExporterTests.Person();
+		public Person person() {
+			Person person = new Person();
 			person.setName("Juergen Hoeller");
 			return person;
 		}
@@ -259,18 +240,18 @@ public class EnableMBeanExportConfigurationTests {
 		@Bean
 		@Lazy
 		public Object notLoadable() throws Exception {
-			return Class.forName("does.not.exist").newInstance();
+			return Class.forName("does.not.exist").getDeclaredConstructor().newInstance();
 		}
 	}
 
 
 	@Configuration
-	@ComponentScan(excludeFilters = @ComponentScan.Filter(value=Configuration.class))
+	@ComponentScan(excludeFilters = @ComponentScan.Filter(Configuration.class))
 	@EnableMBeanExport(server = "server")
 	static class ComponentScanConfiguration {
 
 		@Bean
-		public MBeanServerFactoryBean server() throws Exception {
+		public MBeanServerFactoryBean server() {
 			return new MBeanServerFactoryBean();
 		}
 	}
@@ -280,7 +261,7 @@ public class EnableMBeanExportConfigurationTests {
 	static class PackagePrivateConfiguration {
 
 		@Bean
-		public MBeanServerFactoryBean server() throws Exception {
+		public MBeanServerFactoryBean server() {
 			return new MBeanServerFactoryBean();
 		}
 
@@ -312,7 +293,7 @@ public class EnableMBeanExportConfigurationTests {
 	static class PackagePrivateExtensionConfiguration {
 
 		@Bean
-		public MBeanServerFactoryBean server() throws Exception {
+		public MBeanServerFactoryBean server() {
 			return new MBeanServerFactoryBean();
 		}
 
@@ -333,7 +314,7 @@ public class EnableMBeanExportConfigurationTests {
 	static class PackagePrivateInterfaceImplementationConfiguration {
 
 		@Bean
-		public MBeanServerFactoryBean server() throws Exception {
+		public MBeanServerFactoryBean server() {
 			return new MBeanServerFactoryBean();
 		}
 
@@ -349,7 +330,6 @@ public class EnableMBeanExportConfigurationTests {
 
 		@Override
 		public void foo() {
-
 		}
 
 		@Override

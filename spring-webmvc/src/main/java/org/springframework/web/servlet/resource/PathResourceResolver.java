@@ -1,32 +1,33 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.resource;
 
 import java.io.IOException;
-import java.net.URLDecoder;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
-import javax.servlet.http.HttpServletRequest;
+import java.util.Map;
+import java.util.StringTokenizer;
 
-import org.springframework.core.io.ClassPathResource;
+import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
+import org.springframework.core.log.LogFormatUtils;
+import org.springframework.http.server.PathContainer;
+import org.springframework.util.PathMatcher;
 import org.springframework.util.StringUtils;
-import org.springframework.web.context.support.ServletContextResource;
+import org.springframework.web.util.ServletRequestPathUtils;
+import org.springframework.web.util.UriUtils;
+import org.springframework.web.util.UrlPathHelper;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 /**
  * A simple {@code ResourceResolver} that tries to find a resource under the given
@@ -35,6 +36,12 @@ import org.springframework.web.context.support.ServletContextResource;
  * <p>This resolver does not delegate to the {@code ResourceResolverChain} and is
  * expected to be configured at the end in a chain of resolvers.
  *
+ * <p>Security model: the resource location check protects against
+ * path traversal through the request path but does not inspect the
+ * filesystem layout under a configured location. This is the responsibility
+ * of the application developer and operator. Following symbolic links inside
+ * a location is supported by design.
+ *
  * @author Jeremy Grelle
  * @author Rossen Stoyanchev
  * @author Sam Brannen
@@ -42,13 +49,17 @@ import org.springframework.web.context.support.ServletContextResource;
  */
 public class PathResourceResolver extends AbstractResourceResolver {
 
-	private Resource[] allowedLocations;
+	private Resource @Nullable [] allowedLocations;
+
+	private final Map<Resource, Charset> locationCharsets = new HashMap<>(4);
+
+	private @Nullable UrlPathHelper urlPathHelper;
 
 
 	/**
-	 * By default when a Resource is found, the path of the resolved resource is
+	 * By default, when a Resource is found, the path of the resolved resource is
 	 * compared to ensure it's under the input location where it was found.
-	 * However sometimes that may not be the case, e.g. when
+	 * However sometimes that may not be the case, for example, when
 	 * {@link org.springframework.web.servlet.resource.CssLinkResourceTransformer}
 	 * resolves public URLs of links it contains, the CSS file is the location
 	 * and the resources being resolved are css files, images, fonts and others
@@ -62,48 +73,99 @@ public class PathResourceResolver extends AbstractResourceResolver {
 	 * @since 4.1.2
 	 * @see ResourceHttpRequestHandler#initAllowedLocations()
 	 */
-	public void setAllowedLocations(Resource... locations) {
+	public void setAllowedLocations(Resource @Nullable ... locations) {
 		this.allowedLocations = locations;
 	}
 
-	public Resource[] getAllowedLocations() {
+	public Resource @Nullable [] getAllowedLocations() {
 		return this.allowedLocations;
 	}
 
+	/**
+	 * Configure charsets associated with locations. If a static resource is found
+	 * under a {@link org.springframework.core.io.UrlResource URL resource}
+	 * location the charset is used to encode the relative path
+	 * <p><strong>Note:</strong> the charset is used only if the
+	 * {@link #setUrlPathHelper urlPathHelper} property is also configured and
+	 * its {@code urlDecode} property is set to true.
+	 * @since 4.3.13
+	 */
+	public void setLocationCharsets(Map<Resource, Charset> locationCharsets) {
+		this.locationCharsets.clear();
+		this.locationCharsets.putAll(locationCharsets);
+	}
+
+	/**
+	 * Return charsets associated with static resource locations.
+	 * @since 4.3.13
+	 */
+	public Map<Resource, Charset> getLocationCharsets() {
+		return Collections.unmodifiableMap(this.locationCharsets);
+	}
+
+	/**
+	 * Provide a reference to the {@link UrlPathHelper} used to map requests to
+	 * static resources. This helps to derive information about the lookup path
+	 * such as whether it is decoded or not.
+	 * @since 4.3.13
+	 * @deprecated use of {@link PathMatcher} and {@link UrlPathHelper} is deprecated
+	 * for use at runtime in web modules in favor of parsed patterns with
+	 * {@link PathPatternParser}.
+	 */
+	@Deprecated(since = "7.0", forRemoval = true)
+	public void setUrlPathHelper(@Nullable UrlPathHelper urlPathHelper) {
+		this.urlPathHelper = urlPathHelper;
+	}
+
+	/**
+	 * The configured {@link UrlPathHelper}.
+	 * @since 4.3.13
+	 * @deprecated use of {@link PathMatcher} and {@link UrlPathHelper} is deprecated
+	 * for use at runtime in web modules in favor of parsed patterns with
+	 * {@link PathPatternParser}.
+	 */
+	@Deprecated(since = "7.0", forRemoval = true)
+	public @Nullable UrlPathHelper getUrlPathHelper() {
+		return this.urlPathHelper;
+	}
+
 
 	@Override
-	protected Resource resolveResourceInternal(HttpServletRequest request, String requestPath,
+	protected @Nullable Resource resolveResourceInternal(@Nullable HttpServletRequest request, String requestPath,
 			List<? extends Resource> locations, ResourceResolverChain chain) {
 
-		return getResource(requestPath, locations);
+		return getResource(requestPath, request, locations);
 	}
 
 	@Override
-	protected String resolveUrlPathInternal(String resourcePath, List<? extends Resource> locations,
+	protected @Nullable String resolveUrlPathInternal(String resourcePath, List<? extends Resource> locations,
 			ResourceResolverChain chain) {
 
-		return (StringUtils.hasText(resourcePath) && getResource(resourcePath, locations) != null ? resourcePath : null);
+		return (StringUtils.hasText(resourcePath) &&
+				getResource(resourcePath, null, locations) != null ? resourcePath : null);
 	}
 
-	private Resource getResource(String resourcePath, List<? extends Resource> locations) {
+	private @Nullable Resource getResource(String resourcePath, @Nullable HttpServletRequest request,
+			List<? extends Resource> locations) {
+
 		for (Resource location : locations) {
 			try {
-				if (logger.isTraceEnabled()) {
-					logger.trace("Checking location: " + location);
-				}
-				Resource resource = getResource(resourcePath, location);
+				String pathToUse = encodeOrDecodeIfNecessary(resourcePath, request, location);
+				Resource resource = getResource(pathToUse, location);
 				if (resource != null) {
-					if (logger.isTraceEnabled()) {
-						logger.trace("Found match: " + resource);
-					}
 					return resource;
-				}
-				else if (logger.isTraceEnabled()) {
-					logger.trace("No match for location: " + location);
 				}
 			}
 			catch (IOException ex) {
-				logger.trace("Failure checking for relative resource - trying next location", ex);
+				if (logger.isDebugEnabled()) {
+					String error = "Skip location [" + location + "] due to error";
+					if (logger.isTraceEnabled()) {
+						logger.trace(error, ex);
+					}
+					else {
+						logger.debug(error + ": " + ex.getMessage());
+					}
+				}
 			}
 		}
 		return null;
@@ -117,17 +179,19 @@ public class PathResourceResolver extends AbstractResourceResolver {
 	 * @param location the location to check
 	 * @return the resource, or {@code null} if none found
 	 */
-	protected Resource getResource(String resourcePath, Resource location) throws IOException {
+	protected @Nullable Resource getResource(String resourcePath, Resource location) throws IOException {
 		Resource resource = location.createRelative(resourcePath);
-		if (resource.exists() && resource.isReadable()) {
+		if (resource.isReadable()) {
 			if (checkResource(resource, location)) {
 				return resource;
 			}
-			else if (logger.isTraceEnabled()) {
-				logger.trace("Resource path=\"" + resourcePath + "\" was successfully resolved " +
-						"but resource=\"" +	resource.getURL() + "\" is neither under the " +
-						"current location=\"" + location.getURL() + "\" nor under any of the " +
-						"allowed locations=" + Arrays.asList(getAllowedLocations()));
+			else if (logger.isWarnEnabled()) {
+				Resource[] allowed = getAllowedLocations();
+				logger.warn(LogFormatUtils.formatValue(
+						"Resource path \"" + resourcePath + "\" was successfully resolved " +
+								"but resource \"" + resource + "\" is neither under " +
+								"the current location \"" + location + "\" nor under any of " +
+								"the allowed locations " + (allowed != null ? Arrays.asList(allowed) : "[]"), -1, true));
 			}
 		}
 		return null;
@@ -135,21 +199,22 @@ public class PathResourceResolver extends AbstractResourceResolver {
 
 	/**
 	 * Perform additional checks on a resolved resource beyond checking whether the
-	 * resources exists and is readable. The default implementation also verifies
+	 * resource exists and is readable. The default implementation also verifies
 	 * the resource is either under the location relative to which it was found or
-	 * is under one of the {@link #setAllowedLocations allowed locations}.
+	 * is under one of the {@linkplain #setAllowedLocations allowed locations}.
 	 * @param resource the resource to check
 	 * @param location the location relative to which the resource was found
-	 * @return "true" if resource is in a valid location, "false" otherwise.
+	 * @return "true" if resource is in a valid location, "false" otherwise
 	 * @since 4.1.2
 	 */
 	protected boolean checkResource(Resource resource, Resource location) throws IOException {
-		if (isResourceUnderLocation(resource, location)) {
+		if (ResourceHandlerUtils.isResourceUnderLocation(location, resource)) {
 			return true;
 		}
-		if (getAllowedLocations() != null) {
-			for (Resource current : getAllowedLocations()) {
-				if (isResourceUnderLocation(resource, current)) {
+		Resource[] allowedLocations = getAllowedLocations();
+		if (allowedLocations != null) {
+			for (Resource current : allowedLocations) {
+				if (ResourceHandlerUtils.isResourceUnderLocation(current, resource)) {
 					return true;
 				}
 			}
@@ -157,50 +222,49 @@ public class PathResourceResolver extends AbstractResourceResolver {
 		return false;
 	}
 
-	private boolean isResourceUnderLocation(Resource resource, Resource location) throws IOException {
-		if (resource.getClass() != location.getClass()) {
-			return false;
-		}
+	private String encodeOrDecodeIfNecessary(String path, @Nullable HttpServletRequest request, Resource location) {
+		if (request != null) {
+			boolean usesPathPattern = (
+					ServletRequestPathUtils.hasCachedPath(request) &&
+					ServletRequestPathUtils.getCachedPath(request) instanceof PathContainer);
 
-		String resourcePath;
-		String locationPath;
-
-		if (resource instanceof UrlResource) {
-			resourcePath = resource.getURL().toExternalForm();
-			locationPath = StringUtils.cleanPath(location.getURL().toString());
-		}
-		else if (resource instanceof ClassPathResource) {
-			resourcePath = ((ClassPathResource) resource).getPath();
-			locationPath = StringUtils.cleanPath(((ClassPathResource) location).getPath());
-		}
-		else if (resource instanceof ServletContextResource) {
-			resourcePath = ((ServletContextResource) resource).getPath();
-			locationPath = StringUtils.cleanPath(((ServletContextResource) location).getPath());
-		}
-		else {
-			resourcePath = resource.getURL().getPath();
-			locationPath = StringUtils.cleanPath(location.getURL().getPath());
-		}
-
-		if (locationPath.equals(resourcePath)) {
-			return true;
-		}
-		locationPath = (locationPath.endsWith("/") || locationPath.isEmpty() ? locationPath : locationPath + "/");
-		if (!resourcePath.startsWith(locationPath)) {
-			return false;
-		}
-
-		if (resourcePath.contains("%")) {
-			// Use URLDecoder (vs UriUtils) to preserve potentially decoded UTF-8 chars...
-			if (URLDecoder.decode(resourcePath, "UTF-8").contains("../")) {
-				if (logger.isTraceEnabled()) {
-					logger.trace("Resolved resource path contains \"../\" after decoding: " + resourcePath);
+			if (shouldDecodeRelativePath(location, usesPathPattern)) {
+				return UriUtils.decode(path, StandardCharsets.UTF_8);
+			}
+			else if (shouldEncodeRelativePath(location, usesPathPattern)) {
+				Charset charset = this.locationCharsets.getOrDefault(location, StandardCharsets.UTF_8);
+				StringBuilder sb = new StringBuilder();
+				StringTokenizer tokenizer = new StringTokenizer(path, "/");
+				while (tokenizer.hasMoreTokens()) {
+					String value = UriUtils.encode(tokenizer.nextToken(), charset);
+					sb.append(value);
+					sb.append('/');
 				}
-				return false;
+				if (!path.endsWith("/")) {
+					sb.setLength(sb.length() - 1);
+				}
+				return sb.toString();
 			}
 		}
+		return path;
+	}
 
-		return true;
+	/**
+	 * When the {@code HandlerMapping} is set to not decode the URL path, the
+	 * path needs to be decoded for non-{@code UrlResource} locations.
+	 */
+	private boolean shouldDecodeRelativePath(Resource location, boolean usesPathPattern) {
+		return (!(location instanceof UrlResource) &&
+				(usesPathPattern || (this.urlPathHelper != null && !this.urlPathHelper.isUrlDecode())));
+	}
+
+	/**
+	 * When the {@code HandlerMapping} is set to decode the URL path, the path
+	 * needs to be encoded for {@code UrlResource} locations.
+	 */
+	private boolean shouldEncodeRelativePath(Resource location, boolean usesPathPattern) {
+		return (location instanceof UrlResource && !usesPathPattern &&
+				this.urlPathHelper != null && this.urlPathHelper.isUrlDecode());
 	}
 
 }

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.view;
@@ -21,29 +10,21 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.servlet.RequestDispatcher;
-import javax.servlet.ServletContext;
-import javax.servlet.ServletException;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.servlet.jsp.jstl.core.Config;
-import javax.servlet.jsp.jstl.fmt.LocalizationContext;
 
-import org.junit.Test;
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.jsp.jstl.core.Config;
+import jakarta.servlet.jsp.jstl.fmt.LocalizationContext;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.MutablePropertyValues;
 import org.springframework.beans.PropertyValue;
-import org.springframework.beans.factory.BeanDefinitionStoreException;
-import org.springframework.context.ApplicationContextException;
-import org.springframework.core.io.ClassPathResource;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.core.io.Resource;
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.mock.web.test.MockHttpServletResponse;
-import org.springframework.mock.web.test.MockRequestDispatcher;
-import org.springframework.mock.web.test.MockServletContext;
-import org.springframework.tests.sample.beans.TestBean;
 import org.springframework.web.context.support.ServletContextResource;
 import org.springframework.web.context.support.StaticWebApplicationContext;
 import org.springframework.web.servlet.DispatcherServlet;
@@ -51,467 +32,376 @@ import org.springframework.web.servlet.View;
 import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
 import org.springframework.web.servlet.i18n.FixedLocaleResolver;
 import org.springframework.web.servlet.support.RequestContext;
-import org.springframework.web.servlet.theme.FixedThemeResolver;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
+import org.springframework.web.testfixture.servlet.MockRequestDispatcher;
+import org.springframework.web.testfixture.servlet.MockServletContext;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
+ * Tests for {@link BeanNameViewResolver}, {@link UrlBasedViewResolver},
+ * {@link InternalResourceViewResolver}, and {@link AbstractCachingViewResolver}.
+ *
  * @author Juergen Hoeller
  * @author Chris Beams
+ * @author Sam Brannen
  * @since 18.06.2003
  */
-public class ViewResolverTests {
+class ViewResolverTests {
+
+	private final StaticWebApplicationContext wac = new StaticWebApplicationContext();
+	private final MockServletContext sc = new MockServletContext();
+	private final MockHttpServletRequest request = new MockHttpServletRequest(this.sc);
+	private final HttpServletResponse response = new MockHttpServletResponse();
+
+	@BeforeEach
+	void setUp() {
+		this.wac.setServletContext(this.sc);
+	}
 
 	@Test
-	public void testBeanNameViewResolver() throws ServletException {
-		StaticWebApplicationContext wac = new StaticWebApplicationContext();
-		wac.setServletContext(new MockServletContext());
+	void beanNameViewResolver() {
 		MutablePropertyValues pvs1 = new MutablePropertyValues();
 		pvs1.addPropertyValue(new PropertyValue("url", "/example1.jsp"));
-		wac.registerSingleton("example1", InternalResourceView.class, pvs1);
+		this.wac.registerSingleton("example1", InternalResourceView.class, pvs1);
 		MutablePropertyValues pvs2 = new MutablePropertyValues();
 		pvs2.addPropertyValue(new PropertyValue("url", "/example2.jsp"));
-		wac.registerSingleton("example2", JstlView.class, pvs2);
+		this.wac.registerSingleton("example2", JstlView.class, pvs2);
 		BeanNameViewResolver vr = new BeanNameViewResolver();
-		vr.setApplicationContext(wac);
-		wac.refresh();
+		vr.setApplicationContext(this.wac);
+		this.wac.refresh();
 
 		View view = vr.resolveViewName("example1", Locale.getDefault());
-		assertEquals("Correct view class", InternalResourceView.class, view.getClass());
-		assertEquals("Correct URL", "/example1.jsp", ((InternalResourceView) view).getUrl());
+		assertThat(view.getClass()).as("Correct view class").isEqualTo(InternalResourceView.class);
+		assertThat(((InternalResourceView) view).getUrl()).as("Correct URL").isEqualTo("/example1.jsp");
 
 		view = vr.resolveViewName("example2", Locale.getDefault());
-		assertEquals("Correct view class", JstlView.class, view.getClass());
-		assertEquals("Correct URL", "/example2.jsp", ((JstlView) view).getUrl());
+		assertThat(view).isInstanceOf(JstlView.class);
+		assertThat(((JstlView) view).getUrl()).as("Correct URL").isEqualTo("/example2.jsp");
 	}
 
 	@Test
-	public void testUrlBasedViewResolverWithNullViewClass() {
-		UrlBasedViewResolver resolver = new UrlBasedViewResolver();
-		try {
-			resolver.setViewClass(null);
-			fail("Should have thrown IllegalArgumentException");
-		}
-		catch (IllegalArgumentException ex) {
-			// expected
-		}
+	void urlBasedViewResolverOverridesCustomRequestContextAttributeWithNonNullValue() throws Exception {
+		assertThat(new TestView().getRequestContextAttribute())
+			.as("requestContextAttribute when instantiated directly")
+			.isEqualTo("testRequestContext");
+
+		UrlBasedViewResolver vr = new UrlBasedViewResolver();
+		vr.setViewClass(TestView.class);
+		vr.setApplicationContext(this.wac);
+		vr.setRequestContextAttribute("viewResolverRequestContext");
+		this.wac.refresh();
+
+		View view = vr.resolveViewName("example", Locale.getDefault());
+		assertThat(view).isInstanceOf(TestView.class);
+		assertThat(((TestView) view).getRequestContextAttribute())
+			.as("requestContextAttribute when instantiated dynamically by UrlBasedViewResolver")
+			.isEqualTo("viewResolverRequestContext");
 	}
 
 	@Test
-	public void testUrlBasedViewResolverWithoutPrefixes() throws Exception {
+	void urlBasedViewResolverDoesNotOverrideCustomRequestContextAttributeWithNull() throws Exception {
+		assertThat(new TestView().getRequestContextAttribute())
+			.as("requestContextAttribute when instantiated directly")
+			.isEqualTo("testRequestContext");
+
+		UrlBasedViewResolver vr = new UrlBasedViewResolver();
+		vr.setViewClass(TestView.class);
+		vr.setApplicationContext(this.wac);
+		this.wac.refresh();
+
+		View view = vr.resolveViewName("example", Locale.getDefault());
+		assertThat(view).isInstanceOf(TestView.class);
+		assertThat(((TestView) view).getRequestContextAttribute())
+			.as("requestContextAttribute when instantiated dynamically by UrlBasedViewResolver")
+			.isEqualTo("testRequestContext");
+	}
+
+	@Test
+	void urlBasedViewResolverWithoutPrefixes() throws Exception {
 		UrlBasedViewResolver vr = new UrlBasedViewResolver();
 		vr.setViewClass(JstlView.class);
 		doTestUrlBasedViewResolverWithoutPrefixes(vr);
 	}
 
 	@Test
-	public void testUrlBasedViewResolverWithPrefixes() throws Exception {
+	void urlBasedViewResolverWithPrefixes() throws Exception {
 		UrlBasedViewResolver vr = new UrlBasedViewResolver();
 		vr.setViewClass(JstlView.class);
 		doTestUrlBasedViewResolverWithPrefixes(vr);
 	}
 
 	@Test
-	public void testInternalResourceViewResolverWithoutPrefixes() throws Exception {
+	void internalResourceViewResolverWithoutPrefixes() throws Exception {
 		doTestUrlBasedViewResolverWithoutPrefixes(new InternalResourceViewResolver());
 	}
 
 	@Test
-	public void testInternalResourceViewResolverWithPrefixes() throws Exception {
+	void internalResourceViewResolverWithPrefixes() throws Exception {
 		doTestUrlBasedViewResolverWithPrefixes(new InternalResourceViewResolver());
 	}
 
 	private void doTestUrlBasedViewResolverWithoutPrefixes(UrlBasedViewResolver vr) throws Exception {
-		StaticWebApplicationContext wac = new StaticWebApplicationContext();
-		wac.setServletContext(new MockServletContext());
-		wac.refresh();
-		vr.setApplicationContext(wac);
+		this.wac.refresh();
+		vr.setApplicationContext(this.wac);
 		vr.setContentType("myContentType");
 		vr.setRequestContextAttribute("rc");
 
 		View view = vr.resolveViewName("example1", Locale.getDefault());
-		assertEquals("Correct view class", JstlView.class, view.getClass());
-		assertEquals("Correct URL", "example1", ((InternalResourceView) view).getUrl());
-		assertEquals("Correct textContentType", "myContentType", ((InternalResourceView) view).getContentType());
+		assertThat(view).isInstanceOf(JstlView.class);
+		assertThat(((InternalResourceView) view).getUrl()).as("Correct URL").isEqualTo("example1");
+		assertThat(view.getContentType()).as("Correct textContentType").isEqualTo("myContentType");
 
 		view = vr.resolveViewName("example2", Locale.getDefault());
-		assertEquals("Correct view class", JstlView.class, view.getClass());
-		assertEquals("Correct URL", "example2", ((InternalResourceView) view).getUrl());
-		assertEquals("Correct textContentType", "myContentType", ((InternalResourceView) view).getContentType());
+		assertThat(view).isInstanceOf(JstlView.class);
+		assertThat(((InternalResourceView) view).getUrl()).as("Correct URL").isEqualTo("example2");
+		assertThat(view.getContentType()).as("Correct textContentType").isEqualTo("myContentType");
 
-		HttpServletRequest request = new MockHttpServletRequest(wac.getServletContext());
-		HttpServletResponse response = new MockHttpServletResponse();
-		request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, wac);
-		request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new AcceptHeaderLocaleResolver());
-		request.setAttribute(DispatcherServlet.THEME_RESOLVER_ATTRIBUTE, new FixedThemeResolver());
-		Map model = new HashMap();
+		this.request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, this.wac);
+		this.request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new AcceptHeaderLocaleResolver());
+		Map<String, Object> model = new HashMap<>();
 		TestBean tb = new TestBean();
 		model.put("tb", tb);
-		view.render(model, request, response);
-		assertTrue("Correct tb attribute", tb.equals(request.getAttribute("tb")));
-		assertTrue("Correct rc attribute", request.getAttribute("rc") instanceof RequestContext);
+		view.render(model, this.request, this.response);
+		assertThat(tb).as("Correct tb attribute").isEqualTo(this.request.getAttribute("tb"));
+		assertThat(this.request.getAttribute("rc")).as("Correct rc attribute").isInstanceOf(RequestContext.class);
 
 		view = vr.resolveViewName("redirect:myUrl", Locale.getDefault());
-		assertEquals("Correct view class", RedirectView.class, view.getClass());
-		assertEquals("Correct URL", "myUrl", ((RedirectView) view).getUrl());
-		assertSame("View not initialized as bean", wac, ((RedirectView) view).getApplicationContext());
+		assertThat(view.getClass()).as("Correct view class").isEqualTo(RedirectView.class);
+		assertThat(((RedirectView) view).getUrl()).as("Correct URL").isEqualTo("myUrl");
+		assertThat(((RedirectView) view).getApplicationContext()).as("View not initialized as bean").isSameAs(this.wac);
 
 		view = vr.resolveViewName("forward:myUrl", Locale.getDefault());
-		assertEquals("Correct view class", InternalResourceView.class, view.getClass());
-		assertEquals("Correct URL", "myUrl", ((InternalResourceView) view).getUrl());
+		assertThat(view.getClass()).as("Correct view class").isEqualTo(InternalResourceView.class);
+		assertThat(((InternalResourceView) view).getUrl()).as("Correct URL").isEqualTo("myUrl");
 	}
 
 	private void doTestUrlBasedViewResolverWithPrefixes(UrlBasedViewResolver vr) throws Exception {
-		StaticWebApplicationContext wac = new StaticWebApplicationContext();
-		wac.setServletContext(new MockServletContext());
-		wac.refresh();
+		this.wac.refresh();
 		vr.setPrefix("/WEB-INF/");
 		vr.setSuffix(".jsp");
-		vr.setApplicationContext(wac);
+		vr.setApplicationContext(this.wac);
 
 		View view = vr.resolveViewName("example1", Locale.getDefault());
-		assertEquals("Correct view class", JstlView.class, view.getClass());
-		assertEquals("Correct URL", "/WEB-INF/example1.jsp", ((InternalResourceView) view).getUrl());
+		assertThat(view).isInstanceOf(JstlView.class);
+		assertThat(((InternalResourceView) view).getUrl()).as("Correct URL").isEqualTo("/WEB-INF/example1.jsp");
 
 		view = vr.resolveViewName("example2", Locale.getDefault());
-		assertEquals("Correct view class", JstlView.class, view.getClass());
-		assertEquals("Correct URL", "/WEB-INF/example2.jsp", ((InternalResourceView) view).getUrl());
+		assertThat(view).isInstanceOf(JstlView.class);
+		assertThat(((InternalResourceView) view).getUrl()).as("Correct URL").isEqualTo("/WEB-INF/example2.jsp");
 
 		view = vr.resolveViewName("redirect:myUrl", Locale.getDefault());
-		assertEquals("Correct view class", RedirectView.class, view.getClass());
-		assertEquals("Correct URL", "myUrl", ((RedirectView) view).getUrl());
+		assertThat(view.getClass()).as("Correct view class").isEqualTo(RedirectView.class);
+		assertThat(((RedirectView) view).getUrl()).as("Correct URL").isEqualTo("myUrl");
 
 		view = vr.resolveViewName("forward:myUrl", Locale.getDefault());
-		assertEquals("Correct view class", InternalResourceView.class, view.getClass());
-		assertEquals("Correct URL", "myUrl", ((InternalResourceView) view).getUrl());
+		assertThat(view.getClass()).as("Correct view class").isEqualTo(InternalResourceView.class);
+		assertThat(((InternalResourceView) view).getUrl()).as("Correct URL").isEqualTo("myUrl");
 	}
 
 	@Test
-	public void testInternalResourceViewResolverWithAttributes() throws Exception {
-		MockServletContext sc = new MockServletContext();
-		StaticWebApplicationContext wac = new StaticWebApplicationContext();
-		wac.setServletContext(sc);
-		wac.refresh();
+	void internalResourceViewResolverWithAttributes() throws Exception {
+		this.wac.refresh();
 		InternalResourceViewResolver vr = new InternalResourceViewResolver();
 		Properties props = new Properties();
 		props.setProperty("key1", "value1");
 		vr.setAttributes(props);
-		Map map = new HashMap();
-		map.put("key2", new Integer(2));
+		Map<String, Object> map = new HashMap<>();
+		map.put("key2", 2);
 		vr.setAttributesMap(map);
-		vr.setApplicationContext(wac);
+		vr.setApplicationContext(this.wac);
 
 		View view = vr.resolveViewName("example1", Locale.getDefault());
-		assertEquals("Correct view class", JstlView.class, view.getClass());
-		assertEquals("Correct URL", "example1", ((InternalResourceView) view).getUrl());
-		Map attributes = ((InternalResourceView) view).getStaticAttributes();
-		assertEquals("value1", attributes.get("key1"));
-		assertEquals(new Integer(2), attributes.get("key2"));
+		assertThat(view).isInstanceOf(JstlView.class);
+		assertThat(((InternalResourceView) view).getUrl()).as("Correct URL").isEqualTo("example1");
+		Map<String, Object> attributes = ((InternalResourceView) view).getStaticAttributes();
+		assertThat(attributes.get("key1")).isEqualTo("value1");
+		assertThat(attributes.get("key2")).isEqualTo(2);
 
 		view = vr.resolveViewName("example2", Locale.getDefault());
-		assertEquals("Correct view class", JstlView.class, view.getClass());
-		assertEquals("Correct URL", "example2", ((InternalResourceView) view).getUrl());
+		assertThat(view).isInstanceOf(JstlView.class);
+		assertThat(((InternalResourceView) view).getUrl()).as("Correct URL").isEqualTo("example2");
 		attributes = ((InternalResourceView) view).getStaticAttributes();
-		assertEquals("value1", attributes.get("key1"));
-		assertEquals(new Integer(2), attributes.get("key2"));
+		assertThat(attributes.get("key1")).isEqualTo("value1");
+		assertThat(attributes.get("key2")).isEqualTo(2);
 
-		MockHttpServletRequest request = new MockHttpServletRequest(sc);
-		HttpServletResponse response = new MockHttpServletResponse();
-		request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, wac);
-		request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new AcceptHeaderLocaleResolver());
-		Map model = new HashMap();
+		this.request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, this.wac);
+		this.request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new AcceptHeaderLocaleResolver());
+		Map<String, Object> model = new HashMap<>();
 		TestBean tb = new TestBean();
 		model.put("tb", tb);
-		view.render(model, request, response);
+		view.render(model, this.request, this.response);
 
-		assertTrue("Correct tb attribute", tb.equals(request.getAttribute("tb")));
-		assertTrue("Correct rc attribute", request.getAttribute("rc") == null);
-		assertEquals("value1", request.getAttribute("key1"));
-		assertEquals(new Integer(2), request.getAttribute("key2"));
+		assertThat(tb).as("Correct tb attribute").isEqualTo(this.request.getAttribute("tb"));
+		assertThat(this.request.getAttribute("rc")).as("Correct rc attribute").isNull();
+		assertThat(this.request.getAttribute("key1")).isEqualTo("value1");
+		assertThat(this.request.getAttribute("key2")).isEqualTo(2);
 	}
 
 	@Test
-	public void testInternalResourceViewResolverWithContextBeans() throws Exception {
-		MockServletContext sc = new MockServletContext();
-		final StaticWebApplicationContext wac = new StaticWebApplicationContext();
-		wac.registerSingleton("myBean", TestBean.class);
-		wac.registerSingleton("myBean2", TestBean.class);
-		wac.setServletContext(sc);
-		wac.refresh();
+	void internalResourceViewResolverWithContextBeans() throws Exception {
+		this.wac.registerSingleton("myBean", TestBean.class);
+		this.wac.registerSingleton("myBean2", TestBean.class);
+		this.wac.refresh();
 		InternalResourceViewResolver vr = new InternalResourceViewResolver();
 		Properties props = new Properties();
 		props.setProperty("key1", "value1");
 		vr.setAttributes(props);
-		Map map = new HashMap();
-		map.put("key2", new Integer(2));
+		Map<String, Object> map = new HashMap<>();
+		map.put("key2", 2);
 		vr.setAttributesMap(map);
 		vr.setExposeContextBeansAsAttributes(true);
-		vr.setApplicationContext(wac);
+		vr.setApplicationContext(this.wac);
 
-		MockHttpServletRequest request = new MockHttpServletRequest(sc) {
+		HttpServletRequest request = new MockHttpServletRequest(this.sc) {
 			@Override
 			public RequestDispatcher getRequestDispatcher(String path) {
 				return new MockRequestDispatcher(path) {
 					@Override
 					public void forward(ServletRequest forwardRequest, ServletResponse forwardResponse) {
-						assertTrue("Correct rc attribute", forwardRequest.getAttribute("rc") == null);
-						assertEquals("value1", forwardRequest.getAttribute("key1"));
-						assertEquals(new Integer(2), forwardRequest.getAttribute("key2"));
-						assertSame(wac.getBean("myBean"), forwardRequest.getAttribute("myBean"));
-						assertSame(wac.getBean("myBean2"), forwardRequest.getAttribute("myBean2"));
+						assertThat(forwardRequest.getAttribute("rc")).as("Correct rc attribute").isNull();
+						assertThat(forwardRequest.getAttribute("key1")).isEqualTo("value1");
+						assertThat(forwardRequest.getAttribute("key2")).isEqualTo(2);
+						assertThat(forwardRequest.getAttribute("myBean")).isSameAs(wac.getBean("myBean"));
+						assertThat(forwardRequest.getAttribute("myBean2")).isSameAs(wac.getBean("myBean2"));
 					}
 				};
 			}
 		};
-		HttpServletResponse response = new MockHttpServletResponse();
-		request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, wac);
+		request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, this.wac);
 		request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new AcceptHeaderLocaleResolver());
 		View view = vr.resolveViewName("example1", Locale.getDefault());
-		view.render(new HashMap(), request, response);
+		view.render(new HashMap<>(), request, this.response);
 	}
 
 	@Test
-	public void testInternalResourceViewResolverWithSpecificContextBeans() throws Exception {
-		MockServletContext sc = new MockServletContext();
-		final StaticWebApplicationContext wac = new StaticWebApplicationContext();
-		wac.registerSingleton("myBean", TestBean.class);
-		wac.registerSingleton("myBean2", TestBean.class);
-		wac.setServletContext(sc);
-		wac.refresh();
+	void internalResourceViewResolverWithSpecificContextBeans() throws Exception {
+		this.wac.registerSingleton("myBean", TestBean.class);
+		this.wac.registerSingleton("myBean2", TestBean.class);
+		this.wac.refresh();
 		InternalResourceViewResolver vr = new InternalResourceViewResolver();
 		Properties props = new Properties();
 		props.setProperty("key1", "value1");
 		vr.setAttributes(props);
-		Map map = new HashMap();
-		map.put("key2", new Integer(2));
+		Map<String, Object> map = new HashMap<>();
+		map.put("key2", 2);
 		vr.setAttributesMap(map);
-		vr.setExposedContextBeanNames(new String[] {"myBean2"});
-		vr.setApplicationContext(wac);
+		vr.setExposedContextBeanNames("myBean2");
+		vr.setApplicationContext(this.wac);
 
-		MockHttpServletRequest request = new MockHttpServletRequest(sc) {
+		HttpServletRequest request = new MockHttpServletRequest(this.sc) {
 			@Override
 			public RequestDispatcher getRequestDispatcher(String path) {
 				return new MockRequestDispatcher(path) {
 					@Override
 					public void forward(ServletRequest forwardRequest, ServletResponse forwardResponse) {
-						assertTrue("Correct rc attribute", forwardRequest.getAttribute("rc") == null);
-						assertEquals("value1", forwardRequest.getAttribute("key1"));
-						assertEquals(new Integer(2), forwardRequest.getAttribute("key2"));
-						assertNull(forwardRequest.getAttribute("myBean"));
-						assertSame(wac.getBean("myBean2"), forwardRequest.getAttribute("myBean2"));
+						assertThat(forwardRequest.getAttribute("rc")).as("Correct rc attribute").isNull();
+						assertThat(forwardRequest.getAttribute("key1")).isEqualTo("value1");
+						assertThat(forwardRequest.getAttribute("key2")).isEqualTo(2);
+						assertThat(forwardRequest.getAttribute("myBean")).isNull();
+						assertThat(forwardRequest.getAttribute("myBean2")).isSameAs(wac.getBean("myBean2"));
 					}
 				};
 			}
 		};
-		HttpServletResponse response = new MockHttpServletResponse();
-		request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, wac);
+		request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, this.wac);
 		request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new AcceptHeaderLocaleResolver());
 		View view = vr.resolveViewName("example1", Locale.getDefault());
-		view.render(new HashMap(), request, response);
+		view.render(new HashMap<>(), request, this.response);
 	}
 
 	@Test
-	public void testInternalResourceViewResolverWithJstl() throws Exception {
+	void internalResourceViewResolverWithJstl() throws Exception {
 		Locale locale = !Locale.GERMAN.equals(Locale.getDefault()) ? Locale.GERMAN : Locale.FRENCH;
 
-		MockServletContext sc = new MockServletContext();
-		StaticWebApplicationContext wac = new StaticWebApplicationContext();
-		wac.setServletContext(sc);
-		wac.addMessage("code1", locale, "messageX");
-		wac.refresh();
+		this.wac.addMessage("code1", locale, "messageX");
+		this.wac.refresh();
 		InternalResourceViewResolver vr = new InternalResourceViewResolver();
 		vr.setViewClass(JstlView.class);
-		vr.setApplicationContext(wac);
+		vr.setApplicationContext(this.wac);
 
 		View view = vr.resolveViewName("example1", Locale.getDefault());
-		assertEquals("Correct view class", JstlView.class, view.getClass());
-		assertEquals("Correct URL", "example1", ((JstlView) view).getUrl());
+		assertThat(view).isInstanceOf(JstlView.class);
+		assertThat(((JstlView) view).getUrl()).as("Correct URL").isEqualTo("example1");
 
 		view = vr.resolveViewName("example2", Locale.getDefault());
-		assertEquals("Correct view class", JstlView.class, view.getClass());
-		assertEquals("Correct URL", "example2", ((JstlView) view).getUrl());
+		assertThat(view).isInstanceOf(JstlView.class);
+		assertThat(((JstlView) view).getUrl()).as("Correct URL").isEqualTo("example2");
 
-		MockHttpServletRequest request = new MockHttpServletRequest(sc);
-		HttpServletResponse response = new MockHttpServletResponse();
-		request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, wac);
-		request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new FixedLocaleResolver(locale));
-		Map model = new HashMap();
+		this.request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, this.wac);
+		this.request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new FixedLocaleResolver(locale));
+		Map<String, Object> model = new HashMap<>();
 		TestBean tb = new TestBean();
 		model.put("tb", tb);
-		view.render(model, request, response);
+		view.render(model, this.request, this.response);
 
-		assertTrue("Correct tb attribute", tb.equals(request.getAttribute("tb")));
-		assertTrue("Correct rc attribute", request.getAttribute("rc") == null);
+		assertThat(tb).as("Correct tb attribute").isEqualTo(this.request.getAttribute("tb"));
+		assertThat(this.request.getAttribute("rc")).as("Correct rc attribute").isNull();
 
-		assertEquals(locale, Config.get(request, Config.FMT_LOCALE));
-		LocalizationContext lc = (LocalizationContext) Config.get(request, Config.FMT_LOCALIZATION_CONTEXT);
-		assertEquals("messageX", lc.getResourceBundle().getString("code1"));
+		assertThat(Config.get(this.request, Config.FMT_LOCALE)).isEqualTo(locale);
+		LocalizationContext lc = (LocalizationContext) Config.get(this.request, Config.FMT_LOCALIZATION_CONTEXT);
+		assertThat(lc.getResourceBundle().getString("code1")).isEqualTo("messageX");
 	}
 
 	@Test
-	public void testInternalResourceViewResolverWithJstlAndContextParam() throws Exception {
+	void internalResourceViewResolverWithJstlAndContextParam() throws Exception {
 		Locale locale = !Locale.GERMAN.equals(Locale.getDefault()) ? Locale.GERMAN : Locale.FRENCH;
 
-		MockServletContext sc = new MockServletContext();
-		sc.addInitParameter(Config.FMT_LOCALIZATION_CONTEXT, "org/springframework/web/context/WEB-INF/context-messages");
-		StaticWebApplicationContext wac = new StaticWebApplicationContext();
-		wac.setServletContext(sc);
-		wac.addMessage("code1", locale, "messageX");
-		wac.refresh();
+		this.sc.addInitParameter(Config.FMT_LOCALIZATION_CONTEXT, "org/springframework/web/context/WEB-INF/context-messages");
+		this.wac.addMessage("code1", locale, "messageX");
+		this.wac.refresh();
 		InternalResourceViewResolver vr = new InternalResourceViewResolver();
 		vr.setViewClass(JstlView.class);
-		vr.setApplicationContext(wac);
+		vr.setApplicationContext(this.wac);
 
 		View view = vr.resolveViewName("example1", Locale.getDefault());
-		assertEquals("Correct view class", JstlView.class, view.getClass());
-		assertEquals("Correct URL", "example1", ((JstlView) view).getUrl());
+		assertThat(view).isInstanceOf(JstlView.class);
+		assertThat(((JstlView) view).getUrl()).as("Correct URL").isEqualTo("example1");
 
 		view = vr.resolveViewName("example2", Locale.getDefault());
-		assertEquals("Correct view class", JstlView.class, view.getClass());
-		assertEquals("Correct URL", "example2", ((JstlView) view).getUrl());
+		assertThat(view).isInstanceOf(JstlView.class);
+		assertThat(((JstlView) view).getUrl()).as("Correct URL").isEqualTo("example2");
 
-		MockHttpServletRequest request = new MockHttpServletRequest(sc);
-		HttpServletResponse response = new MockHttpServletResponse();
-		request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, wac);
-		request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new FixedLocaleResolver(locale));
-		Map model = new HashMap();
+		this.request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, this.wac);
+		this.request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new FixedLocaleResolver(locale));
+		Map<String, Object> model = new HashMap<>();
 		TestBean tb = new TestBean();
 		model.put("tb", tb);
-		view.render(model, request, response);
+		view.render(model, this.request, this.response);
 
-		assertTrue("Correct tb attribute", tb.equals(request.getAttribute("tb")));
-		assertTrue("Correct rc attribute", request.getAttribute("rc") == null);
+		assertThat(tb).as("Correct tb attribute").isEqualTo(this.request.getAttribute("tb"));
+		assertThat(this.request.getAttribute("rc")).as("Correct rc attribute").isNull();
 
-		assertEquals(locale, Config.get(request, Config.FMT_LOCALE));
-		LocalizationContext lc = (LocalizationContext) Config.get(request, Config.FMT_LOCALIZATION_CONTEXT);
-		assertEquals("message1", lc.getResourceBundle().getString("code1"));
-		assertEquals("message2", lc.getResourceBundle().getString("code2"));
+		assertThat(Config.get(this.request, Config.FMT_LOCALE)).isEqualTo(locale);
+		LocalizationContext lc = (LocalizationContext) Config.get(this.request, Config.FMT_LOCALIZATION_CONTEXT);
+		assertThat(lc.getResourceBundle().getString("code1")).isEqualTo("message1");
+		assertThat(lc.getResourceBundle().getString("code2")).isEqualTo("message2");
 	}
 
 	@Test
-	public void testXmlViewResolver() throws Exception {
-		StaticWebApplicationContext wac = new StaticWebApplicationContext();
-		wac.registerSingleton("testBean", TestBean.class);
-		wac.setServletContext(new MockServletContext());
-		wac.refresh();
-		TestBean testBean = (TestBean) wac.getBean("testBean");
-		XmlViewResolver vr = new XmlViewResolver();
-		vr.setLocation(new ClassPathResource("org/springframework/web/servlet/view/views.xml"));
-		vr.setApplicationContext(wac);
-
-		View view1 = vr.resolveViewName("example1", Locale.getDefault());
-		assertTrue("Correct view class", TestView.class.equals(view1.getClass()));
-		assertTrue("Correct URL", "/example1.jsp".equals(((InternalResourceView) view1).getUrl()));
-
-		View view2 = vr.resolveViewName("example2", Locale.getDefault());
-		assertTrue("Correct view class", JstlView.class.equals(view2.getClass()));
-		assertTrue("Correct URL", "/example2new.jsp".equals(((InternalResourceView) view2).getUrl()));
-
-		ServletContext sc = new MockServletContext();
-		Map model = new HashMap();
-		TestBean tb = new TestBean();
-		model.put("tb", tb);
-
-		HttpServletRequest request = new MockHttpServletRequest(sc);
-		HttpServletResponse response = new MockHttpServletResponse();
-		request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, wac);
-		request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new AcceptHeaderLocaleResolver());
-		request.setAttribute(DispatcherServlet.THEME_RESOLVER_ATTRIBUTE, new FixedThemeResolver());
-		view1.render(model, request, response);
-		assertTrue("Correct tb attribute", tb.equals(request.getAttribute("tb")));
-		assertTrue("Correct test1 attribute", "testvalue1".equals(request.getAttribute("test1")));
-		assertTrue("Correct test2 attribute", testBean.equals(request.getAttribute("test2")));
-
-		request = new MockHttpServletRequest(sc);
-		response = new MockHttpServletResponse();
-		request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, wac);
-		request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new AcceptHeaderLocaleResolver());
-		request.setAttribute(DispatcherServlet.THEME_RESOLVER_ATTRIBUTE, new FixedThemeResolver());
-		view2.render(model, request, response);
-		assertTrue("Correct tb attribute", tb.equals(request.getAttribute("tb")));
-		assertTrue("Correct test1 attribute", "testvalue1".equals(request.getAttribute("test1")));
-		assertTrue("Correct test2 attribute", "testvalue2".equals(request.getAttribute("test2")));
-	}
-
-	@Test
-	public void testXmlViewResolverDefaultLocation() {
-		StaticWebApplicationContext wac = new StaticWebApplicationContext() {
-			@Override
-			protected Resource getResourceByPath(String path) {
-				assertTrue("Correct default location", XmlViewResolver.DEFAULT_LOCATION.equals(path));
-				return super.getResourceByPath(path);
-			}
-		};
-		wac.setServletContext(new MockServletContext());
-		wac.refresh();
-		XmlViewResolver vr = new XmlViewResolver();
-		try {
-			vr.setApplicationContext(wac);
-			vr.afterPropertiesSet();
-			fail("Should have thrown BeanDefinitionStoreException");
-		}
-		catch (BeanDefinitionStoreException ex) {
-			// expected
-		}
-	}
-
-	@Test
-	public void testXmlViewResolverWithoutCache() throws Exception {
-		StaticWebApplicationContext wac = new StaticWebApplicationContext() {
-			@Override
-			protected Resource getResourceByPath(String path) {
-				assertTrue("Correct default location", XmlViewResolver.DEFAULT_LOCATION.equals(path));
-				return super.getResourceByPath(path);
-			}
-		};
-		wac.setServletContext(new MockServletContext());
-		wac.refresh();
-		XmlViewResolver vr = new XmlViewResolver();
-		vr.setCache(false);
-		try {
-			vr.setApplicationContext(wac);
-		}
-		catch (ApplicationContextException ex) {
-			fail("Should not have thrown ApplicationContextException: " + ex.getMessage());
-		}
-		try {
-			vr.resolveViewName("example1", Locale.getDefault());
-			fail("Should have thrown BeanDefinitionStoreException");
-		}
-		catch (BeanDefinitionStoreException ex) {
-			// expected
-		}
-	}
-
-	@Test
-	public void testCacheRemoval() throws Exception {
-		StaticWebApplicationContext wac = new StaticWebApplicationContext();
-		wac.setServletContext(new MockServletContext());
-		wac.refresh();
+	void cacheRemoval() throws Exception {
+		this.wac.refresh();
 		InternalResourceViewResolver vr = new InternalResourceViewResolver();
 		vr.setViewClass(JstlView.class);
-		vr.setApplicationContext(wac);
+		vr.setApplicationContext(this.wac);
 
 		View view = vr.resolveViewName("example1", Locale.getDefault());
 		View cached = vr.resolveViewName("example1", Locale.getDefault());
-		if (view != cached) {
-			fail("Caching doesn't work");
-		}
+		assertThat(cached).isSameAs(view);
 
 		vr.removeFromCache("example1", Locale.getDefault());
 		cached = vr.resolveViewName("example1", Locale.getDefault());
-		if (view == cached) {
-			// the chance of having the same reference (hashCode) twice if negligible).
-			fail("View wasn't removed from cache");
-		}
+		// the chance of having the same reference (hashCode) twice is negligible.
+		assertThat(cached).as("removed from cache").isNotSameAs(view);
 	}
 
 	@Test
-	public void testCacheUnresolved() throws Exception {
+	void cacheUnresolved() throws Exception {
 		final AtomicInteger count = new AtomicInteger();
 		AbstractCachingViewResolver viewResolver = new AbstractCachingViewResolver() {
 			@Override
-			protected View loadView(String viewName, Locale locale) throws Exception {
+			protected View loadView(String viewName, Locale locale) {
 				count.incrementAndGet();
 				return null;
 			}
@@ -522,7 +412,7 @@ public class ViewResolverTests {
 		viewResolver.resolveViewName("view", Locale.getDefault());
 		viewResolver.resolveViewName("view", Locale.getDefault());
 
-		assertEquals(2, count.intValue());
+		assertThat(count.get()).isEqualTo(2);
 
 		viewResolver.setCacheUnresolved(true);
 
@@ -532,15 +422,61 @@ public class ViewResolverTests {
 		viewResolver.resolveViewName("view", Locale.getDefault());
 		viewResolver.resolveViewName("view", Locale.getDefault());
 
-		assertEquals(3, count.intValue());
+		assertThat(count.get()).isEqualTo(3);
+	}
+
+	@Test
+	void cacheFilterEnabled() throws Exception {
+		AtomicInteger count = new AtomicInteger();
+
+		// filter is enabled by default
+		AbstractCachingViewResolver viewResolver = new AbstractCachingViewResolver() {
+			@Override
+			protected View loadView(String viewName, Locale locale) {
+				assertThat(viewName).isEqualTo("view");
+				assertThat(locale).isEqualTo(Locale.getDefault());
+				count.incrementAndGet();
+				return new TestView();
+			}
+		};
+
+		viewResolver.resolveViewName("view", Locale.getDefault());
+		viewResolver.resolveViewName("view", Locale.getDefault());
+
+		assertThat(count.get()).isEqualTo(1);
+	}
+
+	@Test
+	void cacheFilterDisabled() throws Exception {
+		AtomicInteger count = new AtomicInteger();
+
+		AbstractCachingViewResolver viewResolver = new AbstractCachingViewResolver() {
+			@Override
+			protected View loadView(String viewName, Locale locale) {
+				count.incrementAndGet();
+				return new TestView();
+			}
+		};
+
+		viewResolver.setCacheFilter((view, viewName, locale) -> false);
+
+		viewResolver.resolveViewName("view", Locale.getDefault());
+		viewResolver.resolveViewName("view", Locale.getDefault());
+
+		assertThat(count.get()).isEqualTo(2);
 	}
 
 
-	public static class TestView extends InternalResourceView {
+	private static class TestView extends InternalResourceView {
 
+		public TestView() {
+			setRequestContextAttribute("testRequestContext");
+		}
+
+		@SuppressWarnings("unused")
 		public void setLocation(Resource location) {
 			if (!(location instanceof ServletContextResource)) {
-				throw new IllegalArgumentException("Expecting ClassPathResource, not " + location.getClass().getName());
+				throw new IllegalArgumentException("Expecting ServletContextResource, not " + location.getClass().getName());
 			}
 		}
 	}

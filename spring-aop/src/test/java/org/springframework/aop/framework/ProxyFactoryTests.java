@@ -1,49 +1,36 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.aop.framework;
 
+import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.util.ArrayList;
 import java.util.List;
-import javax.accessibility.Accessible;
-import javax.swing.JFrame;
-import javax.swing.RootPaneContainer;
 
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.aop.Advisor;
 import org.springframework.aop.interceptor.DebugInterceptor;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.aop.support.DefaultIntroductionAdvisor;
 import org.springframework.aop.support.DefaultPointcutAdvisor;
-import org.springframework.aop.support.DelegatingIntroductionInterceptor;
+import org.springframework.aop.testfixture.advice.CountingBeforeAdvice;
+import org.springframework.aop.testfixture.interceptor.NopInterceptor;
+import org.springframework.aop.testfixture.interceptor.TimestampIntroductionInterceptor;
+import org.springframework.beans.testfixture.beans.IOther;
+import org.springframework.beans.testfixture.beans.ITestBean;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 import org.springframework.core.annotation.Order;
-import org.springframework.tests.TimeStamped;
-import org.springframework.tests.aop.advice.CountingBeforeAdvice;
-import org.springframework.tests.aop.interceptor.NopInterceptor;
-import org.springframework.tests.sample.beans.IOther;
-import org.springframework.tests.sample.beans.ITestBean;
-import org.springframework.tests.sample.beans.TestBean;
+import org.springframework.core.testfixture.TimeStamped;
 
-import static org.hamcrest.CoreMatchers.*;
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatRuntimeException;
 
 /**
  * Also tests AdvisedSupport and ProxyCreatorSupport superclasses.
@@ -53,10 +40,10 @@ import static org.junit.Assert.*;
  * @author Chris Beams
  * @since 14.05.2003
  */
-public class ProxyFactoryTests {
+class ProxyFactoryTests {
 
 	@Test
-	public void testIndexOfMethods() {
+	void indexOfMethods() {
 		TestBean target = new TestBean();
 		ProxyFactory pf = new ProxyFactory(target);
 		NopInterceptor nop = new NopInterceptor();
@@ -65,14 +52,14 @@ public class ProxyFactoryTests {
 		// Can use advised and ProxyFactory interchangeably
 		advised.addAdvice(nop);
 		pf.addAdvisor(advisor);
-		assertEquals(-1, pf.indexOf(new NopInterceptor()));
-		assertEquals(0, pf.indexOf(nop));
-		assertEquals(1, pf.indexOf(advisor));
-		assertEquals(-1, advised.indexOf(new DefaultPointcutAdvisor(null)));
+		assertThat(pf.indexOf(new NopInterceptor())).isEqualTo(-1);
+		assertThat(pf.indexOf(nop)).isEqualTo(0);
+		assertThat(pf.indexOf(advisor)).isEqualTo(1);
+		assertThat(advised.indexOf(new DefaultPointcutAdvisor(null))).isEqualTo(-1);
 	}
 
 	@Test
-	public void testRemoveAdvisorByReference() {
+	void removeAdvisorByReference() {
 		TestBean target = new TestBean();
 		ProxyFactory pf = new ProxyFactory(target);
 		NopInterceptor nop = new NopInterceptor();
@@ -82,17 +69,17 @@ public class ProxyFactoryTests {
 		pf.addAdvisor(advisor);
 		ITestBean proxied = (ITestBean) pf.getProxy();
 		proxied.setAge(5);
-		assertEquals(1, cba.getCalls());
-		assertEquals(1, nop.getCount());
-		assertTrue(pf.removeAdvisor(advisor));
-		assertEquals(5, proxied.getAge());
-		assertEquals(1, cba.getCalls());
-		assertEquals(2, nop.getCount());
-		assertFalse(pf.removeAdvisor(new DefaultPointcutAdvisor(null)));
+		assertThat(cba.getCalls()).isEqualTo(1);
+		assertThat(nop.getCount()).isEqualTo(1);
+		assertThat(pf.removeAdvisor(advisor)).isTrue();
+		assertThat(proxied.getAge()).isEqualTo(5);
+		assertThat(cba.getCalls()).isEqualTo(1);
+		assertThat(nop.getCount()).isEqualTo(2);
+		assertThat(pf.removeAdvisor(new DefaultPointcutAdvisor(null))).isFalse();
 	}
 
 	@Test
-	public void testRemoveAdvisorByIndex() {
+	void removeAdvisorByIndex() {
 		TestBean target = new TestBean();
 		ProxyFactory pf = new ProxyFactory(target);
 		NopInterceptor nop = new NopInterceptor();
@@ -104,21 +91,21 @@ public class ProxyFactoryTests {
 		pf.addAdvice(nop2);
 		ITestBean proxied = (ITestBean) pf.getProxy();
 		proxied.setAge(5);
-		assertEquals(1, cba.getCalls());
-		assertEquals(1, nop.getCount());
-		assertEquals(1, nop2.getCount());
+		assertThat(cba.getCalls()).isEqualTo(1);
+		assertThat(nop.getCount()).isEqualTo(1);
+		assertThat(nop2.getCount()).isEqualTo(1);
 		// Removes counting before advisor
 		pf.removeAdvisor(1);
-		assertEquals(5, proxied.getAge());
-		assertEquals(1, cba.getCalls());
-		assertEquals(2, nop.getCount());
-		assertEquals(2, nop2.getCount());
+		assertThat(proxied.getAge()).isEqualTo(5);
+		assertThat(cba.getCalls()).isEqualTo(1);
+		assertThat(nop.getCount()).isEqualTo(2);
+		assertThat(nop2.getCount()).isEqualTo(2);
 		// Removes Nop1
 		pf.removeAdvisor(0);
-		assertEquals(5, proxied.getAge());
-		assertEquals(1, cba.getCalls());
-		assertEquals(2, nop.getCount());
-		assertEquals(3, nop2.getCount());
+		assertThat(proxied.getAge()).isEqualTo(5);
+		assertThat(cba.getCalls()).isEqualTo(1);
+		assertThat(nop.getCount()).isEqualTo(2);
+		assertThat(nop2.getCount()).isEqualTo(3);
 
 		// Check out of bounds
 		try {
@@ -135,12 +122,12 @@ public class ProxyFactoryTests {
 			// Ok
 		}
 
-		assertEquals(5, proxied.getAge());
-		assertEquals(4, nop2.getCount());
+		assertThat(proxied.getAge()).isEqualTo(5);
+		assertThat(nop2.getCount()).isEqualTo(4);
 	}
 
 	@Test
-	public void testReplaceAdvisor() {
+	void replaceAdvisor() {
 		TestBean target = new TestBean();
 		ProxyFactory pf = new ProxyFactory(target);
 		NopInterceptor nop = new NopInterceptor();
@@ -155,37 +142,34 @@ public class ProxyFactoryTests {
 		// Replace etc methods on advised should be same as on ProxyFactory
 		Advised advised = (Advised) proxied;
 		proxied.setAge(5);
-		assertEquals(1, cba1.getCalls());
-		assertEquals(0, cba2.getCalls());
-		assertEquals(1, nop.getCount());
-		assertFalse(advised.replaceAdvisor(new DefaultPointcutAdvisor(new NopInterceptor()), advisor2));
-		assertTrue(advised.replaceAdvisor(advisor1, advisor2));
-		assertEquals(advisor2, pf.getAdvisors()[0]);
-		assertEquals(5, proxied.getAge());
-		assertEquals(1, cba1.getCalls());
-		assertEquals(2, nop.getCount());
-		assertEquals(1, cba2.getCalls());
-		assertFalse(pf.replaceAdvisor(new DefaultPointcutAdvisor(null), advisor1));
+		assertThat(cba1.getCalls()).isEqualTo(1);
+		assertThat(cba2.getCalls()).isEqualTo(0);
+		assertThat(nop.getCount()).isEqualTo(1);
+		assertThat(advised.replaceAdvisor(new DefaultPointcutAdvisor(new NopInterceptor()), advisor2)).isFalse();
+		assertThat(advised.replaceAdvisor(advisor1, advisor2)).isTrue();
+		assertThat(pf.getAdvisors()[0]).isEqualTo(advisor2);
+		assertThat(proxied.getAge()).isEqualTo(5);
+		assertThat(cba1.getCalls()).isEqualTo(1);
+		assertThat(nop.getCount()).isEqualTo(2);
+		assertThat(cba2.getCalls()).isEqualTo(1);
+		assertThat(pf.replaceAdvisor(new DefaultPointcutAdvisor(null), advisor1)).isFalse();
 	}
 
 	@Test
-	public void testAddRepeatedInterface() {
-		TimeStamped tst = new TimeStamped() {
-			@Override
-			public long getTimeStamp() {
-				throw new UnsupportedOperationException("getTimeStamp");
-			}
+	void addRepeatedInterface() {
+		TimeStamped tst = () -> {
+			throw new UnsupportedOperationException("getTimeStamp");
 		};
 		ProxyFactory pf = new ProxyFactory(tst);
 		// We've already implicitly added this interface.
 		// This call should be ignored without error
 		pf.addInterface(TimeStamped.class);
 		// All cool
-		assertThat(pf.getProxy(), instanceOf(TimeStamped.class));
+		assertThat(pf.getProxy()).isInstanceOf(TimeStamped.class);
 	}
 
 	@Test
-	public void testGetsAllInterfaces() throws Exception {
+	void getsAllInterfaces() {
 		// Extend to get new interface
 		class TestBeanSubclass extends TestBean implements Comparable<Object> {
 			@Override
@@ -194,64 +178,70 @@ public class ProxyFactoryTests {
 			}
 		}
 		TestBeanSubclass raw = new TestBeanSubclass();
-		ProxyFactory factory = new ProxyFactory(raw);
-		//System.out.println("Proxied interfaces are " + StringUtils.arrayToDelimitedString(factory.getProxiedInterfaces(), ","));
-		assertEquals("Found correct number of interfaces", 5, factory.getProxiedInterfaces().length);
-		ITestBean tb = (ITestBean) factory.getProxy();
-		assertThat("Picked up secondary interface", tb, instanceOf(IOther.class));
-
+		ProxyFactory pf = new ProxyFactory(raw);
+		assertThat(pf.getProxiedInterfaces()).as("Found correct number of interfaces").hasSize(5);
+		ITestBean tb = (ITestBean) pf.getProxy();
+		assertThat(tb).as("Picked up secondary interface").isInstanceOf(IOther.class);
 		raw.setAge(25);
-		assertTrue(tb.getAge() == raw.getAge());
+		assertThat(tb.getAge()).isEqualTo(raw.getAge());
 
+		Class<?>[] oldProxiedInterfaces = pf.getProxiedInterfaces();
 		long t = 555555L;
 		TimestampIntroductionInterceptor ti = new TimestampIntroductionInterceptor(t);
+		pf.addAdvisor(new DefaultIntroductionAdvisor(ti, TimeStamped.class));
 
-		Class<?>[] oldProxiedInterfaces = factory.getProxiedInterfaces();
+		Class<?>[] newProxiedInterfaces = pf.getProxiedInterfaces();
+		assertThat(newProxiedInterfaces).as("Advisor proxies one more interface after introduction").hasSize(oldProxiedInterfaces.length + 1);
 
-		factory.addAdvisor(0, new DefaultIntroductionAdvisor(ti, TimeStamped.class));
-
-		Class<?>[] newProxiedInterfaces = factory.getProxiedInterfaces();
-		assertEquals("Advisor proxies one more interface after introduction", oldProxiedInterfaces.length + 1, newProxiedInterfaces.length);
-
-		TimeStamped ts = (TimeStamped) factory.getProxy();
-		assertTrue(ts.getTimeStamp() == t);
+		TimeStamped ts = (TimeStamped) pf.getProxy();
+		assertThat(ts.getTimeStamp()).isEqualTo(t);
 		// Shouldn't fail;
-		 ((IOther) ts).absquatulate();
+		((IOther) ts).absquatulate();
 	}
 
 	@Test
-	public void testInterceptorInclusionMethods() {
+	void interceptorInclusionMethods() {
 		class MyInterceptor implements MethodInterceptor {
 			@Override
-			public Object invoke(MethodInvocation invocation) throws Throwable {
+			public Object invoke(MethodInvocation invocation) {
 				throw new UnsupportedOperationException();
 			}
 		}
 
 		NopInterceptor di = new NopInterceptor();
 		NopInterceptor diUnused = new NopInterceptor();
-		ProxyFactory factory = new ProxyFactory(new TestBean());
-		factory.addAdvice(0, di);
-		assertThat(factory.getProxy(), instanceOf(ITestBean.class));
-		assertTrue(factory.adviceIncluded(di));
-		assertTrue(!factory.adviceIncluded(diUnused));
-		assertTrue(factory.countAdvicesOfType(NopInterceptor.class) == 1);
-		assertTrue(factory.countAdvicesOfType(MyInterceptor.class) == 0);
+		ProxyFactory pf = new ProxyFactory(new TestBean());
+		pf.addAdvice(0, di);
+		assertThat(pf.getProxy()).isInstanceOf(ITestBean.class);
+		assertThat(pf.adviceIncluded(di)).isTrue();
+		assertThat(pf.adviceIncluded(diUnused)).isFalse();
+		assertThat(pf.countAdvicesOfType(NopInterceptor.class)).isEqualTo(1);
+		assertThat(pf.countAdvicesOfType(MyInterceptor.class)).isEqualTo(0);
 
-		factory.addAdvice(0, diUnused);
-		assertTrue(factory.adviceIncluded(diUnused));
-		assertTrue(factory.countAdvicesOfType(NopInterceptor.class) == 2);
+		pf.addAdvice(0, diUnused);
+		assertThat(pf.adviceIncluded(diUnused)).isTrue();
+		assertThat(pf.countAdvicesOfType(NopInterceptor.class)).isEqualTo(2);
+	}
+
+	@Test
+	void sealedInterfaceExclusion() {
+		// String implements ConstantDesc on JDK 12+, sealed as of JDK 17
+		ProxyFactory pf = new ProxyFactory("");
+		NopInterceptor di = new NopInterceptor();
+		pf.addAdvice(0, di);
+		Object proxy = pf.getProxy();
+		assertThat(proxy).isInstanceOf(CharSequence.class);
 	}
 
 	/**
 	 * Should see effect immediately on behavior.
 	 */
 	@Test
-	public void testCanAddAndRemoveAspectInterfacesOnSingleton() {
+	void canAddAndRemoveAspectInterfacesOnSingleton() {
 		ProxyFactory config = new ProxyFactory(new TestBean());
 
-		assertFalse("Shouldn't implement TimeStamped before manipulation",
-				config.getProxy() instanceof TimeStamped);
+		assertThat(config.getProxy()).as("Shouldn't implement TimeStamped before manipulation")
+				.isNotInstanceOf(TimeStamped.class);
 
 		long time = 666L;
 		TimestampIntroductionInterceptor ti = new TimestampIntroductionInterceptor();
@@ -261,100 +251,123 @@ public class ProxyFactoryTests {
 		int oldCount = config.getAdvisors().length;
 		config.addAdvisor(0, new DefaultIntroductionAdvisor(ti, TimeStamped.class));
 
-		assertTrue(config.getAdvisors().length == oldCount + 1);
+		assertThat(config.getAdvisors()).hasSize(oldCount + 1);
 
 		TimeStamped ts = (TimeStamped) config.getProxy();
-		assertTrue(ts.getTimeStamp() == time);
+		assertThat(ts.getTimeStamp()).isEqualTo(time);
 
 		// Can remove
 		config.removeAdvice(ti);
 
-		assertTrue(config.getAdvisors().length == oldCount);
+		assertThat(config.getAdvisors()).hasSize(oldCount);
 
-		try {
-			// Existing reference will fail
-			ts.getTimeStamp();
-			fail("Existing object won't implement this interface any more");
-		}
-		catch (RuntimeException ex) {
-		}
+		assertThatRuntimeException()
+				.as("Existing object won't implement this interface any more")
+				.isThrownBy(ts::getTimeStamp); // Existing reference will fail
 
-		assertFalse("Should no longer implement TimeStamped",
-				config.getProxy() instanceof TimeStamped);
+		assertThat(config.getProxy()).as("Should no longer implement TimeStamped").isNotInstanceOf(TimeStamped.class);
 
 		// Now check non-effect of removing interceptor that isn't there
 		config.removeAdvice(new DebugInterceptor());
 
-		assertTrue(config.getAdvisors().length == oldCount);
+		assertThat(config.getAdvisors()).hasSize(oldCount);
 
 		ITestBean it = (ITestBean) ts;
 		DebugInterceptor debugInterceptor = new DebugInterceptor();
 		config.addAdvice(0, debugInterceptor);
 		it.getSpouse();
-		assertEquals(1, debugInterceptor.getCount());
+		assertThat(debugInterceptor.getCount()).isEqualTo(1);
 		config.removeAdvice(debugInterceptor);
 		it.getSpouse();
 		// not invoked again
-		assertTrue(debugInterceptor.getCount() == 1);
+		assertThat(debugInterceptor.getCount()).isEqualTo(1);
 	}
 
 	@Test
-	public void testProxyTargetClassWithInterfaceAsTarget() {
+	void proxyTargetClassWithInterfaceAsTarget() {
 		ProxyFactory pf = new ProxyFactory();
 		pf.setTargetClass(ITestBean.class);
 		Object proxy = pf.getProxy();
-		assertTrue("Proxy is a JDK proxy", AopUtils.isJdkDynamicProxy(proxy));
-		assertTrue(proxy instanceof ITestBean);
-		assertEquals(ITestBean.class, AopProxyUtils.ultimateTargetClass(proxy));
+		assertThat(AopUtils.isJdkDynamicProxy(proxy)).as("Proxy is a JDK proxy").isTrue();
+		assertThat(proxy).isInstanceOf(ITestBean.class);
+		assertThat(AopProxyUtils.ultimateTargetClass(proxy)).isEqualTo(ITestBean.class);
 
 		ProxyFactory pf2 = new ProxyFactory(proxy);
 		Object proxy2 = pf2.getProxy();
-		assertTrue("Proxy is a JDK proxy", AopUtils.isJdkDynamicProxy(proxy2));
-		assertTrue(proxy2 instanceof ITestBean);
-		assertEquals(ITestBean.class, AopProxyUtils.ultimateTargetClass(proxy2));
+		assertThat(AopUtils.isJdkDynamicProxy(proxy2)).as("Proxy is a JDK proxy").isTrue();
+		assertThat(proxy2).isInstanceOf(ITestBean.class);
+		assertThat(AopProxyUtils.ultimateTargetClass(proxy2)).isEqualTo(ITestBean.class);
 	}
 
 	@Test
-	public void testProxyTargetClassWithConcreteClassAsTarget() {
+	void proxyTargetClassWithConcreteClassAsTarget() {
 		ProxyFactory pf = new ProxyFactory();
 		pf.setTargetClass(TestBean.class);
 		Object proxy = pf.getProxy();
-		assertTrue("Proxy is a CGLIB proxy", AopUtils.isCglibProxy(proxy));
-		assertTrue(proxy instanceof TestBean);
-		assertEquals(TestBean.class, AopProxyUtils.ultimateTargetClass(proxy));
+		assertThat(AopUtils.isCglibProxy(proxy)).as("Proxy is a CGLIB proxy").isTrue();
+		assertThat(proxy).isInstanceOf(TestBean.class);
+		assertThat(AopProxyUtils.ultimateTargetClass(proxy)).isEqualTo(TestBean.class);
 
 		ProxyFactory pf2 = new ProxyFactory(proxy);
 		pf2.setProxyTargetClass(true);
 		Object proxy2 = pf2.getProxy();
-		assertTrue("Proxy is a CGLIB proxy", AopUtils.isCglibProxy(proxy2));
-		assertTrue(proxy2 instanceof TestBean);
-		assertEquals(TestBean.class, AopProxyUtils.ultimateTargetClass(proxy2));
+		assertThat(AopUtils.isCglibProxy(proxy2)).as("Proxy is a CGLIB proxy").isTrue();
+		assertThat(proxy2).isInstanceOf(TestBean.class);
+		assertThat(AopProxyUtils.ultimateTargetClass(proxy2)).isEqualTo(TestBean.class);
 	}
 
 	@Test
-	@Ignore("Not implemented yet, see http://jira.springframework.org/browse/SPR-5708")
-	public void testExclusionOfNonPublicInterfaces() {
-		JFrame frame = new JFrame();
-		ProxyFactory proxyFactory = new ProxyFactory(frame);
-		Object proxy = proxyFactory.getProxy();
-		assertTrue(proxy instanceof RootPaneContainer);
-		assertTrue(proxy instanceof Accessible);
+	void proxyTargetClassInCaseOfIntroducedInterface() {
+		ProxyFactory pf = new ProxyFactory();
+		pf.setTargetClass(MyDate.class);
+		TimestampIntroductionInterceptor ti = new TimestampIntroductionInterceptor(0L);
+		pf.addAdvisor(new DefaultIntroductionAdvisor(ti, TimeStamped.class));
+		Object proxy = pf.getProxy();
+		assertThat(AopUtils.isCglibProxy(proxy)).as("Proxy is a CGLIB proxy").isTrue();
+		assertThat(proxy).isInstanceOf(MyDate.class);
+		assertThat(proxy).isInstanceOf(TimeStamped.class);
+		assertThat(AopProxyUtils.ultimateTargetClass(proxy)).isEqualTo(MyDate.class);
 	}
 
 	@Test
-	public void testInterfaceProxiesCanBeOrderedThroughAnnotations() {
+	void proxyInterfaceInCaseOfIntroducedInterfaceOnly() {
+		ProxyFactory pf = new ProxyFactory();
+		pf.addInterface(TimeStamped.class);
+		TimestampIntroductionInterceptor ti = new TimestampIntroductionInterceptor(0L);
+		pf.addAdvisor(new DefaultIntroductionAdvisor(ti, TimeStamped.class));
+		Object proxy = pf.getProxy();
+		assertThat(AopUtils.isJdkDynamicProxy(proxy)).as("Proxy is a JDK proxy").isTrue();
+		assertThat(proxy).isInstanceOf(TimeStamped.class);
+		assertThat(AopProxyUtils.ultimateTargetClass(proxy)).isEqualTo(proxy.getClass());
+	}
+
+	@Test
+	void proxyInterfaceInCaseOfNonTargetInterface() {
+		ProxyFactory pf = new ProxyFactory();
+		pf.setTargetClass(MyDate.class);
+		pf.addInterface(TimeStamped.class);
+		pf.addAdvice((MethodInterceptor) invocation -> {
+			throw new UnsupportedOperationException();
+		});
+		Object proxy = pf.getProxy();
+		assertThat(AopUtils.isJdkDynamicProxy(proxy)).as("Proxy is a JDK proxy").isTrue();
+		assertThat(proxy).isInstanceOf(TimeStamped.class);
+		assertThat(AopProxyUtils.ultimateTargetClass(proxy)).isEqualTo(MyDate.class);
+	}
+
+	@Test
+	void interfaceProxiesCanBeOrderedThroughAnnotations() {
 		Object proxy1 = new ProxyFactory(new A()).getProxy();
 		Object proxy2 = new ProxyFactory(new B()).getProxy();
 		List<Object> list = new ArrayList<>(2);
 		list.add(proxy1);
 		list.add(proxy2);
 		AnnotationAwareOrderComparator.sort(list);
-		assertSame(proxy2, list.get(0));
-		assertSame(proxy1, list.get(1));
+		assertThat(list).containsExactly(proxy2, proxy1);
 	}
 
 	@Test
-	public void testTargetClassProxiesCanBeOrderedThroughAnnotations() {
+	void targetClassProxiesCanBeOrderedThroughAnnotations() {
 		ProxyFactory pf1 = new ProxyFactory(new A());
 		pf1.setProxyTargetClass(true);
 		ProxyFactory pf2 = new ProxyFactory(new B());
@@ -365,37 +378,74 @@ public class ProxyFactoryTests {
 		list.add(proxy1);
 		list.add(proxy2);
 		AnnotationAwareOrderComparator.sort(list);
-		assertSame(proxy2, list.get(0));
-		assertSame(proxy1, list.get(1));
+		assertThat(list).containsExactly(proxy2, proxy1);
+	}
+
+	@Test
+	void interceptorWithoutJoinpoint() {
+		final TestBean target = new TestBean("tb");
+		ITestBean proxy = ProxyFactory.getProxy(ITestBean.class, (MethodInterceptor) invocation -> {
+			assertThat(invocation.getThis()).isNull();
+			return invocation.getMethod().invoke(target, invocation.getArguments());
+		});
+		assertThat(proxy.getName()).isEqualTo("tb");
+	}
+
+	@Test
+	void interfaceProxy() {
+		CharSequence target = "test";
+		ProxyFactory pf = new ProxyFactory(target);
+		ClassLoader cl = target.getClass().getClassLoader();
+		CharSequence proxy = (CharSequence) pf.getProxy(cl);
+		assertThat(proxy).asString().isEqualTo(target);
+		assertThat(pf.getProxyClass(cl)).isSameAs(proxy.getClass());
+	}
+
+	@Test
+	void dateProxy() {
+		MyDate target = new MyDate();
+		ProxyFactory pf = new ProxyFactory(target);
+		pf.setProxyTargetClass(true);
+		ClassLoader cl = target.getClass().getClassLoader();
+		MyDate proxy = (MyDate) pf.getProxy(cl);
+		assertThat(proxy.getTime()).isEqualTo(target.getTime());
+		assertThat(pf.getProxyClass(cl)).isSameAs(proxy.getClass());
+	}
+
+	@Test
+	void jdbcSavepointProxy() throws SQLException {
+		Savepoint target = new Savepoint() {
+			@Override
+			public int getSavepointId() {
+				return 1;
+			}
+			@Override
+			public String getSavepointName() {
+				return "sp";
+			}
+		};
+		ProxyFactory pf = new ProxyFactory(target);
+		ClassLoader cl = Savepoint.class.getClassLoader();
+		Savepoint proxy = (Savepoint) pf.getProxy(cl);
+		assertThat(proxy.getSavepointName()).isEqualTo("sp");
+		assertThat(pf.getProxyClass(cl)).isSameAs(proxy.getClass());
 	}
 
 
-	@SuppressWarnings("serial")
-	private static class TimestampIntroductionInterceptor extends DelegatingIntroductionInterceptor
-			implements TimeStamped {
+	// Emulates java.util.Date locally, since we cannot automatically proxy the
+	// java.util.Date class.
+	static class MyDate {
 
-		private long ts;
+		private final long time = System.currentTimeMillis();
 
-		public TimestampIntroductionInterceptor() {
-		}
-
-		public TimestampIntroductionInterceptor(long ts) {
-			this.ts = ts;
-		}
-
-		public void setTime(long ts) {
-			this.ts = ts;
-		}
-
-		@Override
-		public long getTimeStamp() {
-			return ts;
+		public long getTime() {
+			return time;
 		}
 	}
 
 
 	@Order(2)
-	public static class A implements Runnable {
+	static class A implements Runnable {
 
 		@Override
 		public void run() {
@@ -404,7 +454,7 @@ public class ProxyFactoryTests {
 
 
 	@Order(1)
-	public static class B implements Runnable{
+	static class B implements Runnable {
 
 		@Override
 		public void run() {

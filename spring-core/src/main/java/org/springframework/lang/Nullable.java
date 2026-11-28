@@ -1,0 +1,46 @@
+/*
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
+ */
+
+package org.springframework.lang;
+
+import java.lang.annotation.Documented;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+import javax.annotation.CheckForNull;
+import javax.annotation.meta.TypeQualifierNickname;
+
+/**
+ * A common Spring annotation to declare that annotated elements can be {@code null}
+ * under certain circumstances.
+ *
+ * <p>Leverages JSR-305 meta-annotations to indicate nullability in Java to common
+ * tools with JSR-305 support and used by Kotlin to infer nullability of Spring API.
+ *
+ * <p>Should be used at the parameter, return value, and field level. Method
+ * overrides should repeat parent {@code @Nullable} annotations unless they behave
+ * differently.
+ *
+ * <p>Can be used in association with {@code @NonNullApi} or {@code @NonNullFields} to
+ * override the default non-nullable semantic to nullable.
+ *
+ * @author Sebastien Deleuze
+ * @author Juergen Hoeller
+ * @since 5.0
+ * @deprecated use {@link org.jspecify.annotations.Nullable} instead
+ * @see NonNullApi
+ * @see NonNullFields
+ * @see NonNull
+ */
+@Target({ElementType.METHOD, ElementType.PARAMETER, ElementType.FIELD})
+@Retention(RetentionPolicy.RUNTIME)
+@Documented
+@CheckForNull
+@TypeQualifierNickname
+@Deprecated(since = "7.0")
+public @interface Nullable {
+}

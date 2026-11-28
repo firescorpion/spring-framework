@@ -1,30 +1,19 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.connection;
 
-import javax.jms.Connection;
-import javax.jms.ConnectionConsumer;
-import javax.jms.ConnectionMetaData;
-import javax.jms.Destination;
-import javax.jms.ExceptionListener;
-import javax.jms.JMSException;
-import javax.jms.ServerSessionPool;
-import javax.jms.Session;
-import javax.jms.Topic;
+import jakarta.jms.Connection;
+import jakarta.jms.ConnectionConsumer;
+import jakarta.jms.ConnectionMetaData;
+import jakarta.jms.Destination;
+import jakarta.jms.ExceptionListener;
+import jakarta.jms.JMSException;
+import jakarta.jms.ServerSessionPool;
+import jakarta.jms.Session;
+import jakarta.jms.Topic;
 
 /**
  * @author Juergen Hoeller
@@ -39,36 +28,36 @@ public class TestConnection implements Connection {
 
 
 	@Override
-	public Session createSession(boolean b, int i) throws JMSException {
+	public Session createSession(boolean b, int i) {
 		return null;
 	}
 
 	@Override
-	public Session createSession(int sessionMode) throws JMSException {
+	public Session createSession(int sessionMode) {
 		return null;
 	}
 
 	@Override
-	public Session createSession() throws JMSException {
+	public Session createSession() {
 		return null;
 	}
 
 	@Override
-	public String getClientID() throws JMSException {
+	public String getClientID() {
 		return null;
 	}
 
 	@Override
-	public void setClientID(String paramName) throws JMSException {
+	public void setClientID(String paramName) {
 	}
 
 	@Override
-	public ConnectionMetaData getMetaData() throws JMSException {
+	public ConnectionMetaData getMetaData() {
 		return null;
 	}
 
 	@Override
-	public ExceptionListener getExceptionListener() throws JMSException {
+	public ExceptionListener getExceptionListener() {
 		return exceptionListener;
 	}
 
@@ -78,36 +67,36 @@ public class TestConnection implements Connection {
 	}
 
 	@Override
-	public void start() throws JMSException {
+	public void start() {
 		this.startCount++;
 	}
 
 	@Override
-	public void stop() throws JMSException {
+	public void stop() {
 	}
 
 	@Override
-	public void close() throws JMSException {
+	public void close() {
 		this.closeCount++;
 	}
 
 	@Override
-	public ConnectionConsumer createConnectionConsumer(Destination destination, String paramName, ServerSessionPool serverSessionPool, int i) throws JMSException {
+	public ConnectionConsumer createConnectionConsumer(Destination destination, String paramName, ServerSessionPool serverSessionPool, int i) {
 		return null;
 	}
 
 	@Override
-	public ConnectionConsumer createDurableConnectionConsumer(Topic topic, String paramName, String paramName1, ServerSessionPool serverSessionPool, int i) throws JMSException {
+	public ConnectionConsumer createDurableConnectionConsumer(Topic topic, String paramName, String paramName1, ServerSessionPool serverSessionPool, int i) {
 		return null;
 	}
 
 	@Override
-	public ConnectionConsumer createSharedConnectionConsumer(Topic topic, String subscriptionName, String messageSelector, ServerSessionPool sessionPool, int maxMessages) throws JMSException {
+	public ConnectionConsumer createSharedConnectionConsumer(Topic topic, String subscriptionName, String messageSelector, ServerSessionPool sessionPool, int maxMessages) {
 		return null;
 	}
 
 	@Override
-	public ConnectionConsumer createSharedDurableConnectionConsumer(Topic topic, String subscriptionName, String messageSelector, ServerSessionPool sessionPool, int maxMessages) throws JMSException {
+	public ConnectionConsumer createSharedDurableConnectionConsumer(Topic topic, String subscriptionName, String messageSelector, ServerSessionPool sessionPool, int maxMessages) {
 		return null;
 	}
 

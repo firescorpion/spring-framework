@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.factory.xml;
@@ -19,19 +8,19 @@ package org.springframework.beans.factory.xml;
 import java.util.List;
 import java.util.Map;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.tests.sample.beans.TestBean;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Rob Harrop
  * @author Juergen Hoeller
  */
-public class CollectionsWithDefaultTypesTests {
+class CollectionsWithDefaultTypesTests {
 
 	private final DefaultListableBeanFactory beanFactory;
 
@@ -42,53 +31,54 @@ public class CollectionsWithDefaultTypesTests {
 	}
 
 	@Test
-	public void testListHasDefaultType() throws Exception {
+	void listHasDefaultType() {
 		TestBean bean = (TestBean) this.beanFactory.getBean("testBean");
 		for (Object o : bean.getSomeList()) {
-			assertEquals("Value type is incorrect", Integer.class, o.getClass());
+			assertThat(o.getClass()).as("Value type is incorrect").isEqualTo(Integer.class);
 		}
 	}
 
 	@Test
-	public void testSetHasDefaultType() throws Exception {
+	void setHasDefaultType() {
 		TestBean bean = (TestBean) this.beanFactory.getBean("testBean");
 		for (Object o : bean.getSomeSet()) {
-			assertEquals("Value type is incorrect", Integer.class, o.getClass());
+			assertThat(o.getClass()).as("Value type is incorrect").isEqualTo(Integer.class);
 		}
 	}
 
 	@Test
-	public void testMapHasDefaultKeyAndValueType() throws Exception {
+	void mapHasDefaultKeyAndValueType() {
 		TestBean bean = (TestBean) this.beanFactory.getBean("testBean");
 		assertMap(bean.getSomeMap());
 	}
 
 	@Test
-	public void testMapWithNestedElementsHasDefaultKeyAndValueType() throws Exception {
+	void mapWithNestedElementsHasDefaultKeyAndValueType() {
 		TestBean bean = (TestBean) this.beanFactory.getBean("testBean2");
 		assertMap(bean.getSomeMap());
 	}
 
+	@SuppressWarnings("rawtypes")
 	private void assertMap(Map<?,?> map) {
 		for (Map.Entry entry : map.entrySet()) {
-			assertEquals("Key type is incorrect", Integer.class, entry.getKey().getClass());
-			assertEquals("Value type is incorrect", Boolean.class, entry.getValue().getClass());
+			assertThat(entry.getKey().getClass()).as("Key type is incorrect").isEqualTo(Integer.class);
+			assertThat(entry.getValue().getClass()).as("Value type is incorrect").isEqualTo(Boolean.class);
 		}
 	}
 
 	@Test
-	public void testBuildCollectionFromMixtureOfReferencesAndValues() throws Exception {
+	@SuppressWarnings("rawtypes")
+	void buildCollectionFromMixtureOfReferencesAndValues() {
 		MixedCollectionBean jumble = (MixedCollectionBean) this.beanFactory.getBean("jumble");
-		assertTrue("Expected 3 elements, not " + jumble.getJumble().size(),
-				jumble.getJumble().size() == 3);
+		assertThat(jumble.getJumble()).as("Expected 3 elements, not " + jumble.getJumble().size()).hasSize(3);
 		List l = (List) jumble.getJumble();
-		assertTrue(l.get(0).equals("literal"));
+		assertThat(l.get(0)).isEqualTo("literal");
 		Integer[] array1 = (Integer[]) l.get(1);
-		assertTrue(array1[0].equals(new Integer(2)));
-		assertTrue(array1[1].equals(new Integer(4)));
+		assertThat(array1[0]).isEqualTo(2);
+		assertThat(array1[1]).isEqualTo(4);
 		int[] array2 = (int[]) l.get(2);
-		assertTrue(array2[0] == 3);
-		assertTrue(array2[1] == 5);
+		assertThat(array2[0]).isEqualTo(3);
+		assertThat(array2[1]).isEqualTo(5);
 	}
 
 }

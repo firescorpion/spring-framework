@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.mail;
@@ -20,6 +9,8 @@ import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.util.LinkedHashMap;
 import java.util.Map;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.ObjectUtils;
 
@@ -33,9 +24,9 @@ import org.springframework.util.ObjectUtils;
 @SuppressWarnings("serial")
 public class MailSendException extends MailException {
 
-	private transient final Map<Object, Exception> failedMessages;
+	private final transient Map<Object, Exception> failedMessages;
 
-	private Exception[] messageExceptions;
+	private final Exception @Nullable [] messageExceptions;
 
 
 	/**
@@ -51,9 +42,10 @@ public class MailSendException extends MailException {
 	 * @param msg the detail message
 	 * @param cause the root cause from the mail API in use
 	 */
-	public MailSendException(String msg, Throwable cause) {
+	public MailSendException(String msg, @Nullable Throwable cause) {
 		super(msg, cause);
 		this.failedMessages = new LinkedHashMap<>();
+		this.messageExceptions = null;
 	}
 
 	/**
@@ -63,13 +55,13 @@ public class MailSendException extends MailException {
 	 * to the invoked send method.
 	 * @param msg the detail message
 	 * @param cause the root cause from the mail API in use
-	 * @param failedMessages Map of failed messages as keys and thrown
+	 * @param failedMessages a Map of failed messages as keys and thrown
 	 * exceptions as values
 	 */
-	public MailSendException(String msg, Throwable cause, Map<Object, Exception> failedMessages) {
+	public MailSendException(@Nullable String msg, @Nullable Throwable cause, Map<Object, Exception> failedMessages) {
 		super(msg, cause);
 		this.failedMessages = new LinkedHashMap<>(failedMessages);
-		this.messageExceptions = failedMessages.values().toArray(new Exception[failedMessages.size()]);
+		this.messageExceptions = failedMessages.values().toArray(new Exception[0]);
 	}
 
 	/**
@@ -77,7 +69,7 @@ public class MailSendException extends MailException {
 	 * messages that failed as keys, and the thrown exceptions as values.
 	 * <p>The messages should be the same that were originally passed
 	 * to the invoked send method.
-	 * @param failedMessages Map of failed messages as keys and thrown
+	 * @param failedMessages a Map of failed messages as keys and thrown
 	 * exceptions as values
 	 */
 	public MailSendException(Map<Object, Exception> failedMessages) {
@@ -101,7 +93,7 @@ public class MailSendException extends MailException {
 	 * be available after serialization as well.
 	 * @return the Map of failed messages as keys and thrown exceptions as values
 	 * @see SimpleMailMessage
-	 * @see javax.mail.internet.MimeMessage
+	 * @see jakarta.mail.internet.MimeMessage
 	 */
 	public final Map<Object, Exception> getFailedMessages() {
 		return this.failedMessages;
@@ -121,7 +113,7 @@ public class MailSendException extends MailException {
 
 
 	@Override
-	public String getMessage() {
+	public @Nullable String getMessage() {
 		if (ObjectUtils.isEmpty(this.messageExceptions)) {
 			return super.getMessage();
 		}

@@ -1,54 +1,51 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.config;
 
-import javax.jms.MessageListener;
+import jakarta.jms.MessageListener;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.jms.listener.AbstractMessageListenerContainer;
 import org.springframework.jms.listener.MessageListenerContainer;
 import org.springframework.jms.listener.endpoint.JmsActivationSpecConfig;
 import org.springframework.jms.listener.endpoint.JmsMessageEndpointManager;
-import org.springframework.util.Assert;
+import org.springframework.util.StringUtils;
 
 /**
- * Base model for a JMS listener endpoint
+ * Base model for a JMS listener endpoint.
  *
  * @author Stephane Nicoll
+ * @author Juergen Hoeller
  * @since 4.1
  * @see MethodJmsListenerEndpoint
  * @see SimpleJmsListenerEndpoint
  */
 public abstract class AbstractJmsListenerEndpoint implements JmsListenerEndpoint {
 
-	private String id;
+	private String id = "";
 
-	private String destination;
+	private @Nullable String destination;
 
-	private String subscription;
+	private @Nullable String subscription;
 
-	private String selector;
+	private @Nullable String selector;
 
-	private String concurrency;
+	private @Nullable String concurrency;
 
 
+	/**
+	 * Set a custom id for this endpoint.
+	 */
 	public void setId(String id) {
 		this.id = id;
 	}
 
+	/**
+	 * Return the id of this endpoint (possibly generated).
+	 */
 	@Override
 	public String getId() {
 		return this.id;
@@ -57,28 +54,28 @@ public abstract class AbstractJmsListenerEndpoint implements JmsListenerEndpoint
 	/**
 	 * Set the name of the destination for this endpoint.
 	 */
-	public void setDestination(String destination) {
+	public void setDestination(@Nullable String destination) {
 		this.destination = destination;
 	}
 
 	/**
 	 * Return the name of the destination for this endpoint.
 	 */
-	public String getDestination() {
+	public @Nullable String getDestination() {
 		return this.destination;
 	}
 
 	/**
 	 * Set the name for the durable subscription.
 	 */
-	public void setSubscription(String subscription) {
+	public void setSubscription(@Nullable String subscription) {
 		this.subscription = subscription;
 	}
 
 	/**
 	 * Return the name for the durable subscription, if any.
 	 */
-	public String getSubscription() {
+	public @Nullable String getSubscription() {
 		return this.subscription;
 	}
 
@@ -86,40 +83,40 @@ public abstract class AbstractJmsListenerEndpoint implements JmsListenerEndpoint
 	 * Set the JMS message selector expression.
 	 * <p>See the JMS specification for a detailed definition of selector expressions.
 	 */
-	public void setSelector(String selector) {
+	public void setSelector(@Nullable String selector) {
 		this.selector = selector;
 	}
 
 	/**
 	 * Return the JMS message selector expression, if any.
 	 */
-	public String getSelector() {
+	public @Nullable String getSelector() {
 		return this.selector;
 	}
 
 	/**
 	 * Set a concurrency for the listener, if any.
-	 * <p>The concurrency limits can be a "lower-upper" String, e.g. "5-10", or a simple
-	 * upper limit String, e.g. "10" (the lower limit will be 1 in this case).
+	 * <p>The concurrency limits can be a "lower-upper" String, for example, "5-10", or a simple
+	 * upper limit String, for example, "10" (the lower limit will be 1 in this case).
 	 * <p>The underlying container may or may not support all features. For instance, it
 	 * may not be able to scale: in that case only the upper value is used.
 	 */
-	public void setConcurrency(String concurrency) {
+	public void setConcurrency(@Nullable String concurrency) {
 		this.concurrency = concurrency;
 	}
 
 	/**
 	 * Return the concurrency for the listener, if any.
 	 */
-	public String getConcurrency() {
+	public @Nullable String getConcurrency() {
 		return this.concurrency;
 	}
 
 
 	@Override
 	public void setupListenerContainer(MessageListenerContainer listenerContainer) {
-		if (listenerContainer instanceof AbstractMessageListenerContainer) {
-			setupJmsListenerContainer((AbstractMessageListenerContainer) listenerContainer);
+		if (listenerContainer instanceof AbstractMessageListenerContainer abstractContainer) {
+			setupJmsListenerContainer(abstractContainer);
 		}
 		else {
 			new JcaEndpointConfigurer().configureEndpoint(listenerContainer);
@@ -127,6 +124,9 @@ public abstract class AbstractJmsListenerEndpoint implements JmsListenerEndpoint
 	}
 
 	private void setupJmsListenerContainer(AbstractMessageListenerContainer listenerContainer) {
+		if (StringUtils.hasText(getId())) {
+			listenerContainer.setBeanName(getId());
+		}
 		if (getDestination() != null) {
 			listenerContainer.setDestinationName(getDestination());
 		}
@@ -149,9 +149,7 @@ public abstract class AbstractJmsListenerEndpoint implements JmsListenerEndpoint
 	protected abstract MessageListener createMessageListener(MessageListenerContainer container);
 
 	private void setupMessageListener(MessageListenerContainer container) {
-		MessageListener messageListener = createMessageListener(container);
-		Assert.state(messageListener != null, "Endpoint [" + this + "] must provide a non null message listener");
-		container.setupMessageListener(messageListener);
+		container.setupMessageListener(createMessageListener(container));
 	}
 
 	/**
@@ -160,9 +158,9 @@ public abstract class AbstractJmsListenerEndpoint implements JmsListenerEndpoint
 	 */
 	protected StringBuilder getEndpointDescription() {
 		StringBuilder result = new StringBuilder();
-		return result.append(getClass().getSimpleName()).append("[").append(this.id).append("] destination=").
+		return result.append(getClass().getSimpleName()).append('[').append(this.id).append("] destination=").
 				append(this.destination).append("' | subscription='").append(this.subscription).
-				append(" | selector='").append(this.selector).append("'");
+				append(" | selector='").append(this.selector).append('\'');
 	}
 
 	@Override
@@ -177,8 +175,8 @@ public abstract class AbstractJmsListenerEndpoint implements JmsListenerEndpoint
 	private class JcaEndpointConfigurer {
 
 		public void configureEndpoint(Object listenerContainer) {
-			if (listenerContainer instanceof JmsMessageEndpointManager) {
-				setupJcaMessageContainer((JmsMessageEndpointManager) listenerContainer);
+			if (listenerContainer instanceof JmsMessageEndpointManager endpointManager) {
+				setupJcaMessageContainer(endpointManager);
 			}
 			else {
 				throw new IllegalArgumentException("Could not configure endpoint with the specified container '" +

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.converter.smile;
@@ -35,11 +24,12 @@ import org.springframework.util.Assert;
  *
  * <p>The default constructor uses the default configuration provided by {@link Jackson2ObjectMapperBuilder}.
  *
- * <p>Compatible with Jackson 2.6 and higher.
- *
  * @author Sebastien Deleuze
  * @since 5.0
+ * @deprecated since 7.0 in favor of {@link JacksonSmileHttpMessageConverter}
  */
+@Deprecated(since = "7.0", forRemoval = true)
+@SuppressWarnings("removal")
 public class MappingJackson2SmileHttpMessageConverter extends AbstractJackson2HttpMessageConverter {
 
 	/**
@@ -58,16 +48,17 @@ public class MappingJackson2SmileHttpMessageConverter extends AbstractJackson2Ht
 	 */
 	public MappingJackson2SmileHttpMessageConverter(ObjectMapper objectMapper) {
 		super(objectMapper, new MediaType("application", "x-jackson-smile"));
-		Assert.isAssignable(SmileFactory.class, objectMapper.getFactory().getClass());
+		Assert.isInstanceOf(SmileFactory.class, objectMapper.getFactory(), "SmileFactory required");
 	}
+
 
 	/**
 	 * {@inheritDoc}
-	 * The {@code objectMapper} parameter must be configured with a {@code SmileFactory} instance.
+	 * <p>The {@code ObjectMapper} must be configured with a {@code SmileFactory} instance.
 	 */
 	@Override
 	public void setObjectMapper(ObjectMapper objectMapper) {
-		Assert.isAssignable(SmileFactory.class, objectMapper.getFactory().getClass());
+		Assert.isInstanceOf(SmileFactory.class, objectMapper.getFactory(), "SmileFactory required");
 		super.setObjectMapper(objectMapper);
 	}
 

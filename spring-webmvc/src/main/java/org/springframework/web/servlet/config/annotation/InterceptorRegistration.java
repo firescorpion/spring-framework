@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.config.annotation;
@@ -20,11 +9,19 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.http.HttpMethod;
+import org.springframework.util.AntPathMatcher;
 import org.springframework.util.Assert;
-import org.springframework.util.CollectionUtils;
 import org.springframework.util.PathMatcher;
+import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.handler.MappedInterceptor;
+import org.springframework.web.util.ServletRequestPathUtils;
+import org.springframework.web.util.UrlPathHelper;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 /**
  * Assists with the creation of a {@link MappedInterceptor}.
@@ -37,70 +34,176 @@ public class InterceptorRegistration {
 
 	private final HandlerInterceptor interceptor;
 
-	private final List<String> includePatterns = new ArrayList<>();
+	private @Nullable List<String> includePatterns;
 
-	private final List<String> excludePatterns = new ArrayList<>();
+	private @Nullable List<String> excludePatterns;
 
-	private PathMatcher pathMatcher;
+	private @Nullable List<HttpMethod> includeHttpMethods;
+
+	private @Nullable List<HttpMethod> excludeHttpMethods;
+
+	private @Nullable PathMatcher pathMatcher;
+
+	private int order = 0;
 
 
 	/**
-	 * Creates an {@link InterceptorRegistration} instance.
+	 * Create an {@link InterceptorRegistration} instance.
 	 */
 	public InterceptorRegistration(HandlerInterceptor interceptor) {
 		Assert.notNull(interceptor, "Interceptor is required");
 		this.interceptor = interceptor;
 	}
 
+
 	/**
-	 * Add URL patterns to which the registered interceptor should apply to.
+	 * Add patterns for URLs the interceptor should be included in.
+	 * <p>For pattern syntax see {@link PathPattern} when parsed patterns
+	 * are {@link PathMatchConfigurer#setPatternParser enabled} or
+	 * {@link AntPathMatcher} otherwise. The syntax is largely the same with
+	 * {@link PathPattern} more tailored for web usage and more efficient.
 	 */
 	public InterceptorRegistration addPathPatterns(String... patterns) {
-		this.includePatterns.addAll(Arrays.asList(patterns));
+		return addPathPatterns(Arrays.asList(patterns));
+	}
+
+	/**
+	 * List-based variant of {@link #addPathPatterns(String...)}.
+	 * @since 5.0.3
+	 */
+	public InterceptorRegistration addPathPatterns(List<String> patterns) {
+		if (this.includePatterns == null) {
+			this.includePatterns = new ArrayList<>(patterns.size());
+		}
+		this.includePatterns.addAll(patterns);
 		return this;
 	}
 
 	/**
-	 * Add URL patterns to which the registered interceptor should not apply to.
+	 * Add patterns for URLs the interceptor should be excluded from.
+	 * <p>For pattern syntax see {@link PathPattern} when parsed patterns
+	 * are {@link PathMatchConfigurer#setPatternParser enabled} or
+	 * {@link AntPathMatcher} otherwise. The syntax is largely the same with
+	 * {@link PathPattern} more tailored for web usage and more efficient.
 	 */
 	public InterceptorRegistration excludePathPatterns(String... patterns) {
-		this.excludePatterns.addAll(Arrays.asList(patterns));
+		return excludePathPatterns(Arrays.asList(patterns));
+	}
+
+	/**
+	 * List-based variant of {@link #excludePathPatterns(String...)}.
+	 * @since 5.0.3
+	 */
+	public InterceptorRegistration excludePathPatterns(List<String> patterns) {
+		if (this.excludePatterns == null) {
+			this.excludePatterns = new ArrayList<>(patterns.size());
+		}
+		this.excludePatterns.addAll(patterns);
 		return this;
 	}
 
 	/**
-	 * A PathMatcher implementation to use with this interceptor. This is an optional,
-	 * advanced property required only if using custom PathMatcher implementations
-	 * that support mapping metadata other than the Ant path patterns supported
-	 * by default.
+	 * Add HTTP methods for requests the interceptor should be included in.
+	 * @since 7.0
 	 */
+	public InterceptorRegistration includeHttpMethods(HttpMethod... httpMethods) {
+		return includeHttpMethods(Arrays.asList(httpMethods));
+	}
+
+	/**
+	 * List-based variant of {@link #includeHttpMethods(HttpMethod...)}.
+	 * @since 7.0
+	 */
+	public InterceptorRegistration includeHttpMethods(List<HttpMethod> httpMethods) {
+		if (this.includeHttpMethods == null) {
+			this.includeHttpMethods = new ArrayList<>(httpMethods.size());
+		}
+		this.includeHttpMethods.addAll(httpMethods);
+		return this;
+	}
+
+	/**
+	 * Add HTTP methods for requests the interceptor should be excluded from.
+	 * <p>Requests with these HTTP methods will be ignored by the interceptor.
+	 * @since 7.0
+	 */
+	public InterceptorRegistration excludeHttpMethods(HttpMethod... httpMethods) {
+		return excludeHttpMethods(Arrays.asList(httpMethods));
+	}
+
+	/**
+	 * List-based variant of {@link #excludeHttpMethods(HttpMethod...)}.
+	 * @since 7.0
+	 */
+	public InterceptorRegistration excludeHttpMethods(List<HttpMethod> httpMethods) {
+		if (this.excludeHttpMethods == null) {
+			this.excludeHttpMethods = new ArrayList<>(httpMethods.size());
+		}
+		this.excludeHttpMethods.addAll(httpMethods);
+		return this;
+	}
+
+	/**
+	 * Configure the PathMatcher to use to match URL paths with against include
+	 * and exclude patterns.
+	 * <p>This is an advanced property that should be used only when a
+	 * customized {@link AntPathMatcher} or a custom PathMatcher is required.
+	 * <p>By default this is {@link AntPathMatcher}.
+	 * <p><strong>Note:</strong> Setting {@code PathMatcher} enforces use of
+	 * String pattern matching even when a
+	 * {@link ServletRequestPathUtils#parseAndCache parsed} {@code RequestPath}
+	 * is available.
+	 * @deprecated use of {@link PathMatcher} and {@link UrlPathHelper} is deprecated
+	 * for use at runtime in web modules in favor of parsed patterns with
+	 * {@link PathPatternParser}.
+	 */
+	@Deprecated(since = "7.0", forRemoval = true)
 	public InterceptorRegistration pathMatcher(PathMatcher pathMatcher) {
 		this.pathMatcher = pathMatcher;
 		return this;
 	}
 
 	/**
-	 * Returns the underlying interceptor. If URL patterns are provided the returned type is
-	 * {@link MappedInterceptor}; otherwise {@link HandlerInterceptor}.
+	 * Specify an order position to be used. Default is 0.
+	 * @since 4.3.23
 	 */
+	public InterceptorRegistration order(int order) {
+		this.order = order;
+		return this;
+	}
+
+	/**
+	 * Return the order position to be used.
+	 */
+	protected int getOrder() {
+		return this.order;
+	}
+
+	/**
+	 * Build the underlying interceptor. If URL patterns or HTTP methods are provided, the returned
+	 * type is {@link MappedInterceptor}; otherwise {@link HandlerInterceptor}.
+	 */
+	@SuppressWarnings("removal")
 	protected Object getInterceptor() {
-		if (this.includePatterns.isEmpty() && this.excludePatterns.isEmpty()) {
+
+		if (this.includePatterns == null && this.excludePatterns == null &&
+				this.includeHttpMethods == null && this.excludeHttpMethods == null) {
+
 			return this.interceptor;
 		}
 
-		String[] include = toArray(this.includePatterns);
-		String[] exclude = toArray(this.excludePatterns);
-		MappedInterceptor mappedInterceptor = new MappedInterceptor(include, exclude, this.interceptor);
+		MappedInterceptor mappedInterceptor = new MappedInterceptor(
+				StringUtils.toStringArray(this.includePatterns),
+				StringUtils.toStringArray(this.excludePatterns),
+				(this.includeHttpMethods != null) ? this.includeHttpMethods.toArray(new HttpMethod[0]) : null,
+				(this.excludeHttpMethods != null) ? this.excludeHttpMethods.toArray(new HttpMethod[0]) : null,
+				this.interceptor, null);
 
 		if (this.pathMatcher != null) {
 			mappedInterceptor.setPathMatcher(this.pathMatcher);
 		}
 
 		return mappedInterceptor;
-	}
-
-	private static String[] toArray(List<String> list) {
-		return (CollectionUtils.isEmpty(list) ? null : list.toArray(new String[list.size()]));
 	}
 
 }

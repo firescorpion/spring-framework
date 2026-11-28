@@ -1,36 +1,30 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.orm.jpa;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
-import javax.persistence.EntityManager;
-import javax.persistence.EntityNotFoundException;
-import javax.persistence.FlushModeType;
-import javax.persistence.NoResultException;
-import javax.persistence.Query;
 
-import org.junit.Test;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.FlushModeType;
+import jakarta.persistence.NoResultException;
+import jakarta.persistence.Query;
+import org.junit.jupiter.api.Test;
 
+import org.springframework.core.testfixture.io.SerializationTestUtils;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.orm.jpa.domain.DriversLicense;
 import org.springframework.orm.jpa.domain.Person;
-import org.springframework.util.SerializationTestUtils;
+import org.springframework.transaction.TransactionDefinition;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatException;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatRuntimeException;
 
 /**
  * Integration tests for LocalContainerEntityManagerFactoryBean.
@@ -39,104 +33,104 @@ import static org.junit.Assert.*;
  * @author Rod Johnson
  * @author Juergen Hoeller
  */
-public abstract class AbstractContainerEntityManagerFactoryIntegrationTests extends AbstractEntityManagerFactoryIntegrationTests {
+public abstract class AbstractContainerEntityManagerFactoryIntegrationTests
+		extends AbstractEntityManagerFactoryIntegrationTests {
 
 	@Test
-	public void testEntityManagerFactoryImplementsEntityManagerFactoryInfo() {
-		assertTrue(Proxy.isProxyClass(entityManagerFactory.getClass()));
-		assertTrue("Must have introduced config interface", entityManagerFactory instanceof EntityManagerFactoryInfo);
+	protected void entityManagerFactoryImplementsEntityManagerFactoryInfo() {
+		assertThat(entityManagerFactory).isInstanceOf(EntityManagerFactoryInfo.class);
 		EntityManagerFactoryInfo emfi = (EntityManagerFactoryInfo) entityManagerFactory;
-		// assertEquals("Person", emfi.getPersistenceUnitName());
-		assertNotNull("PersistenceUnitInfo must be available", emfi.getPersistenceUnitInfo());
-		assertNotNull("Raw EntityManagerFactory must be available", emfi.getNativeEntityManagerFactory());
+		assertThat(emfi.getPersistenceUnitName()).isEqualTo("Person");
+		assertThat(emfi.getPersistenceUnitInfo()).as("PersistenceUnitInfo must be available").isNotNull();
+		assertThat(emfi.getNativeEntityManagerFactory()).as("Raw EntityManagerFactory must be available").isNotNull();
 	}
 
 	@Test
-	public void testStateClean() {
-		assertEquals("Should be no people from previous transactions", 0, countRowsInTable("person"));
+	void stateClean() {
+		assertThat(countRowsInTable("person")).as("Should be no people from previous transactions").isEqualTo(0);
 	}
 
 	@Test
-	public void testJdbcTx1_1() {
-		testJdbcTx2();
+	void jdbcTx1_1() {
+		jdbcTx2();
 	}
 
 	@Test
-	public void testJdbcTx1_2() {
-		testJdbcTx2();
+	void jdbcTx1_2() {
+		jdbcTx2();
 	}
 
 	@Test
-	public void testJdbcTx1_3() {
-		testJdbcTx2();
+	void jdbcTx1_3() {
+		jdbcTx2();
 	}
 
 	@Test
-	public void testJdbcTx2() {
-		assertEquals("Any previous tx must have been rolled back", 0, countRowsInTable("person"));
+	void jdbcTx2() {
+		assertThat(countRowsInTable("person")).as("Any previous tx must have been rolled back").isEqualTo(0);
 		executeSqlScript("/org/springframework/orm/jpa/insertPerson.sql");
 	}
 
 	@Test
-	@SuppressWarnings({ "unused", "unchecked" })
-	public void testEntityManagerProxyIsProxy() {
-		assertTrue(Proxy.isProxyClass(sharedEntityManager.getClass()));
+	void entityManagerProxyIsProxy() {
+		assertThat(Proxy.isProxyClass(sharedEntityManager.getClass())).isTrue();
 		Query q = sharedEntityManager.createQuery("select p from Person as p");
-		List<Person> people = q.getResultList();
+		q.getResultList();
 
-		assertTrue("Should be open to start with", sharedEntityManager.isOpen());
+		assertThat(sharedEntityManager.isOpen()).as("Should be open to start with").isTrue();
 		sharedEntityManager.close();
-		assertTrue("Close should have been silently ignored", sharedEntityManager.isOpen());
+		assertThat(sharedEntityManager.isOpen()).as("Close should have been silently ignored").isTrue();
 	}
 
 	@Test
-	public void testBogusQuery() {
-		try {
+	void bogusQuery() {
+		assertThatRuntimeException().isThrownBy(() -> {
 			Query query = sharedEntityManager.createQuery("It's raining toads");
 			// required in OpenJPA case
 			query.executeUpdate();
-			fail("Should have thrown a RuntimeException");
-		}
-		catch (RuntimeException ex) {
-			// expected
-		}
+		});
 	}
 
 	@Test
-	public void testGetReferenceWhenNoRow() {
-		try {
-			Person notThere = sharedEntityManager.getReference(Person.class, 666);
-
-			// We may get here (as with Hibernate).
-			// Either behaviour is valid: throw exception on first access
-			// or on getReference itself.
-			notThere.getFirstName();
-			fail("Should have thrown an EntityNotFoundException");
-		}
-		catch (EntityNotFoundException ex) {
-			// expected
-		}
+	void getReferenceWhenNoRow() {
+		assertThatException().isThrownBy(() -> {
+				Person notThere = sharedEntityManager.getReference(Person.class, 666);
+				// We may get here (as with Hibernate). Either behavior is valid:
+				// throw exception on first access or on getReference itself.
+				notThere.getFirstName();
+			})
+		.matches(ex -> ex.getClass().getName().endsWith("NotFoundException"));
 	}
 
 	@Test
-	public void testLazyLoading() {
+	void lazyLoading() throws Exception {
 		try {
 			Person tony = new Person();
 			tony.setFirstName("Tony");
 			tony.setLastName("Blair");
 			tony.setDriversLicense(new DriversLicense("8439DK"));
 			sharedEntityManager.persist(tony);
+			assertThat(DataSourceUtils.getConnection(jdbcTemplate.getDataSource()).getTransactionIsolation())
+					.isEqualTo(TransactionDefinition.ISOLATION_READ_COMMITTED);
 			setComplete();
 			endTransaction();
 
+			transactionDefinition.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
 			startNewTransaction();
+			assertThat(DataSourceUtils.getConnection(jdbcTemplate.getDataSource()).getTransactionIsolation())
+					.isEqualTo(TransactionDefinition.ISOLATION_SERIALIZABLE);
 			sharedEntityManager.clear();
 			Person newTony = entityManagerFactory.createEntityManager().getReference(Person.class, tony.getId());
-			assertNotSame(newTony, tony);
+			assertThat(tony).isNotSameAs(newTony);
 			endTransaction();
 
-			assertNotNull(newTony.getDriversLicense());
+			transactionDefinition.setIsolationLevel(TransactionDefinition.ISOLATION_DEFAULT);
+			startNewTransaction();
+			assertThat(DataSourceUtils.getConnection(jdbcTemplate.getDataSource()).getTransactionIsolation())
+					.isEqualTo(TransactionDefinition.ISOLATION_READ_COMMITTED);
+			endTransaction();
 
+			assertThat(newTony.getDriversLicense()).isNotNull();
 			newTony.getDriversLicense().getSerialNumber();
 		}
 		finally {
@@ -146,17 +140,17 @@ public abstract class AbstractContainerEntityManagerFactoryIntegrationTests exte
 
 	@Test
 	@SuppressWarnings("unchecked")
-	public void testMultipleResults() {
+	protected void multipleResults() {
 		// Add with JDBC
 		String firstName = "Tony";
 		insertPerson(firstName);
 
-		assertTrue(Proxy.isProxyClass(sharedEntityManager.getClass()));
+		assertThat(Proxy.isProxyClass(sharedEntityManager.getClass())).isTrue();
 		Query q = sharedEntityManager.createQuery("select p from Person as p");
 		List<Person> people = q.getResultList();
 
-		assertEquals(1, people.size());
-		assertEquals(firstName, people.get(0).getFirstName());
+		assertThat(people).hasSize(1);
+		assertThat(people.get(0).getFirstName()).isEqualTo(firstName);
 	}
 
 	protected void insertPerson(String firstName) {
@@ -165,113 +159,82 @@ public abstract class AbstractContainerEntityManagerFactoryIntegrationTests exte
 	}
 
 	@Test
-	public void testEntityManagerProxyRejectsProgrammaticTxManagement() {
-		try {
-			sharedEntityManager.getTransaction();
-			fail("Should not be able to create transactions on container managed EntityManager");
-		}
-		catch (IllegalStateException ex) {
-		}
+	void entityManagerProxyRejectsProgrammaticTxManagement() {
+		assertThatIllegalStateException().as("Should not be able to create transactions on container managed EntityManager")
+				.isThrownBy(sharedEntityManager::getTransaction);
 	}
 
 	@Test
-	public void testInstantiateAndSaveWithSharedEmProxy() {
-		testInstantiateAndSave(sharedEntityManager);
+	void instantiateAndSaveWithSharedEmProxy() {
+		instantiateAndSave(sharedEntityManager);
 	}
 
-	protected void testInstantiateAndSave(EntityManager em) {
-		assertEquals("Should be no people from previous transactions", 0, countRowsInTable("person"));
+	protected void instantiateAndSave(EntityManager em) {
+		assertThat(countRowsInTable("person")).as("Should be no people from previous transactions").isEqualTo(0);
 		Person p = new Person();
 		p.setFirstName("Tony");
 		p.setLastName("Blair");
 		em.persist(p);
 
 		em.flush();
-		assertEquals("1 row must have been inserted", 1, countRowsInTable("person"));
+		assertThat(countRowsInTable("person")).as("1 row must have been inserted").isEqualTo(1);
 	}
 
 	@Test
 	@SuppressWarnings("unchecked")
-	public void testQueryNoPersons() {
+	protected void queryNoPersons() {
 		EntityManager em = entityManagerFactory.createEntityManager();
 		Query q = em.createQuery("select p from Person as p");
 		List<Person> people = q.getResultList();
-		assertEquals(0, people.size());
-		try {
-			assertNull(q.getSingleResult());
-			fail("Should have thrown NoResultException");
-		}
-		catch (NoResultException ex) {
-			// expected
-		}
+		assertThat(people).isEmpty();
+		assertThatExceptionOfType(NoResultException.class).isThrownBy(q::getSingleResult);
 	}
 
 	@Test
 	@SuppressWarnings("unchecked")
-	public void testQueryNoPersonsNotTransactional() {
-		EntityManager em = entityManagerFactory.createEntityManager();
-		Query q = em.createQuery("select p from Person as p");
-		List<Person> people = q.getResultList();
-		assertEquals(0, people.size());
-		try {
-			assertNull(q.getSingleResult());
-			fail("Should have thrown NoResultException");
-		}
-		catch (NoResultException ex) {
-			// expected
-		}
-	}
-
-	@Test
-	@SuppressWarnings({ "unused", "unchecked" })
-	public void testQueryNoPersonsShared() {
-		EntityManager em = SharedEntityManagerCreator.createSharedEntityManager(entityManagerFactory);
-		Query q = em.createQuery("select p from Person as p");
-		q.setFlushMode(FlushModeType.AUTO);
-		List<Person> people = q.getResultList();
-		try {
-			assertNull(q.getSingleResult());
-			fail("Should have thrown NoResultException");
-		}
-		catch (NoResultException ex) {
-			// expected
-		}
-	}
-
-	@Test
-	@SuppressWarnings("unchecked")
-	public void testQueryNoPersonsSharedNotTransactional() {
+	protected void queryNoPersonsNotTransactional() {
 		endTransaction();
 
-		EntityManager em = SharedEntityManagerCreator.createSharedEntityManager(entityManagerFactory);
+		EntityManager em = entityManagerFactory.createEntityManager();
 		Query q = em.createQuery("select p from Person as p");
-		q.setFlushMode(FlushModeType.AUTO);
 		List<Person> people = q.getResultList();
-		assertEquals(0, people.size());
-		try {
-			assertNull(q.getSingleResult());
-			fail("Should have thrown IllegalStateException");
-		}
-		catch (Exception ex) {
-			// We would typically expect an IllegalStateException, but Hibernate throws a
-			// PersistenceException. So we assert the contents of the exception message instead.
-			assertTrue(ex.getMessage().contains("closed"));
-		}
-		q = em.createQuery("select p from Person as p");
-		q.setFlushMode(FlushModeType.AUTO);
-		try {
-			assertNull(q.getSingleResult());
-			fail("Should have thrown NoResultException");
-		}
-		catch (NoResultException ex) {
-			// expected
-		}
+		assertThat(people).isEmpty();
+		assertThatExceptionOfType(NoResultException.class).isThrownBy(q::getSingleResult);
 	}
 
 	@Test
-	public void testCanSerializeProxies() throws Exception {
-		assertNotNull(SerializationTestUtils.serializeAndDeserialize(entityManagerFactory));
-		assertNotNull(SerializationTestUtils.serializeAndDeserialize(sharedEntityManager));
+	@SuppressWarnings("unchecked")
+	protected void queryNoPersonsShared() {
+		Query q = this.sharedEntityManager.createQuery("select p from Person as p");
+		q.setFlushMode(FlushModeType.AUTO);
+		List<Person> people = q.getResultList();
+		assertThat(people).isEmpty();
+		assertThatExceptionOfType(NoResultException.class).isThrownBy(q::getSingleResult);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	protected void queryNoPersonsSharedNotTransactional() {
+		endTransaction();
+
+		EntityManager em = this.sharedEntityManager;
+		Query q = em.createQuery("select p from Person as p");
+		q.setFlushMode(FlushModeType.AUTO);
+		List<Person> people = q.getResultList();
+		assertThat(people).isEmpty();
+		assertThatException().isThrownBy(q::getSingleResult).withMessageContaining("closed");
+		// We would typically expect an IllegalStateException, but Hibernate throws a
+		// PersistenceException. So we assert the contents of the exception message instead.
+
+		Query q2 = em.createQuery("select p from Person as p");
+		q2.setFlushMode(FlushModeType.AUTO);
+		assertThatExceptionOfType(NoResultException.class).isThrownBy(q2::getSingleResult);
+	}
+
+	@Test
+	void canSerializeProxies() throws Exception {
+		assertThat(SerializationTestUtils.serializeAndDeserialize(entityManagerFactory)).isNotNull();
+		assertThat(SerializationTestUtils.serializeAndDeserialize(sharedEntityManager)).isNotNull();
 	}
 
 }

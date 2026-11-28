@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.client;
@@ -20,11 +9,12 @@ import java.io.Closeable;
 import java.io.IOException;
 
 import org.springframework.http.HttpInputMessage;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 
 /**
  * Represents a client-side HTTP response.
- * Obtained via an calling of the {@link ClientHttpRequest#execute()}.
+ *
+ * <p>Obtained via an invocation of {@link ClientHttpRequest#execute()}.
  *
  * <p>A {@code ClientHttpResponse} must be {@linkplain #close() closed},
  * typically in a {@code finally} block.
@@ -35,21 +25,14 @@ import org.springframework.http.HttpStatus;
 public interface ClientHttpResponse extends HttpInputMessage, Closeable {
 
 	/**
-	 * Return the HTTP status code of the response.
-	 * @return the HTTP status as an HttpStatus enum value
+	 * Get the HTTP status code as an {@link HttpStatusCode}.
+	 * @return the HTTP status as {@code HttpStatusCode} value (never {@code null})
 	 * @throws IOException in case of I/O errors
 	 */
-	HttpStatus getStatusCode() throws IOException;
+	HttpStatusCode getStatusCode() throws IOException;
 
 	/**
-	 * Return the HTTP status code of the response as integer
-	 * @return the HTTP status as an integer
-	 * @throws IOException in case of I/O errors
-	 */
-	int getRawStatusCode() throws IOException;
-
-	/**
-	 * Return the HTTP status text of the response.
+	 * Get the HTTP status text of the response.
 	 * @return the HTTP status text
 	 * @throws IOException in case of I/O errors
 	 */

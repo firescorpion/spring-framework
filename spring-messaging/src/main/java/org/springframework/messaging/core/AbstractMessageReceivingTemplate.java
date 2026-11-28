@@ -1,22 +1,14 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.messaging.core;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.messaging.Message;
+import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.messaging.converter.MessageConverter;
 
@@ -28,36 +20,28 @@ import org.springframework.messaging.converter.MessageConverter;
  * @author Rossen Stoyanchev
  * @author Stephane Nicoll
  * @since 4.1
+ * @param <D> the destination type
  */
 public abstract class AbstractMessageReceivingTemplate<D> extends AbstractMessageSendingTemplate<D>
 		implements MessageReceivingOperations<D> {
 
 	@Override
-	public Message<?> receive() {
+	public @Nullable Message<?> receive() throws MessagingException {
 		return doReceive(getRequiredDefaultDestination());
 	}
 
 	@Override
-	public Message<?> receive(D destination) {
+	public @Nullable Message<?> receive(D destination) throws MessagingException {
 		return doReceive(destination);
 	}
 
-	/**
-	 * Actually receive a message from the given destination.
-	 * @param destination the target destination
-	 * @return the received message, possibly {@code null} if the message could not
-	 * be received, for example due to a timeout
-	 */
-	protected abstract Message<?> doReceive(D destination);
-
-
 	@Override
-	public <T> T receiveAndConvert(Class<T> targetClass) {
+	public <T> @Nullable T receiveAndConvert(Class<T> targetClass) throws MessagingException {
 		return receiveAndConvert(getRequiredDefaultDestination(), targetClass);
 	}
 
 	@Override
-	public <T> T receiveAndConvert(D destination, Class<T> targetClass) {
+	public <T> @Nullable T receiveAndConvert(D destination, Class<T> targetClass) throws MessagingException {
 		Message<?> message = doReceive(destination);
 		if (message != null) {
 			return doConvert(message, targetClass);
@@ -74,7 +58,7 @@ public abstract class AbstractMessageReceivingTemplate<D> extends AbstractMessag
 	 * @return the converted payload of the reply message (never {@code null})
 	 */
 	@SuppressWarnings("unchecked")
-	protected <T> T doConvert(Message<?> message, Class<T> targetClass) {
+	protected <T> @Nullable T doConvert(Message<?> message, Class<T> targetClass) {
 		MessageConverter messageConverter = getMessageConverter();
 		T value = (T) messageConverter.fromMessage(message, targetClass);
 		if (value == null) {
@@ -83,5 +67,13 @@ public abstract class AbstractMessageReceivingTemplate<D> extends AbstractMessag
 		}
 		return value;
 	}
+
+	/**
+	 * Actually receive a message from the given destination.
+	 * @param destination the target destination
+	 * @return the received message, possibly {@code null} if the message could not
+	 * be received, for example due to a timeout
+	 */
+	protected abstract @Nullable Message<?> doReceive(D destination);
 
 }

@@ -1,20 +1,13 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.bind;
+
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.core.MethodParameter;
 
 /**
  * {@link ServletRequestBindingException} subclass that indicates a missing parameter.
@@ -23,11 +16,13 @@ package org.springframework.web.bind;
  * @since 2.0.2
  */
 @SuppressWarnings("serial")
-public class MissingServletRequestParameterException extends ServletRequestBindingException {
+public class MissingServletRequestParameterException extends MissingRequestValueException {
 
 	private final String parameterName;
 
 	private final String parameterType;
+
+	private final @Nullable MethodParameter parameter;
 
 
 	/**
@@ -36,15 +31,40 @@ public class MissingServletRequestParameterException extends ServletRequestBindi
 	 * @param parameterType the expected type of the missing parameter
 	 */
 	public MissingServletRequestParameterException(String parameterName, String parameterType) {
-		super("");
+		super("", false, null, new Object[] {parameterName});
 		this.parameterName = parameterName;
 		this.parameterType = parameterType;
+		this.parameter = null;
+		getBody().setDetail(initBodyDetail(this.parameterName));
+	}
+
+	/**
+	 * Constructor with a {@link MethodParameter} instead of a String parameterType.
+	 * @param parameterName the name of the missing parameter
+	 * @param parameter the target method parameter for the missing value
+	 * @param missingAfterConversion whether the value became null after conversion
+	 * @since 6.1
+	 */
+	public MissingServletRequestParameterException(
+			String parameterName, MethodParameter parameter, boolean missingAfterConversion) {
+
+		super("", missingAfterConversion, null, new Object[] {parameterName});
+		this.parameterName = parameterName;
+		this.parameterType = parameter.getNestedParameterType().getSimpleName();
+		this.parameter = parameter;
+		getBody().setDetail(initBodyDetail(this.parameterName));
+	}
+
+	private static String initBodyDetail(String name) {
+		return "Required parameter '" + name + "' is not present.";
 	}
 
 
 	@Override
 	public String getMessage() {
-		return "Required " + this.parameterType + " parameter '" + this.parameterName + "' is not present";
+		return "Required request parameter '" + this.parameterName + "' for method parameter type " +
+				this.parameterType + " is " +
+				(isMissingAfterConversion() ? "present but converted to null" : "not present");
 	}
 
 	/**
@@ -59,6 +79,15 @@ public class MissingServletRequestParameterException extends ServletRequestBindi
 	 */
 	public final String getParameterType() {
 		return this.parameterType;
+	}
+
+	/**
+	 * Return the target {@link MethodParameter} if the exception was raised for
+	 * a controller method argument.
+	 * @since 6.1
+	 */
+	public @Nullable MethodParameter getMethodParameter() {
+		return this.parameter;
 	}
 
 }

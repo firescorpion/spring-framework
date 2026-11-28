@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.dao.annotation;
@@ -38,14 +27,18 @@ import org.springframework.util.Assert;
  * PersistenceExceptionTranslator} interface, which are subsequently asked to translate
  * candidate exceptions.
  *
-
- * <p>All of Spring's applicable resource factories (e.g.
+ * <p>All of Spring's applicable resource factories (for example,
  * {@link org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean})
  * implement the {@code PersistenceExceptionTranslator} interface out of the box.
  * As a consequence, all that is usually needed to enable automatic exception
  * translation is marking all affected beans (such as Repositories or DAOs)
  * with the {@code @Repository} annotation, along with defining this post-processor
  * as a bean in the application context.
+ *
+ * <p>{@code PersistenceExceptionTranslator} beans are sorted according to Spring's
+ * dependency ordering rules: see {@link org.springframework.core.Ordered} and
+ * {@link org.springframework.core.annotation.Order}. Note that such beans will
+ * get retrieved from any scope, not just singleton scope.
  *
  * @author Rod Johnson
  * @author Juergen Hoeller
@@ -78,12 +71,11 @@ public class PersistenceExceptionTranslationPostProcessor extends AbstractBeanFa
 	public void setBeanFactory(BeanFactory beanFactory) {
 		super.setBeanFactory(beanFactory);
 
-		if (!(beanFactory instanceof ListableBeanFactory)) {
+		if (!(beanFactory instanceof ListableBeanFactory lbf)) {
 			throw new IllegalArgumentException(
 					"Cannot use PersistenceExceptionTranslator autodetection without ListableBeanFactory");
 		}
-		this.advisor = new PersistenceExceptionTranslationAdvisor(
-				(ListableBeanFactory) beanFactory, this.repositoryAnnotationType);
+		this.advisor = new PersistenceExceptionTranslationAdvisor(lbf, this.repositoryAnnotationType);
 	}
 
 }

@@ -1,28 +1,18 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.annotation;
 
 import java.util.Properties;
-import javax.annotation.PostConstruct;
-import javax.annotation.PreDestroy;
-import javax.annotation.Resource;
-import javax.ejb.EJB;
 
-import org.junit.Test;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+import jakarta.annotation.Resource;
+import jakarta.ejb.EJB;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanCreationException;
@@ -32,53 +22,77 @@ import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.beans.factory.annotation.InitDestroyAnnotationBeanPostProcessor;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.DestructionAwareBeanPostProcessor;
-import org.springframework.beans.factory.config.PropertyPlaceholderConfigurer;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.beans.testfixture.beans.INestedTestBean;
+import org.springframework.beans.testfixture.beans.ITestBean;
+import org.springframework.beans.testfixture.beans.NestedTestBean;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.context.testfixture.jndi.ExpectedLookupTemplate;
+import org.springframework.core.testfixture.io.SerializationTestUtils;
 import org.springframework.jndi.support.SimpleJndiBeanFactory;
-import org.springframework.tests.mock.jndi.ExpectedLookupTemplate;
-import org.springframework.tests.sample.beans.INestedTestBean;
-import org.springframework.tests.sample.beans.ITestBean;
-import org.springframework.tests.sample.beans.NestedTestBean;
-import org.springframework.tests.sample.beans.TestBean;
-import org.springframework.util.SerializationTestUtils;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
+ * Tests for {@link CommonAnnotationBeanPostProcessor} and
+ * {@link InitDestroyAnnotationBeanPostProcessor}.
+ *
  * @author Juergen Hoeller
  * @author Chris Beams
+ * @author Sam Brannen
  */
-public class CommonAnnotationBeanPostProcessorTests {
+class CommonAnnotationBeanPostProcessorTests {
 
-	@Test
-	public void testPostConstructAndPreDestroy() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		bf.addBeanPostProcessor(new CommonAnnotationBeanPostProcessor());
-		bf.registerBeanDefinition("annotatedBean", new RootBeanDefinition(AnnotatedInitDestroyBean.class));
+	DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 
-		AnnotatedInitDestroyBean bean = (AnnotatedInitDestroyBean) bf.getBean("annotatedBean");
-		assertTrue(bean.initCalled);
-		bf.destroySingletons();
-		assertTrue(bean.destroyCalled);
+	CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
+
+	@BeforeEach
+	void setup() {
+		bpp.setResourceFactory(bf);
+		bf.addBeanPostProcessor(bpp);
 	}
 
 	@Test
-	public void testPostConstructAndPreDestroyWithPostProcessor() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
+	void processInjection() {
+		ResourceInjectionBean bean = new ResourceInjectionBean();
+		assertThat(bean.getTestBean()).isNull();
+		assertThat(bean.getTestBean2()).isNull();
+
+		TestBean tb = new TestBean();
+		bf.registerSingleton("testBean", tb);
+		bpp.processInjection(bean);
+
+		assertThat(bean.getTestBean()).isSameAs(tb);
+		assertThat(bean.getTestBean2()).isSameAs(tb);
+	}
+
+	@Test
+	void postConstructAndPreDestroy() {
+		bf.registerBeanDefinition("annotatedBean", new RootBeanDefinition(AnnotatedInitDestroyBean.class));
+
+		AnnotatedInitDestroyBean bean = (AnnotatedInitDestroyBean) bf.getBean("annotatedBean");
+		assertThat(bean.initCalled).isTrue();
+		bf.destroySingletons();
+		assertThat(bean.destroyCalled).isTrue();
+	}
+
+	@Test
+	void postConstructAndPreDestroyWithPostProcessor() {
 		bf.addBeanPostProcessor(new InitDestroyBeanPostProcessor());
-		bf.addBeanPostProcessor(new CommonAnnotationBeanPostProcessor());
+		bf.addBeanPostProcessor(bpp);
 		bf.registerBeanDefinition("annotatedBean", new RootBeanDefinition(AnnotatedInitDestroyBean.class));
 
 		AnnotatedInitDestroyBean bean = (AnnotatedInitDestroyBean) bf.getBean("annotatedBean");
-		assertTrue(bean.initCalled);
+		assertThat(bean.initCalled).isTrue();
 		bf.destroySingletons();
-		assertTrue(bean.destroyCalled);
+		assertThat(bean.destroyCalled).isTrue();
 	}
 
 	@Test
-	public void testPostConstructAndPreDestroyWithApplicationContextAndPostProcessor() {
+	void postConstructAndPreDestroyWithApplicationContextAndPostProcessor() {
 		GenericApplicationContext ctx = new GenericApplicationContext();
 		ctx.registerBeanDefinition("bpp1", new RootBeanDefinition(InitDestroyBeanPostProcessor.class));
 		ctx.registerBeanDefinition("bpp2", new RootBeanDefinition(CommonAnnotationBeanPostProcessor.class));
@@ -86,68 +100,57 @@ public class CommonAnnotationBeanPostProcessorTests {
 		ctx.refresh();
 
 		AnnotatedInitDestroyBean bean = (AnnotatedInitDestroyBean) ctx.getBean("annotatedBean");
-		assertTrue(bean.initCalled);
+		assertThat(bean.initCalled).isTrue();
 		ctx.close();
-		assertTrue(bean.destroyCalled);
+		assertThat(bean.destroyCalled).isTrue();
 	}
 
 	@Test
-	public void testPostConstructAndPreDestroyWithManualConfiguration() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
+	void postConstructAndPreDestroyWithManualConfiguration() {
 		InitDestroyAnnotationBeanPostProcessor bpp = new InitDestroyAnnotationBeanPostProcessor();
 		bpp.setInitAnnotationType(PostConstruct.class);
 		bpp.setDestroyAnnotationType(PreDestroy.class);
-		bf.addBeanPostProcessor(bpp);
 		bf.registerBeanDefinition("annotatedBean", new RootBeanDefinition(AnnotatedInitDestroyBean.class));
 
 		AnnotatedInitDestroyBean bean = (AnnotatedInitDestroyBean) bf.getBean("annotatedBean");
-		assertTrue(bean.initCalled);
+		assertThat(bean.initCalled).isTrue();
 		bf.destroySingletons();
-		assertTrue(bean.destroyCalled);
+		assertThat(bean.destroyCalled).isTrue();
 	}
 
 	@Test
-	public void testPostProcessorWithNullBean() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		bf.addBeanPostProcessor(new CommonAnnotationBeanPostProcessor());
+	void postProcessorWithNullBean() {
 		RootBeanDefinition rbd = new RootBeanDefinition(NullFactory.class);
 		rbd.setFactoryMethodName("create");
 		bf.registerBeanDefinition("bean", rbd);
 
-		assertNull(bf.getBean("bean"));
+		assertThat(bf.getBean("bean").toString()).isEqualTo("null");
 		bf.destroySingletons();
 	}
 
 	@Test
-	public void testSerialization() throws Exception {
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
-		CommonAnnotationBeanPostProcessor bpp2 = (CommonAnnotationBeanPostProcessor)
-				SerializationTestUtils.serializeAndDeserialize(bpp);
+	void serialization() throws Exception {
+		CommonAnnotationBeanPostProcessor bpp2 = SerializationTestUtils.serializeAndDeserialize(bpp);
 
 		AnnotatedInitDestroyBean bean = new AnnotatedInitDestroyBean();
 		bpp2.postProcessBeforeDestruction(bean, "annotatedBean");
-		assertTrue(bean.destroyCalled);
+		assertThat(bean.destroyCalled).isTrue();
 	}
 
 	@Test
-	public void testSerializationWithManualConfiguration() throws Exception {
+	void serializationWithManualConfiguration() throws Exception {
 		InitDestroyAnnotationBeanPostProcessor bpp = new InitDestroyAnnotationBeanPostProcessor();
 		bpp.setInitAnnotationType(PostConstruct.class);
 		bpp.setDestroyAnnotationType(PreDestroy.class);
-		InitDestroyAnnotationBeanPostProcessor bpp2 = (InitDestroyAnnotationBeanPostProcessor)
-				SerializationTestUtils.serializeAndDeserialize(bpp);
+		InitDestroyAnnotationBeanPostProcessor bpp2 = SerializationTestUtils.serializeAndDeserialize(bpp);
 
 		AnnotatedInitDestroyBean bean = new AnnotatedInitDestroyBean();
 		bpp2.postProcessBeforeDestruction(bean, "annotatedBean");
-		assertTrue(bean.destroyCalled);
+		assertThat(bean.destroyCalled).isTrue();
 	}
 
 	@Test
-	public void testResourceInjection() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
-		bpp.setResourceFactory(bf);
-		bf.addBeanPostProcessor(bpp);
+	void resourceInjection() {
 		bf.registerBeanDefinition("annotatedBean", new RootBeanDefinition(ResourceInjectionBean.class));
 		TestBean tb = new TestBean();
 		bf.registerSingleton("testBean", tb);
@@ -155,23 +158,19 @@ public class CommonAnnotationBeanPostProcessorTests {
 		bf.registerSingleton("testBean2", tb2);
 
 		ResourceInjectionBean bean = (ResourceInjectionBean) bf.getBean("annotatedBean");
-		assertTrue(bean.initCalled);
-		assertTrue(bean.init2Called);
-		assertTrue(bean.init3Called);
-		assertSame(tb, bean.getTestBean());
-		assertSame(tb2, bean.getTestBean2());
+		assertThat(bean.initCalled).isTrue();
+		assertThat(bean.init2Called).isTrue();
+		assertThat(bean.init3Called).isTrue();
+		assertThat(bean.getTestBean()).isSameAs(tb);
+		assertThat(bean.getTestBean2()).isSameAs(tb2);
 		bf.destroySingletons();
-		assertTrue(bean.destroyCalled);
-		assertTrue(bean.destroy2Called);
-		assertTrue(bean.destroy3Called);
+		assertThat(bean.destroyCalled).isTrue();
+		assertThat(bean.destroy2Called).isTrue();
+		assertThat(bean.destroy3Called).isTrue();
 	}
 
 	@Test
-	public void testResourceInjectionWithPrototypes() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
-		bpp.setResourceFactory(bf);
-		bf.addBeanPostProcessor(bpp);
+	void resourceInjectionWithPrototypes() {
 		RootBeanDefinition abd = new RootBeanDefinition(ResourceInjectionBean.class);
 		abd.setScope(BeanDefinition.SCOPE_PROTOTYPE);
 		bf.registerBeanDefinition("annotatedBean", abd);
@@ -183,30 +182,28 @@ public class CommonAnnotationBeanPostProcessorTests {
 		bf.registerBeanDefinition("testBean2", tbd2);
 
 		ResourceInjectionBean bean = (ResourceInjectionBean) bf.getBean("annotatedBean");
-		assertTrue(bean.initCalled);
-		assertTrue(bean.init2Called);
-		assertTrue(bean.init3Called);
+		assertThat(bean.initCalled).isTrue();
+		assertThat(bean.init2Called).isTrue();
+		assertThat(bean.init3Called).isTrue();
 
 		TestBean tb = bean.getTestBean();
 		TestBean tb2 = bean.getTestBean2();
-		assertNotNull(tb);
-		assertNotNull(tb2);
+		assertThat(tb).isNotNull();
+		assertThat(tb2).isNotNull();
 
 		ResourceInjectionBean anotherBean = (ResourceInjectionBean) bf.getBean("annotatedBean");
-		assertNotSame(anotherBean, bean);
-		assertNotSame(anotherBean.getTestBean(), tb);
-		assertNotSame(anotherBean.getTestBean2(), tb2);
+		assertThat(bean).isNotSameAs(anotherBean);
+		assertThat(tb).isNotSameAs(anotherBean.getTestBean());
+		assertThat(tb2).isNotSameAs(anotherBean.getTestBean2());
 
 		bf.destroyBean("annotatedBean", bean);
-		assertTrue(bean.destroyCalled);
-		assertTrue(bean.destroy2Called);
-		assertTrue(bean.destroy3Called);
+		assertThat(bean.destroyCalled).isTrue();
+		assertThat(bean.destroy2Called).isTrue();
+		assertThat(bean.destroy3Called).isTrue();
 	}
 
 	@Test
-	public void testResourceInjectionWithResolvableDependencyType() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
+	void resourceInjectionWithResolvableDependencyType() {
 		bpp.setBeanFactory(bf);
 		bf.addBeanPostProcessor(bpp);
 		RootBeanDefinition abd = new RootBeanDefinition(ExtendedResourceInjectionBean.class);
@@ -217,14 +214,10 @@ public class CommonAnnotationBeanPostProcessorTests {
 		bf.registerBeanDefinition("testBean4", tbd);
 
 		bf.registerResolvableDependency(BeanFactory.class, bf);
-		bf.registerResolvableDependency(INestedTestBean.class, new ObjectFactory<Object>() {
-			@Override
-			public Object getObject() throws BeansException {
-				return new NestedTestBean();
-			}
-		});
+		bf.registerResolvableDependency(INestedTestBean.class, (ObjectFactory<Object>) NestedTestBean::new);
 
-		PropertyPlaceholderConfigurer ppc = new PropertyPlaceholderConfigurer();
+		@SuppressWarnings({"deprecation", "removal"})
+		org.springframework.beans.factory.config.PropertyPlaceholderConfigurer ppc = new org.springframework.beans.factory.config.PropertyPlaceholderConfigurer();
 		Properties props = new Properties();
 		props.setProperty("tb", "testBean4");
 		ppc.setProperties(props);
@@ -232,23 +225,19 @@ public class CommonAnnotationBeanPostProcessorTests {
 
 		ExtendedResourceInjectionBean bean = (ExtendedResourceInjectionBean) bf.getBean("annotatedBean");
 		INestedTestBean tb = bean.getTestBean6();
-		assertNotNull(tb);
+		assertThat(tb).isNotNull();
 
 		ExtendedResourceInjectionBean anotherBean = (ExtendedResourceInjectionBean) bf.getBean("annotatedBean");
-		assertNotSame(anotherBean, bean);
-		assertNotSame(anotherBean.getTestBean6(), tb);
+		assertThat(bean).isNotSameAs(anotherBean);
+		assertThat(tb).isNotSameAs(anotherBean.getTestBean6());
 
 		String[] depBeans = bf.getDependenciesForBean("annotatedBean");
-		assertEquals(1, depBeans.length);
-		assertEquals("testBean4", depBeans[0]);
+		assertThat(depBeans).hasSize(1);
+		assertThat(depBeans[0]).isEqualTo("testBean4");
 	}
 
 	@Test
-	public void testResourceInjectionWithDefaultMethod() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
-		bpp.setBeanFactory(bf);
-		bf.addBeanPostProcessor(bpp);
+	void resourceInjectionWithDefaultMethod() {
 		bf.registerBeanDefinition("annotatedBean", new RootBeanDefinition(DefaultMethodResourceInjectionBean.class));
 		TestBean tb2 = new TestBean();
 		bf.registerSingleton("testBean2", tb2);
@@ -256,19 +245,15 @@ public class CommonAnnotationBeanPostProcessorTests {
 		bf.registerSingleton("testBean7", tb7);
 
 		DefaultMethodResourceInjectionBean bean = (DefaultMethodResourceInjectionBean) bf.getBean("annotatedBean");
-		assertSame(tb2, bean.getTestBean2());
-		assertSame(2, bean.counter);
+		assertThat(bean.getTestBean2()).isSameAs(tb2);
+		assertThat(bean.counter).isSameAs(2);
 
 		bf.destroySingletons();
-		assertSame(3, bean.counter);
+		assertThat(bean.counter).isSameAs(3);
 	}
 
 	@Test
-	public void testResourceInjectionWithTwoProcessors() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
-		bpp.setResourceFactory(bf);
-		bf.addBeanPostProcessor(bpp);
+	void resourceInjectionWithTwoProcessors() {
 		CommonAnnotationBeanPostProcessor bpp2 = new CommonAnnotationBeanPostProcessor();
 		bpp2.setResourceFactory(bf);
 		bf.addBeanPostProcessor(bpp2);
@@ -279,19 +264,17 @@ public class CommonAnnotationBeanPostProcessorTests {
 		bf.registerSingleton("testBean2", tb2);
 
 		ResourceInjectionBean bean = (ResourceInjectionBean) bf.getBean("annotatedBean");
-		assertTrue(bean.initCalled);
-		assertTrue(bean.init2Called);
-		assertSame(tb, bean.getTestBean());
-		assertSame(tb2, bean.getTestBean2());
+		assertThat(bean.initCalled).isTrue();
+		assertThat(bean.init2Called).isTrue();
+		assertThat(bean.getTestBean()).isSameAs(tb);
+		assertThat(bean.getTestBean2()).isSameAs(tb2);
 		bf.destroySingletons();
-		assertTrue(bean.destroyCalled);
-		assertTrue(bean.destroy2Called);
+		assertThat(bean.destroyCalled).isTrue();
+		assertThat(bean.destroy2Called).isTrue();
 	}
 
 	@Test
-	public void testResourceInjectionFromJndi() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
+	void resourceInjectionFromJndi() {
 		SimpleJndiBeanFactory resourceFactory = new SimpleJndiBeanFactory();
 		ExpectedLookupTemplate jndiTemplate = new ExpectedLookupTemplate();
 		TestBean tb = new TestBean();
@@ -300,28 +283,26 @@ public class CommonAnnotationBeanPostProcessorTests {
 		jndiTemplate.addObject("java:comp/env/testBean2", tb2);
 		resourceFactory.setJndiTemplate(jndiTemplate);
 		bpp.setResourceFactory(resourceFactory);
-		bf.addBeanPostProcessor(bpp);
 		bf.registerBeanDefinition("annotatedBean", new RootBeanDefinition(ResourceInjectionBean.class));
 
 		ResourceInjectionBean bean = (ResourceInjectionBean) bf.getBean("annotatedBean");
-		assertTrue(bean.initCalled);
-		assertTrue(bean.init2Called);
-		assertSame(tb, bean.getTestBean());
-		assertSame(tb2, bean.getTestBean2());
+		assertThat(bean.initCalled).isTrue();
+		assertThat(bean.init2Called).isTrue();
+		assertThat(bean.getTestBean()).isSameAs(tb);
+		assertThat(bean.getTestBean2()).isSameAs(tb2);
 		bf.destroySingletons();
-		assertTrue(bean.destroyCalled);
-		assertTrue(bean.destroy2Called);
+		assertThat(bean.destroyCalled).isTrue();
+		assertThat(bean.destroy2Called).isTrue();
 	}
 
 	@Test
-	public void testExtendedResourceInjection() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
+	void extendedResourceInjection() {
 		bpp.setBeanFactory(bf);
 		bf.addBeanPostProcessor(bpp);
 		bf.registerResolvableDependency(BeanFactory.class, bf);
 
-		PropertyPlaceholderConfigurer ppc = new PropertyPlaceholderConfigurer();
+		@SuppressWarnings({"deprecation", "removal"})
+		org.springframework.beans.factory.config.PropertyPlaceholderConfigurer ppc = new org.springframework.beans.factory.config.PropertyPlaceholderConfigurer();
 		Properties props = new Properties();
 		props.setProperty("tb", "testBean3");
 		ppc.setProperties(props);
@@ -344,36 +325,35 @@ public class CommonAnnotationBeanPostProcessorTests {
 		bf.registerAlias("xy", "testBean9");
 
 		ExtendedResourceInjectionBean bean = (ExtendedResourceInjectionBean) bf.getBean("annotatedBean");
-		assertTrue(bean.initCalled);
-		assertTrue(bean.init2Called);
-		assertSame(tb, bean.getTestBean());
-		assertSame(tb2, bean.getTestBean2());
-		assertSame(tb4, bean.getTestBean3());
-		assertSame(tb3, bean.getTestBean4());
-		assertSame(tb6, bean.testBean5);
-		assertSame(tb6, bean.testBean6);
-		assertSame(bf, bean.beanFactory);
+		assertThat(bean.initCalled).isTrue();
+		assertThat(bean.init2Called).isTrue();
+		assertThat(bean.getTestBean()).isSameAs(tb);
+		assertThat(bean.getTestBean2()).isSameAs(tb2);
+		assertThat(bean.getTestBean3()).isSameAs(tb4);
+		assertThat(bean.getTestBean4()).isSameAs(tb3);
+		assertThat(bean.testBean5).isSameAs(tb6);
+		assertThat(bean.testBean6).isSameAs(tb6);
+		assertThat(bean.beanFactory).isSameAs(bf);
 
 		NamedResourceInjectionBean bean2 = (NamedResourceInjectionBean) bf.getBean("annotatedBean2");
-		assertSame(tb6, bean2.testBean);
+		assertThat(bean2.testBean).isSameAs(tb6);
 
 		ConvertedResourceInjectionBean bean3 = (ConvertedResourceInjectionBean) bf.getBean("annotatedBean3");
-		assertSame(5, bean3.value);
+		assertThat(bean3.value).isSameAs(5);
 
 		bf.destroySingletons();
-		assertTrue(bean.destroyCalled);
-		assertTrue(bean.destroy2Called);
+		assertThat(bean.destroyCalled).isTrue();
+		assertThat(bean.destroy2Called).isTrue();
 	}
 
 	@Test
-	public void testExtendedResourceInjectionWithOverriding() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
+	void extendedResourceInjectionWithOverriding() {
 		bpp.setBeanFactory(bf);
 		bf.addBeanPostProcessor(bpp);
 		bf.registerResolvableDependency(BeanFactory.class, bf);
 
-		PropertyPlaceholderConfigurer ppc = new PropertyPlaceholderConfigurer();
+		@SuppressWarnings({"deprecation", "removal"})
+		org.springframework.beans.factory.config.PropertyPlaceholderConfigurer ppc = new org.springframework.beans.factory.config.PropertyPlaceholderConfigurer();
 		Properties props = new Properties();
 		props.setProperty("tb", "testBean3");
 		ppc.setProperties(props);
@@ -396,34 +376,32 @@ public class CommonAnnotationBeanPostProcessorTests {
 		bf.registerSingleton("xy", tb6);
 
 		ExtendedResourceInjectionBean bean = (ExtendedResourceInjectionBean) bf.getBean("annotatedBean");
-		assertTrue(bean.initCalled);
-		assertTrue(bean.init2Called);
-		assertSame(tb, bean.getTestBean());
-		assertSame(tb5, bean.getTestBean2());
-		assertSame(tb4, bean.getTestBean3());
-		assertSame(tb3, bean.getTestBean4());
-		assertSame(tb6, bean.testBean5);
-		assertSame(tb6, bean.testBean6);
-		assertSame(bf, bean.beanFactory);
+		assertThat(bean.initCalled).isTrue();
+		assertThat(bean.init2Called).isTrue();
+		assertThat(bean.getTestBean()).isSameAs(tb);
+		assertThat(bean.getTestBean2()).isSameAs(tb5);
+		assertThat(bean.getTestBean3()).isSameAs(tb4);
+		assertThat(bean.getTestBean4()).isSameAs(tb3);
+		assertThat(bean.testBean5).isSameAs(tb6);
+		assertThat(bean.testBean6).isSameAs(tb6);
+		assertThat(bean.beanFactory).isSameAs(bf);
 
 		try {
 			bf.getBean("annotatedBean2");
 		}
 		catch (BeanCreationException ex) {
-			assertTrue(ex.getRootCause() instanceof NoSuchBeanDefinitionException);
+			assertThat(ex.getRootCause()).isInstanceOf(NoSuchBeanDefinitionException.class);
 			NoSuchBeanDefinitionException innerEx = (NoSuchBeanDefinitionException) ex.getRootCause();
-			assertEquals("testBean9", innerEx.getBeanName());
+			assertThat(innerEx.getBeanName()).isEqualTo("testBean9");
 		}
 
 		bf.destroySingletons();
-		assertTrue(bean.destroyCalled);
-		assertTrue(bean.destroy2Called);
+		assertThat(bean.destroyCalled).isTrue();
+		assertThat(bean.destroy2Called).isTrue();
 	}
 
 	@Test
-	public void testExtendedEjbInjection() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
+	void extendedEjbInjection() {
 		bpp.setBeanFactory(bf);
 		bf.addBeanPostProcessor(bpp);
 		bf.registerResolvableDependency(BeanFactory.class, bf);
@@ -442,73 +420,75 @@ public class CommonAnnotationBeanPostProcessorTests {
 		bf.registerAlias("xy", "testBean9");
 
 		ExtendedEjbInjectionBean bean = (ExtendedEjbInjectionBean) bf.getBean("annotatedBean");
-		assertTrue(bean.initCalled);
-		assertTrue(bean.init2Called);
-		assertSame(tb, bean.getTestBean());
-		assertSame(tb2, bean.getTestBean2());
-		assertSame(tb4, bean.getTestBean3());
-		assertSame(tb3, bean.getTestBean4());
-		assertSame(tb6, bean.testBean5);
-		assertSame(tb6, bean.testBean6);
-		assertSame(bf, bean.beanFactory);
+		assertThat(bean.initCalled).isTrue();
+		assertThat(bean.init2Called).isTrue();
+		assertThat(bean.getTestBean()).isSameAs(tb);
+		assertThat(bean.getTestBean2()).isSameAs(tb2);
+		assertThat(bean.getTestBean3()).isSameAs(tb4);
+		assertThat(bean.getTestBean4()).isSameAs(tb3);
+		assertThat(bean.testBean5).isSameAs(tb6);
+		assertThat(bean.testBean6).isSameAs(tb6);
+		assertThat(bean.beanFactory).isSameAs(bf);
 
 		bf.destroySingletons();
-		assertTrue(bean.destroyCalled);
-		assertTrue(bean.destroy2Called);
+		assertThat(bean.destroyCalled).isTrue();
+		assertThat(bean.destroy2Called).isTrue();
 	}
 
 	@Test
-	public void testLazyResolutionWithResourceField() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
-		bpp.setBeanFactory(bf);
-		bf.addBeanPostProcessor(bpp);
-
+	void lazyResolutionWithResourceField() {
 		bf.registerBeanDefinition("annotatedBean", new RootBeanDefinition(LazyResourceFieldInjectionBean.class));
 		bf.registerBeanDefinition("testBean", new RootBeanDefinition(TestBean.class));
 
 		LazyResourceFieldInjectionBean bean = (LazyResourceFieldInjectionBean) bf.getBean("annotatedBean");
-		assertFalse(bf.containsSingleton("testBean"));
+		assertThat(bf.containsSingleton("testBean")).isFalse();
 		bean.testBean.setName("notLazyAnymore");
-		assertTrue(bf.containsSingleton("testBean"));
+		assertThat(bf.containsSingleton("testBean")).isTrue();
 		TestBean tb = (TestBean) bf.getBean("testBean");
-		assertEquals("notLazyAnymore", tb.getName());
+		assertThat(tb.getName()).isEqualTo("notLazyAnymore");
 	}
 
 	@Test
-	public void testLazyResolutionWithResourceMethod() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
-		bpp.setBeanFactory(bf);
-		bf.addBeanPostProcessor(bpp);
-
+	void lazyResolutionWithResourceMethod() {
 		bf.registerBeanDefinition("annotatedBean", new RootBeanDefinition(LazyResourceMethodInjectionBean.class));
 		bf.registerBeanDefinition("testBean", new RootBeanDefinition(TestBean.class));
 
 		LazyResourceMethodInjectionBean bean = (LazyResourceMethodInjectionBean) bf.getBean("annotatedBean");
-		assertFalse(bf.containsSingleton("testBean"));
+		assertThat(bf.containsSingleton("testBean")).isFalse();
 		bean.testBean.setName("notLazyAnymore");
-		assertTrue(bf.containsSingleton("testBean"));
+		assertThat(bf.containsSingleton("testBean")).isTrue();
 		TestBean tb = (TestBean) bf.getBean("testBean");
-		assertEquals("notLazyAnymore", tb.getName());
+		assertThat(tb.getName()).isEqualTo("notLazyAnymore");
 	}
 
 	@Test
-	public void testLazyResolutionWithCglibProxy() {
-		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-		CommonAnnotationBeanPostProcessor bpp = new CommonAnnotationBeanPostProcessor();
-		bpp.setBeanFactory(bf);
-		bf.addBeanPostProcessor(bpp);
-
+	void lazyResolutionWithCglibProxy() {
 		bf.registerBeanDefinition("annotatedBean", new RootBeanDefinition(LazyResourceCglibInjectionBean.class));
 		bf.registerBeanDefinition("testBean", new RootBeanDefinition(TestBean.class));
 
 		LazyResourceCglibInjectionBean bean = (LazyResourceCglibInjectionBean) bf.getBean("annotatedBean");
-		assertFalse(bf.containsSingleton("testBean"));
+		assertThat(bf.containsSingleton("testBean")).isFalse();
 		bean.testBean.setName("notLazyAnymore");
-		assertTrue(bf.containsSingleton("testBean"));
+		assertThat(bf.containsSingleton("testBean")).isTrue();
 		TestBean tb = (TestBean) bf.getBean("testBean");
-		assertEquals("notLazyAnymore", tb.getName());
+		assertThat(tb.getName()).isEqualTo("notLazyAnymore");
+	}
+
+	@Test
+	void lazyResolutionWithFallbackTypeMatch() {
+		bf.setAutowireCandidateResolver(new ContextAnnotationAutowireCandidateResolver());
+		bpp.setBeanFactory(bf);
+		bf.addBeanPostProcessor(bpp);
+
+		bf.registerBeanDefinition("annotatedBean", new RootBeanDefinition(LazyResourceCglibInjectionBean.class));
+		bf.registerBeanDefinition("tb", new RootBeanDefinition(TestBean.class));
+
+		LazyResourceCglibInjectionBean bean = (LazyResourceCglibInjectionBean) bf.getBean("annotatedBean");
+		assertThat(bf.containsSingleton("tb")).isFalse();
+		bean.testBean.setName("notLazyAnymore");
+		assertThat(bf.containsSingleton("tb")).isTrue();
+		TestBean tb = (TestBean) bf.getBean("tb");
+		assertThat(tb.getName()).isEqualTo("notLazyAnymore");
 	}
 
 
@@ -541,7 +521,7 @@ public class CommonAnnotationBeanPostProcessorTests {
 		@Override
 		public Object postProcessBeforeInitialization(Object bean, String beanName) throws BeansException {
 			if (bean instanceof AnnotatedInitDestroyBean) {
-				assertFalse(((AnnotatedInitDestroyBean) bean).initCalled);
+				assertThat(((AnnotatedInitDestroyBean) bean).initCalled).isFalse();
 			}
 			return bean;
 		}
@@ -549,7 +529,7 @@ public class CommonAnnotationBeanPostProcessorTests {
 		@Override
 		public Object postProcessAfterInitialization(Object bean, String beanName) throws BeansException {
 			if (bean instanceof AnnotatedInitDestroyBean) {
-				assertTrue(((AnnotatedInitDestroyBean) bean).initCalled);
+				assertThat(((AnnotatedInitDestroyBean) bean).initCalled).isTrue();
 			}
 			return bean;
 		}
@@ -557,7 +537,7 @@ public class CommonAnnotationBeanPostProcessorTests {
 		@Override
 		public void postProcessBeforeDestruction(Object bean, String beanName) throws BeansException {
 			if (bean instanceof AnnotatedInitDestroyBean) {
-				assertFalse(((AnnotatedInitDestroyBean) bean).destroyCalled);
+				assertThat(((AnnotatedInitDestroyBean) bean).destroyCalled).isFalse();
 			}
 		}
 

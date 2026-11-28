@@ -1,26 +1,17 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.scripting.support;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.EncodedResource;
@@ -46,7 +37,7 @@ import org.springframework.util.StringUtils;
  */
 public class ResourceScriptSource implements ScriptSource {
 
-	/** Logger available to subclasses */
+	/** Logger available to subclasses. */
 	protected final Log logger = LogFactory.getLog(getClass());
 
 	private EncodedResource resource;
@@ -71,7 +62,7 @@ public class ResourceScriptSource implements ScriptSource {
 	 */
 	public ResourceScriptSource(Resource resource) {
 		Assert.notNull(resource, "Resource must not be null");
-		this.resource = new EncodedResource(resource, "UTF-8");
+		this.resource = new EncodedResource(resource, StandardCharsets.UTF_8);
 	}
 
 
@@ -88,7 +79,7 @@ public class ResourceScriptSource implements ScriptSource {
 	 * <p>The default value for regular Resources is "UTF-8".
 	 * A {@code null} value implies the platform default.
 	 */
-	public void setEncoding(String encoding) {
+	public void setEncoding(@Nullable String encoding) {
 		this.resource = new EncodedResource(this.resource.getResource(), encoding);
 	}
 
@@ -127,8 +118,9 @@ public class ResourceScriptSource implements ScriptSource {
 	}
 
 	@Override
-	public String suggestedClassName() {
-		return StringUtils.stripFilenameExtension(getResource().getFilename());
+	public @Nullable String suggestedClassName() {
+		String filename = getResource().getFilename();
+		return (filename != null ? StringUtils.stripFilenameExtension(filename) : null);
 	}
 
 	@Override

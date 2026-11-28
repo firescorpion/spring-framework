@@ -1,23 +1,13 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.view;
 
-import javax.servlet.ServletContext;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.context.MessageSource;
 import org.springframework.web.servlet.support.JstlUtils;
@@ -46,12 +36,12 @@ import org.springframework.web.servlet.support.RequestContext;
  * &lt;/bean&gt;</pre>
  *
  * Every view name returned from a handler will be translated to a JSP
- * resource (for example: "myView" -> "/WEB-INF/jsp/myView.jsp"), using
+ * resource (for example: "myView" &rarr; "/WEB-INF/jsp/myView.jsp"), using
  * this view class to enable explicit JSTL support.
  *
- * <p>The specified MessageSource loads messages from "messages.properties" etc
+ * <p>The specified MessageSource loads messages from "messages.properties" etc.
  * files in the class path. This will automatically be exposed to views as
- * JSTL localization context, which the JSTL fmt tags (message etc) will use.
+ * JSTL localization context, which the JSTL fmt tags (message etc.) will use.
  * Consider using Spring's ReloadableResourceBundleMessageSource instead of
  * the standard ResourceBundleMessageSource for more sophistication.
  * Of course, any other Spring components can share the same MessageSource.
@@ -63,7 +53,7 @@ import org.springframework.web.servlet.support.RequestContext;
  *
  * <p>Hint: Set the {@link #setExposeContextBeansAsAttributes} flag to "true"
  * in order to make all Spring beans in the application context accessible
- * within JSTL expressions (e.g. in a {@code c:out} value expression).
+ * within JSTL expressions (for example, in a {@code c:out} value expression).
  * This will also make all such beans accessible in plain {@code ${...}}
  * expressions in a JSP 2.0 page.
  *
@@ -76,7 +66,7 @@ import org.springframework.web.servlet.support.RequestContext;
  */
 public class JstlView extends InternalResourceView {
 
-	private MessageSource messageSource;
+	private @Nullable MessageSource messageSource;
 
 
 	/**
@@ -99,7 +89,7 @@ public class JstlView extends InternalResourceView {
 	 * @param url the URL to forward to
 	 * @param messageSource the MessageSource to expose to JSTL tags
 	 * (will be wrapped with a JSTL-aware MessageSource that is aware of JSTL's
-	 * {@code javax.servlet.jsp.jstl.fmt.localizationContext} context-param)
+	 * {@code jakarta.servlet.jsp.jstl.fmt.localizationContext} context-param)
 	 * @see JstlUtils#getJstlAwareMessageSource
 	 */
 	public JstlView(String url, MessageSource messageSource) {
@@ -110,7 +100,7 @@ public class JstlView extends InternalResourceView {
 
 	/**
 	 * Wraps the MessageSource with a JSTL-aware MessageSource that is aware
-	 * of JSTL's {@code javax.servlet.jsp.jstl.fmt.localizationContext}
+	 * of JSTL's {@code jakarta.servlet.jsp.jstl.fmt.localizationContext}
 	 * context-param.
 	 * @see JstlUtils#getJstlAwareMessageSource
 	 */

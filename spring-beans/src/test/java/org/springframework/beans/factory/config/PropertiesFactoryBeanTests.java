@@ -1,74 +1,63 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.factory.config;
 
 import java.util.Properties;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.core.io.Resource;
 
-import static org.junit.Assert.*;
-import static org.springframework.tests.TestResourceUtils.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.core.testfixture.io.ResourceTestUtils.qualifiedResource;
 
 /**
- * Unit tests for {@link PropertiesFactoryBean}.
+ * Tests for {@link PropertiesFactoryBean}.
  *
  * @author Juergen Hoeller
  * @author Chris Beams
  * @since 01.11.2003
  */
-public class PropertiesFactoryBeanTests {
+class PropertiesFactoryBeanTests {
 
 	private static final Class<?> CLASS = PropertiesFactoryBeanTests.class;
 	private static final Resource TEST_PROPS = qualifiedResource(CLASS, "test.properties");
 	private static final Resource TEST_PROPS_XML = qualifiedResource(CLASS, "test.properties.xml");
 
 	@Test
-	public void testWithPropertiesFile() throws Exception {
+	void withPropertiesFile() throws Exception {
 		PropertiesFactoryBean pfb = new PropertiesFactoryBean();
 		pfb.setLocation(TEST_PROPS);
 		pfb.afterPropertiesSet();
 		Properties props = pfb.getObject();
-		assertEquals("99", props.getProperty("tb.array[0].age"));
+		assertThat(props.getProperty("tb.array[0].age")).isEqualTo("99");
 	}
 
 	@Test
-	public void testWithPropertiesXmlFile() throws Exception {
+	void withPropertiesXmlFile() throws Exception {
 		PropertiesFactoryBean pfb = new PropertiesFactoryBean();
 		pfb.setLocation(TEST_PROPS_XML);
 		pfb.afterPropertiesSet();
 		Properties props = pfb.getObject();
-		assertEquals("99", props.getProperty("tb.array[0].age"));
+		assertThat(props.getProperty("tb.array[0].age")).isEqualTo("99");
 	}
 
 	@Test
-	public void testWithLocalProperties() throws Exception {
+	void withLocalProperties() throws Exception {
 		PropertiesFactoryBean pfb = new PropertiesFactoryBean();
 		Properties localProps = new Properties();
 		localProps.setProperty("key2", "value2");
 		pfb.setProperties(localProps);
 		pfb.afterPropertiesSet();
 		Properties props = pfb.getObject();
-		assertEquals("value2", props.getProperty("key2"));
+		assertThat(props.getProperty("key2")).isEqualTo("value2");
 	}
 
 	@Test
-	public void testWithPropertiesFileAndLocalProperties() throws Exception {
+	void withPropertiesFileAndLocalProperties() throws Exception {
 		PropertiesFactoryBean pfb = new PropertiesFactoryBean();
 		pfb.setLocation(TEST_PROPS);
 		Properties localProps = new Properties();
@@ -77,12 +66,12 @@ public class PropertiesFactoryBeanTests {
 		pfb.setProperties(localProps);
 		pfb.afterPropertiesSet();
 		Properties props = pfb.getObject();
-		assertEquals("99", props.getProperty("tb.array[0].age"));
-		assertEquals("value2", props.getProperty("key2"));
+		assertThat(props.getProperty("tb.array[0].age")).isEqualTo("99");
+		assertThat(props.getProperty("key2")).isEqualTo("value2");
 	}
 
 	@Test
-	public void testWithPropertiesFileAndMultipleLocalProperties() throws Exception {
+	void withPropertiesFileAndMultipleLocalProperties() throws Exception {
 		PropertiesFactoryBean pfb = new PropertiesFactoryBean();
 		pfb.setLocation(TEST_PROPS);
 
@@ -102,16 +91,16 @@ public class PropertiesFactoryBeanTests {
 		pfb.afterPropertiesSet();
 
 		Properties props = pfb.getObject();
-		assertEquals("99", props.getProperty("tb.array[0].age"));
-		assertEquals("value2", props.getProperty("key2"));
-		assertEquals("framework", props.getProperty("spring"));
-		assertEquals("Mattingly", props.getProperty("Don"));
-		assertEquals("man", props.getProperty("spider"));
-		assertEquals("man", props.getProperty("bat"));
+		assertThat(props.getProperty("tb.array[0].age")).isEqualTo("99");
+		assertThat(props.getProperty("key2")).isEqualTo("value2");
+		assertThat(props.getProperty("spring")).isEqualTo("framework");
+		assertThat(props.getProperty("Don")).isEqualTo("Mattingly");
+		assertThat(props.getProperty("spider")).isEqualTo("man");
+		assertThat(props.getProperty("bat")).isEqualTo("man");
 	}
 
 	@Test
-	public void testWithPropertiesFileAndLocalPropertiesAndLocalOverride() throws Exception {
+	void withPropertiesFileAndLocalPropertiesAndLocalOverride() throws Exception {
 		PropertiesFactoryBean pfb = new PropertiesFactoryBean();
 		pfb.setLocation(TEST_PROPS);
 		Properties localProps = new Properties();
@@ -121,12 +110,12 @@ public class PropertiesFactoryBeanTests {
 		pfb.setLocalOverride(true);
 		pfb.afterPropertiesSet();
 		Properties props = pfb.getObject();
-		assertEquals("0", props.getProperty("tb.array[0].age"));
-		assertEquals("value2", props.getProperty("key2"));
+		assertThat(props.getProperty("tb.array[0].age")).isEqualTo("0");
+		assertThat(props.getProperty("key2")).isEqualTo("value2");
 	}
 
 	@Test
-	public void testWithPrototype() throws Exception {
+	void withPrototype() throws Exception {
 		PropertiesFactoryBean pfb = new PropertiesFactoryBean();
 		pfb.setSingleton(false);
 		pfb.setLocation(TEST_PROPS);
@@ -135,12 +124,12 @@ public class PropertiesFactoryBeanTests {
 		pfb.setProperties(localProps);
 		pfb.afterPropertiesSet();
 		Properties props = pfb.getObject();
-		assertEquals("99", props.getProperty("tb.array[0].age"));
-		assertEquals("value2", props.getProperty("key2"));
+		assertThat(props.getProperty("tb.array[0].age")).isEqualTo("99");
+		assertThat(props.getProperty("key2")).isEqualTo("value2");
 		Properties newProps = pfb.getObject();
-		assertTrue(props != newProps);
-		assertEquals("99", newProps.getProperty("tb.array[0].age"));
-		assertEquals("value2", newProps.getProperty("key2"));
+		assertThat(props).isNotSameAs(newProps);
+		assertThat(newProps.getProperty("tb.array[0].age")).isEqualTo("99");
+		assertThat(newProps.getProperty("key2")).isEqualTo("value2");
 	}
 
 }

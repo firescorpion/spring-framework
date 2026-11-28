@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.annotation.configuration;
@@ -21,16 +10,16 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.tests.sample.beans.TestBean;
 
-import static org.hamcrest.CoreMatchers.*;
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
 
 /**
  * Tests that @Import may be used both as a locally declared and meta-declared
@@ -41,45 +30,46 @@ import static org.junit.Assert.*;
  * @since 3.1
  */
 @SuppressWarnings("resource")
-public class ImportAnnotationDetectionTests {
+class ImportAnnotationDetectionTests {
 
 	@Test
-	public void multipleMetaImportsAreProcessed() {
+	void multipleMetaImportsAreProcessed() {
 		AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext();
 		ctx.register(MultiMetaImportConfig.class);
 		ctx.refresh();
-		assertThat(ctx.containsBean("testBean1"), is(true));
-		assertThat(ctx.containsBean("testBean2"), is(true));
+		assertThat(ctx.containsBean("testBean1")).isTrue();
+		assertThat(ctx.containsBean("testBean2")).isTrue();
 	}
 
 	@Test
-	public void localAndMetaImportsAreProcessed() {
+	void localAndMetaImportsAreProcessed() {
 		AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext();
 		ctx.register(MultiMetaImportConfigWithLocalImport.class);
 		ctx.refresh();
-		assertThat(ctx.containsBean("testBean1"), is(true));
-		assertThat(ctx.containsBean("testBean2"), is(true));
-		assertThat(ctx.containsBean("testBean3"), is(true));
+		assertThat(ctx.containsBean("testBean1")).isTrue();
+		assertThat(ctx.containsBean("testBean2")).isTrue();
+		assertThat(ctx.containsBean("testBean3")).isTrue();
 	}
 
 	@Test
-	public void localImportIsProcessedLast() {
+	void localImportIsProcessedLast() {
 		AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext();
+		ctx.setAllowBeanDefinitionOverriding(true);
 		ctx.register(MultiMetaImportConfigWithLocalImportWithBeanOverride.class);
 		ctx.refresh();
-		assertThat(ctx.containsBean("testBean1"), is(true));
-		assertThat(ctx.containsBean("testBean2"), is(true));
-		assertThat(ctx.getBean("testBean2", TestBean.class).getName(), is("2a"));
+		assertThat(ctx.containsBean("testBean1")).isTrue();
+		assertThat(ctx.containsBean("testBean2")).isTrue();
+		assertThat(ctx.getBean("testBean2", TestBean.class).getName()).isEqualTo("2a");
 	}
 
 	@Test
-	public void importFromBean() throws Exception {
+	void importFromBean() {
 		AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext();
 		ctx.register(ImportFromBean.class);
 		ctx.refresh();
-		assertThat(ctx.containsBean("importAnnotationDetectionTests.ImportFromBean"), is(true));
-		assertThat(ctx.containsBean("testBean1"), is(true));
-		assertThat(ctx.getBean("testBean1", TestBean.class).getName(), is("1"));
+		assertThat(ctx.containsBean("importAnnotationDetectionTests.ImportFromBean")).isTrue();
+		assertThat(ctx.containsBean("testBean1")).isTrue();
+		assertThat(ctx.getBean("testBean1", TestBean.class).getName()).isEqualTo("1");
 	}
 
 	@Configuration

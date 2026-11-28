@@ -1,44 +1,25 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.orm.jpa.support;
 
-import java.io.IOException;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.persistence.EntityManager;
-import javax.persistence.EntityManagerFactory;
-import javax.servlet.AsyncEvent;
-import javax.servlet.AsyncListener;
-import javax.servlet.FilterChain;
-import javax.servlet.ServletException;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
+import jakarta.servlet.FilterChain;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
-import org.springframework.mock.web.test.MockAsyncContext;
-import org.springframework.mock.web.test.MockFilterConfig;
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.mock.web.test.MockHttpServletResponse;
-import org.springframework.mock.web.test.MockServletContext;
-import org.springframework.mock.web.test.PassThroughFilterChain;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.request.ServletWebRequest;
@@ -47,9 +28,20 @@ import org.springframework.web.context.request.async.StandardServletAsyncWebRequ
 import org.springframework.web.context.request.async.WebAsyncManager;
 import org.springframework.web.context.request.async.WebAsyncUtils;
 import org.springframework.web.context.support.StaticWebApplicationContext;
+import org.springframework.web.testfixture.servlet.MockAsyncContext;
+import org.springframework.web.testfixture.servlet.MockFilterConfig;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
+import org.springframework.web.testfixture.servlet.MockServletContext;
+import org.springframework.web.testfixture.servlet.PassThroughFilterChain;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * @author Costin Leau
@@ -57,42 +49,38 @@ import static org.mockito.BDDMockito.*;
  * @author Chris Beams
  * @author Phillip Webb
  */
-public class OpenEntityManagerInViewTests {
+class OpenEntityManagerInViewTests {
 
-	private EntityManager manager;
+	private final TestTaskExecutor taskExecutor = new TestTaskExecutor();
 
-	private EntityManagerFactory factory;
+	private EntityManager manager = mock();
 
-	private MockHttpServletRequest request;
+	private EntityManagerFactory factory = mock();
 
-	private MockHttpServletResponse response;
+	private MockHttpServletRequest request = new MockHttpServletRequest();
 
-	private ServletWebRequest webRequest;
+	private MockHttpServletResponse response = new MockHttpServletResponse();
+
+	private ServletWebRequest webRequest = new ServletWebRequest(this.request);
 
 
-	@Before
-	public void setUp() throws Exception {
-		factory = mock(EntityManagerFactory.class);
-		manager = mock(EntityManager.class);
-
+	@BeforeEach
+	void setup() {
 		given(factory.createEntityManager()).willReturn(manager);
-
-		this.request = new MockHttpServletRequest();
 		this.request.setAsyncSupported(true);
-		this.response = new MockHttpServletResponse();
-		this.webRequest = new ServletWebRequest(this.request);
 	}
 
-	@After
-	public void tearDown() throws Exception {
-		assertTrue(TransactionSynchronizationManager.getResourceMap().isEmpty());
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
-		assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+	@AfterEach
+	void cleanup() {
+		assertThat(TransactionSynchronizationManager.getResourceMap()).isEmpty();
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
+		assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
 	}
+
 
 	@Test
-	public void testOpenEntityManagerInViewInterceptor() throws Exception {
+	void openEntityManagerInViewInterceptor() {
 		OpenEntityManagerInViewInterceptor interceptor = new OpenEntityManagerInViewInterceptor();
 		interceptor.setEntityManagerFactory(this.factory);
 
@@ -100,7 +88,7 @@ public class OpenEntityManagerInViewTests {
 		MockHttpServletRequest request = new MockHttpServletRequest(sc);
 
 		interceptor.preHandle(new ServletWebRequest(request));
-		assertTrue(TransactionSynchronizationManager.hasResource(this.factory));
+		assertThat(TransactionSynchronizationManager.hasResource(this.factory)).isTrue();
 
 		// check that further invocations simply participate
 		interceptor.preHandle(new ServletWebRequest(request));
@@ -117,18 +105,18 @@ public class OpenEntityManagerInViewTests {
 		interceptor.afterCompletion(new ServletWebRequest(request), null);
 
 		interceptor.postHandle(new ServletWebRequest(request), null);
-		assertTrue(TransactionSynchronizationManager.hasResource(factory));
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isTrue();
 
 		given(manager.isOpen()).willReturn(true);
 
 		interceptor.afterCompletion(new ServletWebRequest(request), null);
-		assertFalse(TransactionSynchronizationManager.hasResource(factory));
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isFalse();
 
 		verify(manager).close();
 	}
 
 	@Test
-	public void testOpenEntityManagerInViewInterceptorAsyncScenario() throws Exception {
+	void openEntityManagerInViewInterceptorAsyncScenario() throws Exception {
 
 		// Initial request thread
 
@@ -138,26 +126,24 @@ public class OpenEntityManagerInViewTests {
 		given(factory.createEntityManager()).willReturn(this.manager);
 
 		interceptor.preHandle(this.webRequest);
-		assertTrue(TransactionSynchronizationManager.hasResource(factory));
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isTrue();
 
 		AsyncWebRequest asyncWebRequest = new StandardServletAsyncWebRequest(this.request, this.response);
 		WebAsyncManager asyncManager = WebAsyncUtils.getAsyncManager(this.webRequest);
-		asyncManager.setTaskExecutor(new SyncTaskExecutor());
+		asyncManager.setTaskExecutor(this.taskExecutor);
 		asyncManager.setAsyncWebRequest(asyncWebRequest);
-		asyncManager.startCallableProcessing(new Callable<String>() {
-			@Override
-			public String call() throws Exception {
-				return "anything";
-			}
-		});
+		asyncManager.startCallableProcessing((Callable<String>) () -> "anything");
+
+		this.taskExecutor.await();
+		assertThat(asyncManager.getConcurrentResult()).as("Concurrent result ").isEqualTo("anything");
 
 		interceptor.afterConcurrentHandlingStarted(this.webRequest);
-		assertFalse(TransactionSynchronizationManager.hasResource(factory));
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isFalse();
 
 		// Async dispatch thread
 
 		interceptor.preHandle(this.webRequest);
-		assertTrue(TransactionSynchronizationManager.hasResource(factory));
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isTrue();
 
 		asyncManager.clearConcurrentResult();
 
@@ -176,18 +162,18 @@ public class OpenEntityManagerInViewTests {
 		interceptor.afterCompletion(new ServletWebRequest(request), null);
 
 		interceptor.postHandle(this.webRequest, null);
-		assertTrue(TransactionSynchronizationManager.hasResource(factory));
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isTrue();
 
 		given(this.manager.isOpen()).willReturn(true);
 
 		interceptor.afterCompletion(this.webRequest, null);
-		assertFalse(TransactionSynchronizationManager.hasResource(factory));
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isFalse();
 
 		verify(this.manager).close();
 	}
 
 	@Test
-	public void testOpenEntityManagerInViewInterceptorAsyncTimeoutScenario() throws Exception {
+	void openEntityManagerInViewInterceptorAsyncTimeoutScenario() throws Exception {
 
 		// Initial request thread
 
@@ -197,21 +183,19 @@ public class OpenEntityManagerInViewTests {
 		given(this.factory.createEntityManager()).willReturn(this.manager);
 
 		interceptor.preHandle(this.webRequest);
-		assertTrue(TransactionSynchronizationManager.hasResource(this.factory));
+		assertThat(TransactionSynchronizationManager.hasResource(this.factory)).isTrue();
 
 		AsyncWebRequest asyncWebRequest = new StandardServletAsyncWebRequest(this.request, this.response);
 		WebAsyncManager asyncManager = WebAsyncUtils.getAsyncManager(this.request);
-		asyncManager.setTaskExecutor(new SyncTaskExecutor());
+		asyncManager.setTaskExecutor(this.taskExecutor);
 		asyncManager.setAsyncWebRequest(asyncWebRequest);
-		asyncManager.startCallableProcessing(new Callable<String>() {
-			@Override
-			public String call() throws Exception {
-				return "anything";
-			}
-		});
+		asyncManager.startCallableProcessing((Callable<String>) () -> "anything");
+
+		this.taskExecutor.await();
+		assertThat(asyncManager.getConcurrentResult()).as("Concurrent result ").isEqualTo("anything");
 
 		interceptor.afterConcurrentHandlingStarted(this.webRequest);
-		assertFalse(TransactionSynchronizationManager.hasResource(this.factory));
+		assertThat(TransactionSynchronizationManager.hasResource(this.factory)).isFalse();
 
 		// Async request timeout
 
@@ -229,11 +213,51 @@ public class OpenEntityManagerInViewTests {
 	}
 
 	@Test
-	public void testOpenEntityManagerInViewFilter() throws Exception {
+	void openEntityManagerInViewInterceptorAsyncErrorScenario() throws Exception {
+
+		// Initial request thread
+
+		OpenEntityManagerInViewInterceptor interceptor = new OpenEntityManagerInViewInterceptor();
+		interceptor.setEntityManagerFactory(factory);
+
+		given(this.factory.createEntityManager()).willReturn(this.manager);
+
+		interceptor.preHandle(this.webRequest);
+		assertThat(TransactionSynchronizationManager.hasResource(this.factory)).isTrue();
+
+		AsyncWebRequest asyncWebRequest = new StandardServletAsyncWebRequest(this.request, this.response);
+		WebAsyncManager asyncManager = WebAsyncUtils.getAsyncManager(this.request);
+		asyncManager.setTaskExecutor(this.taskExecutor);
+		asyncManager.setAsyncWebRequest(asyncWebRequest);
+		asyncManager.startCallableProcessing((Callable<String>) () -> "anything");
+
+		this.taskExecutor.await();
+		assertThat(asyncManager.getConcurrentResult()).as("Concurrent result ").isEqualTo("anything");
+
+		interceptor.afterConcurrentHandlingStarted(this.webRequest);
+		assertThat(TransactionSynchronizationManager.hasResource(this.factory)).isFalse();
+
+		// Async request error
+
+		given(this.manager.isOpen()).willReturn(true);
+
+		MockAsyncContext asyncContext = (MockAsyncContext) this.request.getAsyncContext();
+		for (AsyncListener listener : asyncContext.getListeners()) {
+			listener.onError(new AsyncEvent(asyncContext, new Exception()));
+		}
+		for (AsyncListener listener : asyncContext.getListeners()) {
+			listener.onComplete(new AsyncEvent(asyncContext));
+		}
+
+		verify(this.manager).close();
+	}
+
+	@Test
+	void openEntityManagerInViewFilter() throws Exception {
 		given(manager.isOpen()).willReturn(true);
 
-		final EntityManagerFactory factory2 = mock(EntityManagerFactory.class);
-		final EntityManager manager2 = mock(EntityManager.class);
+		final EntityManagerFactory factory2 = mock();
+		final EntityManager manager2 = mock();
 
 		given(factory2.createEntityManager()).willReturn(manager2);
 		given(manager2.isOpen()).willReturn(true);
@@ -257,31 +281,24 @@ public class OpenEntityManagerInViewTests {
 		final OpenEntityManagerInViewFilter filter2 = new OpenEntityManagerInViewFilter();
 		filter2.init(filterConfig2);
 
-		final FilterChain filterChain = new FilterChain() {
-			@Override
-			public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse) {
-				assertTrue(TransactionSynchronizationManager.hasResource(factory));
-				servletRequest.setAttribute("invoked", Boolean.TRUE);
-			}
+		final FilterChain filterChain = (servletRequest, servletResponse) -> {
+			assertThat(TransactionSynchronizationManager.hasResource(factory)).isTrue();
+			servletRequest.setAttribute("invoked", Boolean.TRUE);
 		};
 
-		final FilterChain filterChain2 = new FilterChain() {
-			@Override
-			public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse)
-				throws IOException, ServletException {
-				assertTrue(TransactionSynchronizationManager.hasResource(factory2));
-				filter.doFilter(servletRequest, servletResponse, filterChain);
-			}
+		final FilterChain filterChain2 = (servletRequest, servletResponse) -> {
+			assertThat(TransactionSynchronizationManager.hasResource(factory2)).isTrue();
+			filter.doFilter(servletRequest, servletResponse, filterChain);
 		};
 
 		FilterChain filterChain3 = new PassThroughFilterChain(filter2, filterChain2);
 
-		assertFalse(TransactionSynchronizationManager.hasResource(factory));
-		assertFalse(TransactionSynchronizationManager.hasResource(factory2));
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isFalse();
+		assertThat(TransactionSynchronizationManager.hasResource(factory2)).isFalse();
 		filter2.doFilter(request, response, filterChain3);
-		assertFalse(TransactionSynchronizationManager.hasResource(factory));
-		assertFalse(TransactionSynchronizationManager.hasResource(factory2));
-		assertNotNull(request.getAttribute("invoked"));
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isFalse();
+		assertThat(TransactionSynchronizationManager.hasResource(factory2)).isFalse();
+		assertThat(request.getAttribute("invoked")).isNotNull();
 
 		verify(manager).close();
 		verify(manager2).close();
@@ -290,11 +307,11 @@ public class OpenEntityManagerInViewTests {
 	}
 
 	@Test
-	public void testOpenEntityManagerInViewFilterAsyncScenario() throws Exception {
+	void openEntityManagerInViewFilterAsyncScenario() throws Exception {
 		given(manager.isOpen()).willReturn(true);
 
-		final EntityManagerFactory factory2 = mock(EntityManagerFactory.class);
-		final EntityManager manager2 = mock(EntityManager.class);
+		final EntityManagerFactory factory2 = mock();
+		final EntityManager manager2 = mock();
 
 		given(factory2.createEntityManager()).willReturn(manager2);
 		given(manager2.isOpen()).willReturn(true);
@@ -316,52 +333,43 @@ public class OpenEntityManagerInViewTests {
 		final OpenEntityManagerInViewFilter filter2 = new OpenEntityManagerInViewFilter();
 		filter2.init(filterConfig2);
 
-		final AtomicInteger count = new AtomicInteger(0);
+		final AtomicInteger count = new AtomicInteger();
 
-		final FilterChain filterChain = new FilterChain() {
-			@Override
-			public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse) {
-				assertTrue(TransactionSynchronizationManager.hasResource(factory));
-				servletRequest.setAttribute("invoked", Boolean.TRUE);
-				count.incrementAndGet();
-			}
+		final FilterChain filterChain = (servletRequest, servletResponse) -> {
+			assertThat(TransactionSynchronizationManager.hasResource(factory)).isTrue();
+			servletRequest.setAttribute("invoked", Boolean.TRUE);
+			count.incrementAndGet();
 		};
 
-		final AtomicInteger count2 = new AtomicInteger(0);
+		final AtomicInteger count2 = new AtomicInteger();
 
-		final FilterChain filterChain2 = new FilterChain() {
-			@Override
-			public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse)
-				throws IOException, ServletException {
-				assertTrue(TransactionSynchronizationManager.hasResource(factory2));
-				filter.doFilter(servletRequest, servletResponse, filterChain);
-				count2.incrementAndGet();
-			}
+		final FilterChain filterChain2 = (servletRequest, servletResponse) -> {
+			assertThat(TransactionSynchronizationManager.hasResource(factory2)).isTrue();
+			filter.doFilter(servletRequest, servletResponse, filterChain);
+			count2.incrementAndGet();
 		};
 
 		FilterChain filterChain3 = new PassThroughFilterChain(filter2, filterChain2);
 
-		AsyncWebRequest asyncWebRequest = mock(AsyncWebRequest.class);
+		AsyncWebRequest asyncWebRequest = mock();
 		given(asyncWebRequest.isAsyncStarted()).willReturn(true);
 
 		WebAsyncManager asyncManager = WebAsyncUtils.getAsyncManager(this.request);
-		asyncManager.setTaskExecutor(new SyncTaskExecutor());
+		asyncManager.setTaskExecutor(this.taskExecutor);
 		asyncManager.setAsyncWebRequest(asyncWebRequest);
-		asyncManager.startCallableProcessing(new Callable<String>() {
-			@Override
-			public String call() throws Exception {
-				return "anything";
-			}
-		});
+		asyncManager.startCallableProcessing((Callable<String>) () -> "anything");
 
-		assertFalse(TransactionSynchronizationManager.hasResource(factory));
-		assertFalse(TransactionSynchronizationManager.hasResource(factory2));
+		this.taskExecutor.await();
+		assertThat(asyncManager.getConcurrentResult()).as("Concurrent result ").isEqualTo("anything");
+
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isFalse();
+		assertThat(TransactionSynchronizationManager.hasResource(factory2)).isFalse();
 		filter2.doFilter(this.request, this.response, filterChain3);
-		assertFalse(TransactionSynchronizationManager.hasResource(factory));
-		assertFalse(TransactionSynchronizationManager.hasResource(factory2));
-		assertEquals(1, count.get());
-		assertEquals(1, count2.get());
-		assertNotNull(request.getAttribute("invoked"));
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isFalse();
+		assertThat(TransactionSynchronizationManager.hasResource(factory2)).isFalse();
+		assertThat(count.get()).isEqualTo(1);
+		assertThat(count2.get()).isEqualTo(1);
+		assertThat(request.getAttribute("invoked")).isNotNull();
 		verify(asyncWebRequest, times(2)).addCompletionHandler(any(Runnable.class));
 		verify(asyncWebRequest).addTimeoutHandler(any(Runnable.class));
 		verify(asyncWebRequest, times(2)).addCompletionHandler(any(Runnable.class));
@@ -372,13 +380,13 @@ public class OpenEntityManagerInViewTests {
 		reset(asyncWebRequest);
 		given(asyncWebRequest.isAsyncStarted()).willReturn(false);
 
-		assertFalse(TransactionSynchronizationManager.hasResource(factory));
-		assertFalse(TransactionSynchronizationManager.hasResource(factory2));
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isFalse();
+		assertThat(TransactionSynchronizationManager.hasResource(factory2)).isFalse();
 		filter.doFilter(this.request, this.response, filterChain3);
-		assertFalse(TransactionSynchronizationManager.hasResource(factory));
-		assertFalse(TransactionSynchronizationManager.hasResource(factory2));
-		assertEquals(2, count.get());
-		assertEquals(2, count2.get());
+		assertThat(TransactionSynchronizationManager.hasResource(factory)).isFalse();
+		assertThat(TransactionSynchronizationManager.hasResource(factory2)).isFalse();
+		assertThat(count.get()).isEqualTo(2);
+		assertThat(count2.get()).isEqualTo(2);
 
 		verify(this.manager).close();
 		verify(manager2).close();
@@ -386,12 +394,29 @@ public class OpenEntityManagerInViewTests {
 		wac.close();
 	}
 
+
 	@SuppressWarnings("serial")
-	private static class SyncTaskExecutor extends SimpleAsyncTaskExecutor {
+	private static class TestTaskExecutor extends SimpleAsyncTaskExecutor {
+
+		private final CountDownLatch latch = new CountDownLatch(1);
 
 		@Override
+		@SuppressWarnings("deprecation")
 		public void execute(Runnable task, long startTimeout) {
-			task.run();
+			Runnable decoratedTask = () -> {
+				try {
+					task.run();
+				}
+				finally {
+					latch.countDown();
+				}
+			};
+			super.execute(decoratedTask, startTimeout);
+		}
+
+		void await() throws InterruptedException {
+			this.latch.await(5, TimeUnit.SECONDS);
 		}
 	}
+
 }

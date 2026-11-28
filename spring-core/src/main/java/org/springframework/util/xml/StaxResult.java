@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.util.xml;
@@ -20,6 +9,7 @@ import javax.xml.stream.XMLEventWriter;
 import javax.xml.stream.XMLStreamWriter;
 import javax.xml.transform.sax.SAXResult;
 
+import org.jspecify.annotations.Nullable;
 import org.xml.sax.ContentHandler;
 import org.xml.sax.ext.LexicalHandler;
 
@@ -46,21 +36,10 @@ import org.xml.sax.ext.LexicalHandler;
  */
 class StaxResult extends SAXResult {
 
-	private XMLEventWriter eventWriter;
+	private @Nullable XMLEventWriter eventWriter;
 
-	private XMLStreamWriter streamWriter;
+	private @Nullable XMLStreamWriter streamWriter;
 
-
-	/**
-	 * Construct a new instance of the {@code StaxResult} with the specified {@code XMLStreamWriter}.
-	 * @param streamWriter the {@code XMLStreamWriter} to write to
-	 */
-	public StaxResult(XMLStreamWriter streamWriter) {
-		StaxStreamHandler handler = new StaxStreamHandler(streamWriter);
-		super.setHandler(handler);
-		super.setLexicalHandler(handler);
-		this.streamWriter = streamWriter;
-	}
 
 	/**
 	 * Construct a new instance of the {@code StaxResult} with the specified {@code XMLEventWriter}.
@@ -73,24 +52,37 @@ class StaxResult extends SAXResult {
 		this.eventWriter = eventWriter;
 	}
 
+	/**
+	 * Construct a new instance of the {@code StaxResult} with the specified {@code XMLStreamWriter}.
+	 * @param streamWriter the {@code XMLStreamWriter} to write to
+	 */
+	public StaxResult(XMLStreamWriter streamWriter) {
+		StaxStreamHandler handler = new StaxStreamHandler(streamWriter);
+		super.setHandler(handler);
+		super.setLexicalHandler(handler);
+		this.streamWriter = streamWriter;
+	}
+
 
 	/**
-	 * Return the {@code XMLEventWriter} used by this {@code StaxResult}. If this {@code StaxResult}
-	 * was created with an {@code XMLStreamWriter}, the result will be {@code null}.
+	 * Return the {@code XMLEventWriter} used by this {@code StaxResult}.
+	 * <p>If this {@code StaxResult} was created with an {@code XMLStreamWriter},
+	 * the result will be {@code null}.
 	 * @return the StAX event writer used by this result
 	 * @see #StaxResult(javax.xml.stream.XMLEventWriter)
 	 */
-	public XMLEventWriter getXMLEventWriter() {
+	public @Nullable XMLEventWriter getXMLEventWriter() {
 		return this.eventWriter;
 	}
 
 	/**
-	 * Return the {@code XMLStreamWriter} used by this {@code StaxResult}. If this {@code StaxResult}
-	 * was created with an {@code XMLEventConsumer}, the result will be {@code null}.
+	 * Return the {@code XMLStreamWriter} used by this {@code StaxResult}.
+	 * <p>If this {@code StaxResult} was created with an {@code XMLEventConsumer},
+	 * the result will be {@code null}.
 	 * @return the StAX stream writer used by this result
 	 * @see #StaxResult(javax.xml.stream.XMLStreamWriter)
 	 */
-	public XMLStreamWriter getXMLStreamWriter() {
+	public @Nullable XMLStreamWriter getXMLStreamWriter() {
 		return this.streamWriter;
 	}
 

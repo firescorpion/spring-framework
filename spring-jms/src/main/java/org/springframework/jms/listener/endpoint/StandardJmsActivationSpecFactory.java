@@ -1,28 +1,19 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.listener.endpoint;
 
 import java.util.Map;
-import javax.jms.JMSException;
-import javax.jms.Queue;
-import javax.jms.Session;
-import javax.jms.Topic;
-import javax.resource.spi.ActivationSpec;
-import javax.resource.spi.ResourceAdapter;
+
+import jakarta.jms.JMSException;
+import jakarta.jms.Queue;
+import jakarta.jms.Session;
+import jakarta.jms.Topic;
+import jakarta.resource.spi.ActivationSpec;
+import jakarta.resource.spi.ResourceAdapter;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.BeanWrapper;
@@ -37,7 +28,7 @@ import org.springframework.jms.support.destination.DestinationResolver;
  *
  * <p>The 'activationSpecClass' property is required, explicitly defining
  * the fully-qualified class name of the provider's ActivationSpec class
- * (e.g. "org.apache.activemq.ra.ActiveMQActivationSpec").
+ * (for example, "org.apache.activemq.ra.ActiveMQActivationSpec").
  *
  * <p>Check out {@link DefaultJmsActivationSpecFactory} for an extended variant
  * of this class, supporting some further default conventions beyond the plain
@@ -50,16 +41,16 @@ import org.springframework.jms.support.destination.DestinationResolver;
  */
 public class StandardJmsActivationSpecFactory implements JmsActivationSpecFactory {
 
-	private Class<?> activationSpecClass;
+	private @Nullable Class<?> activationSpecClass;
 
-	private Map<String, String> defaultProperties;
+	private @Nullable Map<String, String> defaultProperties;
 
-	private DestinationResolver destinationResolver;
+	private @Nullable DestinationResolver destinationResolver;
 
 
 	/**
 	 * Specify the fully-qualified ActivationSpec class name for the target
-	 * provider (e.g. "org.apache.activemq.ra.ActiveMQActivationSpec").
+	 * provider (for example, "org.apache.activemq.ra.ActiveMQActivationSpec").
 	 */
 	public void setActivationSpecClass(Class<?> activationSpecClass) {
 		this.activationSpecClass = activationSpecClass;
@@ -81,21 +72,23 @@ public class StandardJmsActivationSpecFactory implements JmsActivationSpecFactor
 	 * <p>If not specified, destination names will simply be passed in as Strings.
 	 * If specified, destination names will be resolved into Destination objects first.
 	 * <p>Note that a DestinationResolver for use with this factory must be
-	 * able to work <i>without</i> an active JMS Session: e.g.
+	 * able to work <i>without</i> an active JMS Session: for example,
 	 * {@link org.springframework.jms.support.destination.JndiDestinationResolver}
 	 * or {@link org.springframework.jms.support.destination.BeanFactoryDestinationResolver}
-	 * but not {@link org.springframework.jms.support.destination.DynamicDestinationResolver}.
+	 * but not {@link org.springframework.jms.support.destination.SimpleDestinationResolver}
+	 * or {@link org.springframework.jms.support.destination.DynamicDestinationResolver}.
 	 */
-	public void setDestinationResolver(DestinationResolver destinationResolver) {
+	public void setDestinationResolver(@Nullable DestinationResolver destinationResolver) {
 		this.destinationResolver = destinationResolver;
 	}
 
 	/**
 	 * Return the {@link DestinationResolver} to use for resolving destinations names.
 	 */
-	public DestinationResolver getDestinationResolver() {
-		return destinationResolver;
+	public @Nullable DestinationResolver getDestinationResolver() {
+		return this.destinationResolver;
 	}
+
 
 	@Override
 	public ActivationSpec createActivationSpec(ResourceAdapter adapter, JmsActivationSpecConfig config) {
@@ -124,7 +117,7 @@ public class StandardJmsActivationSpecFactory implements JmsActivationSpecFactor
 	 * if not determinable
 	 * @see #setActivationSpecClass
 	 */
-	protected Class<?> determineActivationSpecClass(ResourceAdapter adapter) {
+	protected @Nullable Class<?> determineActivationSpecClass(ResourceAdapter adapter) {
 		return null;
 	}
 
@@ -138,26 +131,28 @@ public class StandardJmsActivationSpecFactory implements JmsActivationSpecFactor
 	 */
 	protected void populateActivationSpecProperties(BeanWrapper bw, JmsActivationSpecConfig config) {
 		String destinationName = config.getDestinationName();
-		boolean pubSubDomain = config.isPubSubDomain();
-		Object destination = destinationName;
-		if (this.destinationResolver != null) {
-			try {
-				destination = this.destinationResolver.resolveDestinationName(null, destinationName, pubSubDomain);
+		if (destinationName != null) {
+			boolean pubSubDomain = config.isPubSubDomain();
+			Object destination = destinationName;
+			if (this.destinationResolver != null) {
+				try {
+					destination = this.destinationResolver.resolveDestinationName(null, destinationName, pubSubDomain);
+				}
+				catch (JMSException ex) {
+					throw new DestinationResolutionException(
+							"Cannot resolve destination name [" + destinationName + "]", ex);
+				}
 			}
-			catch (JMSException ex) {
-				throw new DestinationResolutionException("Cannot resolve destination name [" + destinationName + "]", ex);
-			}
+			bw.setPropertyValue("destination", destination);
+			bw.setPropertyValue("destinationType", pubSubDomain ? Topic.class.getName() : Queue.class.getName());
 		}
-		bw.setPropertyValue("destination", destination);
-		bw.setPropertyValue("destinationType", pubSubDomain ? Topic.class.getName() : Queue.class.getName());
 
 		if (bw.isWritableProperty("subscriptionDurability")) {
 			bw.setPropertyValue("subscriptionDurability", config.isSubscriptionDurable() ? "Durable" : "NonDurable");
 		}
 		else if (config.isSubscriptionDurable()) {
 			// Standard JCA 1.5 "subscriptionDurability" apparently not supported...
-			throw new IllegalArgumentException(
-					"Durable subscriptions not supported by underlying provider: " + this.activationSpecClass.getName());
+			throw new IllegalArgumentException("Durable subscriptions not supported by underlying provider");
 		}
 		if (config.isSubscriptionShared()) {
 			throw new IllegalArgumentException("Shared subscriptions not supported for JCA-driven endpoints");
@@ -182,12 +177,12 @@ public class StandardJmsActivationSpecFactory implements JmsActivationSpecFactor
 	 * case of {@code CLIENT_ACKNOWLEDGE} or {@code SESSION_TRANSACTED}
 	 * having been requested.
 	 * @param bw the BeanWrapper wrapping the ActivationSpec object
-	 * @param ackMode the configured acknowledge mode
-	 * (according to the constants in {@link javax.jms.Session}
-	 * @see javax.jms.Session#AUTO_ACKNOWLEDGE
-	 * @see javax.jms.Session#DUPS_OK_ACKNOWLEDGE
-	 * @see javax.jms.Session#CLIENT_ACKNOWLEDGE
-	 * @see javax.jms.Session#SESSION_TRANSACTED
+	 * @param ackMode the configured acknowledgment mode
+	 * (according to the constants in {@link jakarta.jms.Session})
+	 * @see jakarta.jms.Session#AUTO_ACKNOWLEDGE
+	 * @see jakarta.jms.Session#DUPS_OK_ACKNOWLEDGE
+	 * @see jakarta.jms.Session#CLIENT_ACKNOWLEDGE
+	 * @see jakarta.jms.Session#SESSION_TRANSACTED
 	 */
 	protected void applyAcknowledgeMode(BeanWrapper bw, int ackMode) {
 		if (ackMode == Session.SESSION_TRANSACTED) {
@@ -203,9 +198,8 @@ public class StandardJmsActivationSpecFactory implements JmsActivationSpecFactor
 					ackMode == Session.DUPS_OK_ACKNOWLEDGE ? "Dups-ok-acknowledge" : "Auto-acknowledge");
 		}
 		else if (ackMode == Session.DUPS_OK_ACKNOWLEDGE) {
-			// Standard JCA 1.5 "acknowledgeMode" apparently not supported (e.g. WebSphere MQ 6.0.2.1)
-			throw new IllegalArgumentException(
-					"Dups-ok-acknowledge not supported by underlying provider: " + this.activationSpecClass.getName());
+			// Standard JCA 1.5 "acknowledgeMode" apparently not supported (for example, WebSphere MQ 6.0.2.1)
+			throw new IllegalArgumentException("Dups-ok-acknowledge not supported by underlying provider");
 		}
 	}
 

@@ -1,20 +1,11 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.convert;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.ObjectUtils;
 
@@ -28,11 +19,11 @@ import org.springframework.util.ObjectUtils;
 @SuppressWarnings("serial")
 public class ConversionFailedException extends ConversionException {
 
-	private final TypeDescriptor sourceType;
+	private final @Nullable TypeDescriptor sourceType;
 
 	private final TypeDescriptor targetType;
 
-	private final Object value;
+	private final @Nullable Object value;
 
 
 	/**
@@ -42,9 +33,11 @@ public class ConversionFailedException extends ConversionException {
 	 * @param value the value we tried to convert
 	 * @param cause the cause of the conversion failure
 	 */
-	public ConversionFailedException(TypeDescriptor sourceType, TypeDescriptor targetType, Object value, Throwable cause) {
+	public ConversionFailedException(@Nullable TypeDescriptor sourceType, TypeDescriptor targetType,
+			@Nullable Object value, Throwable cause) {
+
 		super("Failed to convert from type [" + sourceType + "] to type [" + targetType +
-				"] for value '" + ObjectUtils.nullSafeToString(value) + "'", cause);
+				"] for value [" + ObjectUtils.nullSafeConciseToString(value) + "]", cause);
 		this.sourceType = sourceType;
 		this.targetType = targetType;
 		this.value = value;
@@ -54,7 +47,7 @@ public class ConversionFailedException extends ConversionException {
 	/**
 	 * Return the source type we tried to convert the value from.
 	 */
-	public TypeDescriptor getSourceType() {
+	public @Nullable TypeDescriptor getSourceType() {
 		return this.sourceType;
 	}
 
@@ -68,7 +61,7 @@ public class ConversionFailedException extends ConversionException {
 	/**
 	 * Return the offending value.
 	 */
-	public Object getValue() {
+	public @Nullable Object getValue() {
 		return this.value;
 	}
 

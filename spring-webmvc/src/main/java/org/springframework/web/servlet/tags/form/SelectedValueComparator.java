@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.tags.form;
@@ -20,6 +9,8 @@ import java.beans.PropertyEditor;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.ObjectUtils;
@@ -34,7 +25,7 @@ import org.springframework.web.servlet.support.BindStatus;
  *
  * <p><h1><a name="equality-contract">Equality Contract</a></h1>
  * For single-valued objects equality is first tested using standard {@link Object#equals Java equality}. As
- * such, user code should endeavour to implement {@link Object#equals} to speed up the comparison process. If
+ * such, user code should endeavor to implement {@link Object#equals} to speed up the comparison process. If
  * {@link Object#equals} returns {@code false} then an attempt is made at an
  * {@link #exhaustiveCompare exhaustive comparison} with the aim being to <strong>prove</strong> equality rather
  * than disprove it.
@@ -59,11 +50,7 @@ abstract class SelectedValueComparator {
 	 * the supplied {@link BindStatus}. Equality in this case differs from standard Java equality and
 	 * is described in more detail <a href="#equality-contract">here</a>.
 	 */
-	public static boolean isSelected(BindStatus bindStatus, Object candidateValue) {
-		if (bindStatus == null) {
-			return (candidateValue == null);
-		}
-
+	public static boolean isSelected(BindStatus bindStatus, @Nullable Object candidateValue) {
 		// Check obvious equality matches with the candidate first,
 		// both with the rendered value and with the original value.
 		Object boundValue = bindStatus.getValue();
@@ -85,14 +72,16 @@ abstract class SelectedValueComparator {
 		// Non-null value but no obvious equality with the candidate value:
 		// go into more exhaustive comparisons.
 		boolean selected = false;
-		if (boundValue.getClass().isArray()) {
-			selected = collectionCompare(CollectionUtils.arrayToList(boundValue), candidateValue, bindStatus);
-		}
-		else if (boundValue instanceof Collection) {
-			selected = collectionCompare((Collection<?>) boundValue, candidateValue, bindStatus);
-		}
-		else if (boundValue instanceof Map) {
-			selected = mapCompare((Map<?, ?>) boundValue, candidateValue, bindStatus);
+		if (candidateValue != null) {
+			if (boundValue.getClass().isArray()) {
+				selected = collectionCompare(CollectionUtils.arrayToList(boundValue), candidateValue, bindStatus);
+			}
+			else if (boundValue instanceof Collection<?> collection) {
+				selected = collectionCompare(collection, candidateValue, bindStatus);
+			}
+			else if (boundValue instanceof Map<?, ?> map) {
+				selected = mapCompare(map, candidateValue, bindStatus);
+			}
 		}
 		if (!selected) {
 			selected = exhaustiveCompare(boundValue, candidateValue, bindStatus.getEditor(), null);
@@ -100,7 +89,8 @@ abstract class SelectedValueComparator {
 		return selected;
 	}
 
-	private static boolean collectionCompare(Collection<?> boundCollection, Object candidateValue, BindStatus bindStatus) {
+	private static boolean collectionCompare(
+			Collection<?> boundCollection, Object candidateValue, BindStatus bindStatus) {
 		try {
 			if (boundCollection.contains(candidateValue)) {
 				return true;
@@ -127,7 +117,7 @@ abstract class SelectedValueComparator {
 	private static boolean exhaustiveCollectionCompare(
 			Collection<?> collection, Object candidateValue, BindStatus bindStatus) {
 
-		Map<PropertyEditor, Object> convertedValueCache = new HashMap<>(1);
+		Map<PropertyEditor, Object> convertedValueCache = new HashMap<>();
 		PropertyEditor editor = null;
 		boolean candidateIsString = (candidateValue instanceof String);
 		if (!candidateIsString) {
@@ -144,8 +134,8 @@ abstract class SelectedValueComparator {
 		return false;
 	}
 
-	private static boolean exhaustiveCompare(Object boundValue, Object candidate,
-			PropertyEditor editor, Map<PropertyEditor, Object> convertedValueCache) {
+	private static boolean exhaustiveCompare(@Nullable Object boundValue, @Nullable Object candidate,
+			@Nullable PropertyEditor editor, @Nullable Map<PropertyEditor, Object> convertedValueCache) {
 
 		String candidateDisplayString = ValueFormatter.getDisplayString(candidate, editor, false);
 		if (boundValue != null && boundValue.getClass().isEnum()) {
@@ -162,9 +152,9 @@ abstract class SelectedValueComparator {
 		else if (ObjectUtils.getDisplayString(boundValue).equals(candidateDisplayString)) {
 			return true;
 		}
-		else if (editor != null && candidate instanceof String) {
+
+		if (editor != null && candidate instanceof String candidateAsString) {
 			// Try PE-based comparison (PE should *not* be allowed to escape creating thread)
-			String candidateAsString = (String) candidate;
 			Object candidateAsValue;
 			if (convertedValueCache != null && convertedValueCache.containsKey(editor)) {
 				candidateAsValue = convertedValueCache.get(editor);

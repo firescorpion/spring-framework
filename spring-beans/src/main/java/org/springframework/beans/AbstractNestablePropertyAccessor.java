@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans;
@@ -23,17 +12,16 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.security.PrivilegedActionException;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.CollectionFactory;
 import org.springframework.core.ResolvableType;
@@ -42,7 +30,6 @@ import org.springframework.core.convert.ConverterNotFoundException;
 import org.springframework.core.convert.TypeDescriptor;
 import org.springframework.util.Assert;
 import org.springframework.util.ObjectUtils;
-import org.springframework.util.StringUtils;
 
 /**
  * A basic {@link ConfigurablePropertyAccessor} that provides the necessary
@@ -55,10 +42,12 @@ import org.springframework.util.StringUtils;
  * as String arrays are converted in such a format if the array itself is not
  * assignable.
  *
- * @author Rod Johnson
  * @author Juergen Hoeller
- * @author Rob Harrop
  * @author Stephane Nicoll
+ * @author Rod Johnson
+ * @author Rob Harrop
+ * @author Sam Brannen
+ * @author Brian Clozel
  * @since 4.2
  * @see #registerCustomEditor
  * @see #setPropertyValues
@@ -75,18 +64,14 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 	 */
 	private static final Log logger = LogFactory.getLog(AbstractNestablePropertyAccessor.class);
 
-	private int autoGrowCollectionLimit = Integer.MAX_VALUE;
-
-	Object wrappedObject;
+	@Nullable Object wrappedObject;
 
 	private String nestedPath = "";
 
-	Object rootObject;
+	@Nullable Object rootObject;
 
-	/**
-	 * Map with cached nested Accessors: nested path -> Accessor instance.
-	 */
-	private Map<String, AbstractNestablePropertyAccessor> nestedPropertyAccessors;
+	/** Map with cached nested Accessors: path segment -> Accessor instance. */
+	private @Nullable Map<PropertyPath.Segment, AbstractNestablePropertyAccessor> nestedPropertyAccessors;
 
 
 	/**
@@ -113,7 +98,7 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 
 	/**
 	 * Create a new accessor for the given object.
-	 * @param object object wrapped by this accessor
+	 * @param object the object wrapped by this accessor
 	 */
 	protected AbstractNestablePropertyAccessor(Object object) {
 		registerDefaultEditors();
@@ -132,7 +117,7 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 	/**
 	 * Create a new accessor for the given object,
 	 * registering a nested path that the object is in.
-	 * @param object object wrapped by this accessor
+	 * @param object the object wrapped by this accessor
 	 * @param nestedPath the nested path of the object
 	 * @param rootObject the root object at the top of the path
 	 */
@@ -144,7 +129,7 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 	/**
 	 * Create a new accessor for the given object,
 	 * registering a nested path that the object is in.
-	 * @param object object wrapped by this accessor
+	 * @param object the object wrapped by this accessor
 	 * @param nestedPath the nested path of the object
 	 * @param parent the containing accessor (must not be {@code null})
 	 */
@@ -153,24 +138,10 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 		setExtractOldValueForEditor(parent.isExtractOldValueForEditor());
 		setAutoGrowNestedPaths(parent.isAutoGrowNestedPaths());
 		setAutoGrowCollectionLimit(parent.getAutoGrowCollectionLimit());
+		setMaxNestedPathDepth(parent.getMaxNestedPathDepth());
 		setConversionService(parent.getConversionService());
 	}
 
-
-	/**
-	 * Specify a limit for array and collection auto-growing.
-	 * <p>Default is unlimited on a plain accessor.
-	 */
-	public void setAutoGrowCollectionLimit(int autoGrowCollectionLimit) {
-		this.autoGrowCollectionLimit = autoGrowCollectionLimit;
-	}
-
-	/**
-	 * Return the limit for array and collection auto-growing.
-	 */
-	public int getAutoGrowCollectionLimit() {
-		return this.autoGrowCollectionLimit;
-	}
 
 	/**
 	 * Switch the target object, replacing the cached introspection results only
@@ -188,21 +159,22 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 	 * @param nestedPath the nested path of the object
 	 * @param rootObject the root object at the top of the path
 	 */
-	public void setWrappedInstance(Object object, String nestedPath, Object rootObject) {
+	public void setWrappedInstance(Object object, @Nullable String nestedPath, @Nullable Object rootObject) {
 		this.wrappedObject = ObjectUtils.unwrapOptional(object);
 		Assert.notNull(this.wrappedObject, "Target object must not be null");
 		this.nestedPath = (nestedPath != null ? nestedPath : "");
-		this.rootObject = (!"".equals(this.nestedPath) ? rootObject : this.wrappedObject);
+		this.rootObject = (!this.nestedPath.isEmpty() ? rootObject : this.wrappedObject);
 		this.nestedPropertyAccessors = null;
 		this.typeConverterDelegate = new TypeConverterDelegate(this, this.wrappedObject);
 	}
 
 	public final Object getWrappedInstance() {
+		Assert.state(this.wrappedObject != null, "No wrapped object");
 		return this.wrappedObject;
 	}
 
 	public final Class<?> getWrappedClass() {
-		return (this.wrappedObject != null ? this.wrappedObject.getClass() : null);
+		return getWrappedInstance().getClass();
 	}
 
 	/**
@@ -217,6 +189,7 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 	 * @see #getNestedPath
 	 */
 	public final Object getRootInstance() {
+		Assert.state(this.rootObject != null, "No root object");
 		return this.rootObject;
 	}
 
@@ -225,244 +198,276 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 	 * @see #getNestedPath
 	 */
 	public final Class<?> getRootClass() {
-		return (this.rootObject != null ? this.rootObject.getClass() : null);
+		return getRootInstance().getClass();
 	}
 
 	@Override
-	public void setPropertyValue(String propertyName, Object value) throws BeansException {
-		AbstractNestablePropertyAccessor nestedPa;
+	public void setPropertyValue(String propertyName, @Nullable Object value) throws BeansException {
+		ResolvedProperty resolved;
 		try {
-			nestedPa = getPropertyAccessorForPropertyPath(propertyName);
+			resolved = resolvePropertyPath(propertyName);
+		}
+		catch (InvalidPropertyPathException ex) {
+			// A malformed path is a syntax error, distinct from a syntactically
+			// valid path whose intermediate segment genuinely does not exist
+			// (caught below and reported as "not writable" instead).
+			throw new InvalidPropertyPathException(getRootInstance(), this.nestedPath + propertyName, value, ex);
 		}
 		catch (NotReadablePropertyException ex) {
 			throw new NotWritablePropertyException(getRootClass(), this.nestedPath + propertyName,
 					"Nested property in path '" + propertyName + "' does not exist", ex);
 		}
-		PropertyTokenHolder tokens = getPropertyNameTokens(getFinalPath(nestedPa, propertyName));
-		nestedPa.setPropertyValue(tokens, new PropertyValue(propertyName, value));
+		resolved.accessor().setPropertyValue(resolved.segment(), new PropertyValue(propertyName, value));
 	}
 
 	@Override
 	public void setPropertyValue(PropertyValue pv) throws BeansException {
-		PropertyTokenHolder tokens = (PropertyTokenHolder) pv.resolvedTokens;
-		if (tokens == null) {
+		PropertyPath.Segment segment = (PropertyPath.Segment) pv.resolvedTokens;
+		if (segment == null) {
 			String propertyName = pv.getName();
-			AbstractNestablePropertyAccessor nestedPa;
+			ResolvedProperty resolved;
 			try {
-				nestedPa = getPropertyAccessorForPropertyPath(propertyName);
+				resolved = resolvePropertyPath(propertyName);
+			}
+			catch (InvalidPropertyPathException ex) {
+				throw new InvalidPropertyPathException(getRootInstance(), this.nestedPath + propertyName, pv.getValue(), ex);
 			}
 			catch (NotReadablePropertyException ex) {
 				throw new NotWritablePropertyException(getRootClass(), this.nestedPath + propertyName,
 						"Nested property in path '" + propertyName + "' does not exist", ex);
 			}
-			tokens = getPropertyNameTokens(getFinalPath(nestedPa, propertyName));
-			if (nestedPa == this) {
-				pv.getOriginalPropertyValue().resolvedTokens = tokens;
+			segment = resolved.segment();
+			if (resolved.accessor() == this) {
+				pv.getOriginalPropertyValue().resolvedTokens = segment;
 			}
-			nestedPa.setPropertyValue(tokens, pv);
+			resolved.accessor().setPropertyValue(segment, pv);
 		}
 		else {
-			setPropertyValue(tokens, pv);
+			setPropertyValue(segment, pv);
 		}
 	}
 
-	@SuppressWarnings("unchecked")
-	protected void setPropertyValue(PropertyTokenHolder tokens, PropertyValue pv) throws BeansException {
-		String propertyName = tokens.canonicalName;
-		String actualName = tokens.actualName;
+	protected void setPropertyValue(PropertyPath.Segment segment, PropertyValue pv) throws BeansException {
+		if (!segment.keys().isEmpty()) {
+			processKeyedProperty(segment, pv);
+		}
+		else {
+			processLocalProperty(segment, pv);
+		}
+	}
 
-		if (tokens.keys != null) {
-			// Apply indexes and map keys: fetch value for all keys but the last one.
-			PropertyTokenHolder getterTokens = new PropertyTokenHolder();
-			getterTokens.canonicalName = tokens.canonicalName;
-			getterTokens.actualName = tokens.actualName;
-			getterTokens.keys = new String[tokens.keys.length - 1];
-			System.arraycopy(tokens.keys, 0, getterTokens.keys, 0, tokens.keys.length - 1);
-			Object propValue;
+	@SuppressWarnings({"rawtypes", "unchecked"})
+	private void processKeyedProperty(PropertyPath.Segment segment, PropertyValue pv) {
+		Object propValue = getPropertyHoldingValue(segment);
+		PropertyHandler ph = getLocalPropertyHandler(segment.name());
+		if (ph == null) {
+			throw new InvalidPropertyException(
+					getRootClass(), this.nestedPath + segment.name(), "No property handler found");
+		}
+		List<String> keys = segment.keys();
+		String lastKey = keys.get(keys.size() - 1);
+		String canonicalName = segment.toCanonicalName();
+
+		if (propValue.getClass().isArray()) {
+			Class<?> componentType = propValue.getClass().componentType();
+			int arrayIndex = Integer.parseInt(lastKey);
+			Object oldValue = null;
 			try {
-				propValue = getPropertyValue(getterTokens);
+				int length = Array.getLength(propValue);
+				if (isExtractOldValueForEditor() && arrayIndex >= 0 && arrayIndex < length) {
+					oldValue = Array.get(propValue, arrayIndex);
+				}
+				Object convertedValue = convertIfNecessary(canonicalName, oldValue, pv.getValue(),
+						componentType, ph.nested(keys.size()));
+				if (arrayIndex >= length && arrayIndex < getAutoGrowCollectionLimit()) {
+					Object newArray = Array.newInstance(componentType, arrayIndex + 1);
+					System.arraycopy(propValue, 0, newArray, 0, length);
+					String propName = segment.withoutLastKey().toCanonicalName();
+					setPropertyValue(propName, newArray);
+					propValue = getPropertyValue(propName);
+					length = Array.getLength(propValue);
+				}
+				if (arrayIndex < 0 || arrayIndex >= length) {
+					throw createInvalidIndexException(canonicalName, true, arrayIndex, length, true);
+				}
+				Array.set(propValue, arrayIndex, convertedValue);
 			}
-			catch (NotReadablePropertyException ex) {
-				throw new NotWritablePropertyException(getRootClass(), this.nestedPath + propertyName,
-						"Cannot access indexed value in property referenced " +
-						"in indexed property path '" + propertyName + "'", ex);
-			}
-			// Set value for last key.
-			String key = tokens.keys[tokens.keys.length - 1];
-			if (propValue == null) {
-				// null map value case
-				if (isAutoGrowNestedPaths()) {
-					// TODO: cleanup, this is pretty hacky
-					int lastKeyIndex = tokens.canonicalName.lastIndexOf('[');
-					getterTokens.canonicalName = tokens.canonicalName.substring(0, lastKeyIndex);
-					propValue = setDefaultValue(getterTokens);
-				}
-				else {
-					throw new NullValueInNestedPathException(getRootClass(), this.nestedPath + propertyName,
-							"Cannot access indexed value in property referenced " +
-							"in indexed property path '" + propertyName + "': returned null");
-				}
-			}
-			if (propValue.getClass().isArray()) {
-				PropertyHandler ph = getLocalPropertyHandler(actualName);
-				Class<?> requiredType = propValue.getClass().getComponentType();
-				int arrayIndex = Integer.parseInt(key);
-				Object oldValue = null;
-				try {
-					if (isExtractOldValueForEditor() && arrayIndex < Array.getLength(propValue)) {
-						oldValue = Array.get(propValue, arrayIndex);
-					}
-					Object convertedValue = convertIfNecessary(propertyName, oldValue, pv.getValue(),
-							requiredType, ph.nested(tokens.keys.length));
-					int length = Array.getLength(propValue);
-					if (arrayIndex >= length && arrayIndex < this.autoGrowCollectionLimit) {
-						Class<?> componentType = propValue.getClass().getComponentType();
-						Object newArray = Array.newInstance(componentType, arrayIndex + 1);
-						System.arraycopy(propValue, 0, newArray, 0, length);
-						setPropertyValue(actualName, newArray);
-						propValue = getPropertyValue(actualName);
-					}
-					Array.set(propValue, arrayIndex, convertedValue);
-				}
-				catch (IndexOutOfBoundsException ex) {
-					throw new InvalidPropertyException(getRootClass(), this.nestedPath + propertyName,
-							"Invalid array index in property path '" + propertyName + "'", ex);
-				}
-			}
-			else if (propValue instanceof List) {
-				PropertyHandler ph = getPropertyHandler(actualName);
-				Class<?> requiredType = ph.getCollectionType(tokens.keys.length);
-				List<Object> list = (List<Object>) propValue;
-				int index = Integer.parseInt(key);
-				Object oldValue = null;
-				if (isExtractOldValueForEditor() && index < list.size()) {
-					oldValue = list.get(index);
-				}
-				Object convertedValue = convertIfNecessary(propertyName, oldValue, pv.getValue(),
-						requiredType, ph.nested(tokens.keys.length));
-				int size = list.size();
-				if (index >= size && index < this.autoGrowCollectionLimit) {
-					for (int i = size; i < index; i++) {
-						try {
-							list.add(null);
-						}
-						catch (NullPointerException ex) {
-							throw new InvalidPropertyException(getRootClass(), this.nestedPath + propertyName,
-									"Cannot set element with index " + index + " in List of size " +
-									size + ", accessed using property path '" + propertyName +
-									"': List does not support filling up gaps with null elements");
-						}
-					}
-					list.add(convertedValue);
-				}
-				else {
-					try {
-						list.set(index, convertedValue);
-					}
-					catch (IndexOutOfBoundsException ex) {
-						throw new InvalidPropertyException(getRootClass(), this.nestedPath + propertyName,
-								"Invalid list index in property path '" + propertyName + "'", ex);
-					}
-				}
-			}
-			else if (propValue instanceof Map) {
-				PropertyHandler ph = getLocalPropertyHandler(actualName);
-				Class<?> mapKeyType = ph.getMapKeyType(tokens.keys.length);
-				Class<?> mapValueType = ph.getMapValueType(tokens.keys.length);
-				Map<Object, Object> map = (Map<Object, Object>) propValue;
-				// IMPORTANT: Do not pass full property name in here - property editors
-				// must not kick in for map keys but rather only for map values.
-				TypeDescriptor typeDescriptor = TypeDescriptor.valueOf(mapKeyType);
-				Object convertedMapKey = convertIfNecessary(null, null, key, mapKeyType, typeDescriptor);
-				Object oldValue = null;
-				if (isExtractOldValueForEditor()) {
-					oldValue = map.get(convertedMapKey);
-				}
-				// Pass full property name and old value in here, since we want full
-				// conversion ability for map values.
-				Object convertedMapValue = convertIfNecessary(propertyName, oldValue, pv.getValue(),
-						mapValueType, ph.nested(tokens.keys.length));
-				map.put(convertedMapKey, convertedMapValue);
-			}
-			else {
-				throw new InvalidPropertyException(getRootClass(), this.nestedPath + propertyName,
-						"Property referenced in indexed property path '" + propertyName +
-						"' is neither an array nor a List nor a Map; returned value was [" + propValue + "]");
+			catch (IndexOutOfBoundsException ex) {
+				throw createInvalidIndexException(canonicalName, true, ex);
 			}
 		}
 
-		else {
-			PropertyHandler ph = getLocalPropertyHandler(actualName);
-			if (ph == null || !ph.isWritable()) {
-				if (pv.isOptional()) {
-					if (logger.isDebugEnabled()) {
-						logger.debug("Ignoring optional value for property '" + actualName +
-								"' - property not found on bean class [" + getRootClass().getName() + "]");
+		else if (propValue instanceof List list) {
+			TypeDescriptor requiredType = ph.getCollectionType(keys.size());
+			int index = Integer.parseInt(lastKey);
+			Object oldValue = null;
+			if (isExtractOldValueForEditor() && index >= 0 && index < list.size()) {
+				oldValue = list.get(index);
+			}
+			Object convertedValue = convertIfNecessary(canonicalName, oldValue, pv.getValue(),
+					requiredType.getResolvableType().resolve(), requiredType);
+			int size = list.size();
+			if (index >= size && index < getAutoGrowCollectionLimit()) {
+				for (int i = size; i < index; i++) {
+					try {
+						list.add(null);
 					}
-					return;
+					catch (NullPointerException ex) {
+						throw new InvalidPropertyException(getRootClass(), this.nestedPath + canonicalName,
+								"Cannot set element with index " + index + " in List of size " +
+								size + ", accessed using property path '" + canonicalName +
+								"': List does not support filling up gaps with null elements");
+					}
 				}
-				else {
-					throw createNotWritablePropertyException(propertyName);
+				list.add(convertedValue);
+			}
+			else {
+				if (index < 0 || index >= size) {
+					throw createInvalidIndexException(canonicalName, false, index, size, true);
+				}
+				try {
+					list.set(index, convertedValue);
+				}
+				catch (IndexOutOfBoundsException ex) {
+					throw createInvalidIndexException(canonicalName, false, ex);
 				}
 			}
+		}
+
+		else if (propValue instanceof Map map) {
+			TypeDescriptor mapKeyType = ph.getMapKeyType(keys.size());
+			TypeDescriptor mapValueType = ph.getMapValueType(keys.size());
+			// IMPORTANT: Do not pass full property name in here - property editors
+			// must not kick in for map keys but rather only for map values.
+			Object convertedMapKey = convertIfNecessary(null, null, lastKey,
+					mapKeyType.getResolvableType().resolve(), mapKeyType);
 			Object oldValue = null;
-			try {
-				Object originalValue = pv.getValue();
-				Object valueToApply = originalValue;
-				if (!Boolean.FALSE.equals(pv.conversionNecessary)) {
-					if (pv.isConverted()) {
-						valueToApply = pv.getConvertedValue();
-					}
-					else {
-						if (isExtractOldValueForEditor() && ph.isReadable()) {
-							try {
-								oldValue = ph.getValue();
+			if (isExtractOldValueForEditor()) {
+				oldValue = map.get(convertedMapKey);
+			}
+			// Pass full property name and old value in here, since we want full
+			// conversion ability for map values.
+			Object convertedMapValue = convertIfNecessary(canonicalName, oldValue, pv.getValue(),
+					mapValueType.getResolvableType().resolve(), mapValueType);
+			map.put(convertedMapKey, convertedMapValue);
+		}
+
+		else {
+			throw new InvalidPropertyException(getRootClass(), this.nestedPath + canonicalName,
+					"Property referenced in indexed property path '" + canonicalName +
+					"' is neither an array nor a List nor a Map; returned value was [" + propValue + "]");
+		}
+	}
+
+	private Object getPropertyHoldingValue(PropertyPath.Segment segment) {
+		// Apply indexes and map keys: fetch value for all keys but the last one.
+		PropertyPath.Segment getterSegment = segment.withoutLastKey();
+		Object propValue;
+		try {
+			propValue = getPropertyValue(getterSegment);
+		}
+		catch (NotReadablePropertyException ex) {
+			throw new NotWritablePropertyException(getRootClass(), this.nestedPath + segment.toCanonicalName(),
+					"Cannot access indexed value in property referenced " +
+					"in indexed property path '" + segment.toCanonicalName() + "'", ex);
+		}
+
+		if (propValue == null) {
+			// null map value case
+			if (isAutoGrowNestedPaths()) {
+				propValue = setDefaultValue(getterSegment);
+			}
+			else {
+				throw new NullValueInNestedPathException(getRootClass(), this.nestedPath + segment.toCanonicalName(),
+						"Cannot access indexed value in property referenced " +
+						"in indexed property path '" + segment.toCanonicalName() + "': returned null");
+			}
+		}
+		return propValue;
+	}
+
+	private void processLocalProperty(PropertyPath.Segment segment, PropertyValue pv) {
+		// segment.keys() is always empty here (see setPropertyValue(Segment, PropertyValue)
+		// above), so the segment's canonical name is always just its raw name.
+		String name = segment.name();
+		PropertyHandler ph = getLocalPropertyHandler(name);
+		if (ph == null || !ph.isWritable()) {
+			if (pv.isOptional()) {
+				if (logger.isDebugEnabled()) {
+					logger.debug("Ignoring optional value for property '" + name +
+							"' - property not found on bean class [" + getRootClass().getName() + "]");
+				}
+				return;
+			}
+			if (this.suppressNotWritablePropertyException) {
+				// Optimization for common ignoreUnknown=true scenario since the
+				// exception would be caught and swallowed higher up anyway...
+				return;
+			}
+			throw createNotWritablePropertyException(name);
+		}
+
+		Object oldValue = null;
+		try {
+			Object originalValue = pv.getValue();
+			Object valueToApply = originalValue;
+			if (!Boolean.FALSE.equals(pv.conversionNecessary)) {
+				if (pv.isConverted()) {
+					valueToApply = pv.getConvertedValue();
+				}
+				else {
+					if (isExtractOldValueForEditor() && ph.isReadable()) {
+						try {
+							oldValue = ph.getValue();
+						}
+						catch (Exception ex) {
+							if (ex instanceof PrivilegedActionException pae) {
+								ex = pae.getException();
 							}
-							catch (Exception ex) {
-								if (ex instanceof PrivilegedActionException) {
-									ex = ((PrivilegedActionException) ex).getException();
-								}
-								if (logger.isDebugEnabled()) {
-									logger.debug("Could not read previous value of property '" +
-											this.nestedPath + propertyName + "'", ex);
-								}
+							if (logger.isDebugEnabled()) {
+								logger.debug("Could not read previous value of property '" +
+										this.nestedPath + name + "'", ex);
 							}
 						}
-						valueToApply = convertForProperty(
-								propertyName, oldValue, originalValue, ph.toTypeDescriptor());
 					}
-					pv.getOriginalPropertyValue().conversionNecessary = (valueToApply != originalValue);
+					valueToApply = convertForProperty(name, oldValue, originalValue, ph.toTypeDescriptor());
 				}
-				ph.setValue(this.wrappedObject, valueToApply);
+				pv.getOriginalPropertyValue().conversionNecessary = (valueToApply != originalValue);
 			}
-			catch (TypeMismatchException ex) {
+			ph.setValue(valueToApply);
+		}
+		catch (TypeMismatchException ex) {
+			if (!ph.setValueFallbackIfPossible(pv.getValue())) {
 				throw ex;
 			}
-			catch (InvocationTargetException ex) {
-				PropertyChangeEvent propertyChangeEvent =
-						new PropertyChangeEvent(this.rootObject, this.nestedPath + propertyName, oldValue, pv.getValue());
-				if (ex.getTargetException() instanceof ClassCastException) {
-					throw new TypeMismatchException(propertyChangeEvent, ph.getPropertyType(), ex.getTargetException());
-				}
-				else {
-					Throwable cause = ex.getTargetException();
-					if (cause instanceof UndeclaredThrowableException) {
-						// May happen e.g. with Groovy-generated methods
-						cause = cause.getCause();
-					}
-					throw new MethodInvocationException(propertyChangeEvent, cause);
-				}
+		}
+		catch (InvocationTargetException ex) {
+			PropertyChangeEvent propertyChangeEvent = new PropertyChangeEvent(
+					getRootInstance(), this.nestedPath + name, oldValue, pv.getValue());
+			if (ex.getTargetException() instanceof ClassCastException) {
+				throw new TypeMismatchException(propertyChangeEvent, ph.getPropertyType(), ex.getTargetException());
 			}
-			catch (Exception ex) {
-				PropertyChangeEvent pce =
-						new PropertyChangeEvent(this.rootObject, this.nestedPath + propertyName, oldValue, pv.getValue());
-				throw new MethodInvocationException(pce, ex);
+			else {
+				Throwable cause = ex.getTargetException();
+				if (cause instanceof UndeclaredThrowableException) {
+					// May happen, for example, with Groovy-generated methods
+					cause = cause.getCause();
+				}
+				throw new MethodInvocationException(propertyChangeEvent, cause);
 			}
+		}
+		catch (Exception ex) {
+			PropertyChangeEvent pce = new PropertyChangeEvent(
+					getRootInstance(), this.nestedPath + name, oldValue, pv.getValue());
+			throw new MethodInvocationException(pce, ex);
 		}
 	}
 
 	@Override
-	public Class<?> getPropertyType(String propertyName) throws BeansException {
+	public @Nullable Class<?> getPropertyType(String propertyName) throws BeansException {
+		if (this.wrappedObject == null) {
+			return null;
+		}
 		try {
 			PropertyHandler ph = getPropertyHandler(propertyName);
 			if (ph != null) {
@@ -482,23 +487,23 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 				}
 			}
 		}
-		catch (InvalidPropertyException ex) {
+		catch (InvalidPropertyException | InvalidPropertyPathException ex) {
 			// Consider as not determinable.
 		}
 		return null;
 	}
 
 	@Override
-	public TypeDescriptor getPropertyTypeDescriptor(String propertyName) throws BeansException {
+	public @Nullable TypeDescriptor getPropertyTypeDescriptor(String propertyName) throws BeansException {
 		try {
-			AbstractNestablePropertyAccessor nestedPa = getPropertyAccessorForPropertyPath(propertyName);
-			String finalPath = getFinalPath(nestedPa, propertyName);
-			PropertyTokenHolder tokens = getPropertyNameTokens(finalPath);
-			PropertyHandler ph = nestedPa.getLocalPropertyHandler(tokens.actualName);
+			ResolvedProperty resolved = resolvePropertyPath(propertyName);
+			PropertyPath.Segment segment = resolved.segment();
+			PropertyHandler ph = resolved.accessor().getLocalPropertyHandler(segment.name());
 			if (ph != null) {
-				if (tokens.keys != null) {
+				List<String> keys = segment.keys();
+				if (!keys.isEmpty()) {
 					if (ph.isReadable() || ph.isWritable()) {
-						return ph.nested(tokens.keys.length);
+						return ph.nested(keys.size());
 					}
 				}
 				else {
@@ -508,7 +513,7 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 				}
 			}
 		}
-		catch (InvalidPropertyException ex) {
+		catch (InvalidPropertyException | InvalidPropertyPathException ex) {
 			// Consider as not determinable.
 		}
 		return null;
@@ -527,7 +532,7 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 				return true;
 			}
 		}
-		catch (InvalidPropertyException ex) {
+		catch (InvalidPropertyException | InvalidPropertyPathException ex) {
 			// Cannot be evaluated, so can't be readable.
 		}
 		return false;
@@ -546,66 +551,60 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 				return true;
 			}
 		}
-		catch (InvalidPropertyException ex) {
+		catch (InvalidPropertyException | InvalidPropertyPathException ex) {
 			// Cannot be evaluated, so can't be writable.
 		}
 		return false;
 	}
 
-	private Object convertIfNecessary(String propertyName, Object oldValue, Object newValue, Class<?> requiredType,
-			TypeDescriptor td) throws TypeMismatchException {
+	private @Nullable Object convertIfNecessary(@Nullable String propertyName, @Nullable Object oldValue,
+			@Nullable Object newValue, @Nullable Class<?> requiredType, @Nullable TypeDescriptor td)
+			throws TypeMismatchException {
+
+		Assert.state(this.typeConverterDelegate != null, "No TypeConverterDelegate");
 		try {
 			return this.typeConverterDelegate.convertIfNecessary(propertyName, oldValue, newValue, requiredType, td);
 		}
-		catch (ConverterNotFoundException ex) {
+		catch (ConverterNotFoundException | IllegalStateException ex) {
 			PropertyChangeEvent pce =
-					new PropertyChangeEvent(this.rootObject, this.nestedPath + propertyName, oldValue, newValue);
-			throw new ConversionNotSupportedException(pce, td.getType(), ex);
-		}
-		catch (ConversionException ex) {
-			PropertyChangeEvent pce =
-					new PropertyChangeEvent(this.rootObject, this.nestedPath + propertyName, oldValue, newValue);
-			throw new TypeMismatchException(pce, requiredType, ex);
-		}
-		catch (IllegalStateException ex) {
-			PropertyChangeEvent pce =
-					new PropertyChangeEvent(this.rootObject, this.nestedPath + propertyName, oldValue, newValue);
+					new PropertyChangeEvent(getRootInstance(), this.nestedPath + propertyName, oldValue, newValue);
 			throw new ConversionNotSupportedException(pce, requiredType, ex);
 		}
-		catch (IllegalArgumentException ex) {
+		catch (ConversionException | IllegalArgumentException ex) {
 			PropertyChangeEvent pce =
-					new PropertyChangeEvent(this.rootObject, this.nestedPath + propertyName, oldValue, newValue);
+					new PropertyChangeEvent(getRootInstance(), this.nestedPath + propertyName, oldValue, newValue);
 			throw new TypeMismatchException(pce, requiredType, ex);
 		}
 	}
 
-	protected Object convertForProperty(String propertyName, Object oldValue, Object newValue, TypeDescriptor td)
+	protected @Nullable Object convertForProperty(
+			String propertyName, @Nullable Object oldValue, @Nullable Object newValue, TypeDescriptor td)
 			throws TypeMismatchException {
 
 		return convertIfNecessary(propertyName, oldValue, newValue, td.getType(), td);
 	}
 
 	@Override
-	public Object getPropertyValue(String propertyName) throws BeansException {
-		AbstractNestablePropertyAccessor nestedPa = getPropertyAccessorForPropertyPath(propertyName);
-		PropertyTokenHolder tokens = getPropertyNameTokens(getFinalPath(nestedPa, propertyName));
-		return nestedPa.getPropertyValue(tokens);
+	public @Nullable Object getPropertyValue(String propertyName) throws BeansException {
+		ResolvedProperty resolved = resolvePropertyPath(propertyName);
+		return resolved.accessor().getPropertyValue(resolved.segment());
 	}
 
-	@SuppressWarnings("unchecked")
-	protected Object getPropertyValue(PropertyTokenHolder tokens) throws BeansException {
-		String propertyName = tokens.canonicalName;
-		String actualName = tokens.actualName;
+	@SuppressWarnings({"rawtypes", "unchecked"})
+	protected @Nullable Object getPropertyValue(PropertyPath.Segment segment) throws BeansException {
+		String propertyName = segment.toCanonicalName();
+		String actualName = segment.name();
 		PropertyHandler ph = getLocalPropertyHandler(actualName);
 		if (ph == null || !ph.isReadable()) {
 			throw new NotReadablePropertyException(getRootClass(), this.nestedPath + propertyName);
 		}
 		try {
 			Object value = ph.getValue();
-			if (tokens.keys != null) {
+			List<String> keys = segment.keys();
+			if (!keys.isEmpty()) {
 				if (value == null) {
 					if (isAutoGrowNestedPaths()) {
-						value = setDefaultValue(tokens.actualName);
+						value = setDefaultValue(new PropertyPath.Segment(actualName, List.of()));
 					}
 					else {
 						throw new NullValueInNestedPathException(getRootClass(), this.nestedPath + propertyName,
@@ -613,10 +612,10 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 										"property path '" + propertyName + "': returned null");
 					}
 				}
-				String indexedPropertyName = tokens.actualName;
+				StringBuilder indexedPropertyName = new StringBuilder(actualName);
 				// apply indexes and map keys
-				for (int i = 0; i < tokens.keys.length; i++) {
-					String key = tokens.keys[i];
+				for (int i = 0; i < keys.size(); i++) {
+					String key = keys.get(i);
 					if (value == null) {
 						throw new NullValueInNestedPathException(getRootClass(), this.nestedPath + propertyName,
 								"Cannot access indexed value of property referenced in indexed " +
@@ -624,35 +623,32 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 					}
 					else if (value.getClass().isArray()) {
 						int index = Integer.parseInt(key);
-						value = growArrayIfNecessary(value, index, indexedPropertyName);
+						value = growArrayIfNecessary(value, index, indexedPropertyName.toString());
+						int length = Array.getLength(value);
+						if (index < 0 || index >= length) {
+							throw createInvalidIndexException(
+									propertyName, true, index, length, isAutoGrowNestedPaths());
+						}
 						value = Array.get(value, index);
 					}
-					else if (value instanceof List) {
+					else if (value instanceof List list) {
 						int index = Integer.parseInt(key);
-						List<Object> list = (List<Object>) value;
-						growCollectionIfNecessary(list, index, indexedPropertyName, ph, i + 1);
-						value = list.get(index);
-					}
-					else if (value instanceof Set) {
-						// Apply index to Iterator in case of a Set.
-						Set<Object> set = (Set<Object>) value;
-						int index = Integer.parseInt(key);
-						if (index < 0 || index >= set.size()) {
-							throw new InvalidPropertyException(getRootClass(), this.nestedPath + propertyName,
-									"Cannot get element with index " + index + " from Set of size " +
-											set.size() + ", accessed using property path '" + propertyName + "'");
+						growCollectionIfNecessary(list, index, indexedPropertyName.toString(), ph, i + 1);
+						// Reject an out-of-bounds index unless auto-growing is enabled and the index
+						// is within the limit, in which case the List may create the element on demand.
+						if (index < 0 || (index >= list.size() &&
+								(!isAutoGrowNestedPaths() || index >= getAutoGrowCollectionLimit()))) {
+							throw createInvalidIndexException(
+									propertyName, false, index, list.size(), isAutoGrowNestedPaths());
 						}
-						Iterator<Object> it = set.iterator();
-						for (int j = 0; it.hasNext(); j++) {
-							Object elem = it.next();
-							if (j == index) {
-								value = elem;
-								break;
-							}
+						try {
+							value = list.get(index);
+						}
+						catch (IndexOutOfBoundsException ex) {
+							throw createInvalidIndexException(propertyName, false, ex);
 						}
 					}
-					else if (value instanceof Map) {
-						Map<Object, Object> map = (Map<Object, Object>) value;
+					else if (value instanceof Map map) {
 						Class<?> mapKeyType = ph.getResolvableType().getNested(i + 1).asMap().resolveGeneric(0);
 						// IMPORTANT: Do not pass full property name in here - property editors
 						// must not kick in for map keys but rather only for map values.
@@ -660,25 +656,52 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 						Object convertedMapKey = convertIfNecessary(null, null, key, mapKeyType, typeDescriptor);
 						value = map.get(convertedMapKey);
 					}
+					else if (value instanceof Iterable iterable) {
+						// Apply index to Iterator in case of a Set/Collection/Iterable.
+						int index = Integer.parseInt(key);
+						if (value instanceof Collection<?> coll) {
+							if (index < 0 || index >= coll.size()) {
+								throw new InvalidPropertyException(getRootClass(), this.nestedPath + propertyName,
+										"Cannot get element with index " + index + " from Collection of size " +
+												coll.size() + ", accessed using property path '" + propertyName + "'");
+							}
+						}
+						Iterator<Object> it = iterable.iterator();
+						boolean found = false;
+						int currIndex = 0;
+						for (; it.hasNext(); currIndex++) {
+							Object elem = it.next();
+							if (currIndex == index) {
+								value = elem;
+								found = true;
+								break;
+							}
+						}
+						if (!found) {
+							throw new InvalidPropertyException(getRootClass(), this.nestedPath + propertyName,
+									"Cannot get element with index " + index + " from Iterable of size " +
+											currIndex + ", accessed using property path '" + propertyName + "'");
+						}
+					}
 					else {
 						throw new InvalidPropertyException(getRootClass(), this.nestedPath + propertyName,
 								"Property referenced in indexed property path '" + propertyName +
-										"' is neither an array nor a List nor a Set nor a Map; returned value was [" + value + "]");
+										"' is neither an array nor a List/Set/Collection/Iterable nor a Map; " +
+										"returned value was [" + value + "]");
 					}
-					indexedPropertyName += PROPERTY_KEY_PREFIX + key + PROPERTY_KEY_SUFFIX;
+					indexedPropertyName.append(PROPERTY_KEY_PREFIX).append(key).append(PROPERTY_KEY_SUFFIX);
 				}
 			}
 			return value;
 		}
+		catch (InvalidPropertyException ex) {
+			throw ex;
+		}
 		catch (IndexOutOfBoundsException ex) {
 			throw new InvalidPropertyException(getRootClass(), this.nestedPath + propertyName,
-					"Index of out of bounds in property path '" + propertyName + "'", ex);
+					"Index out of bounds in property path '" + propertyName + "'", ex);
 		}
-		catch (NumberFormatException ex) {
-			throw new InvalidPropertyException(getRootClass(), this.nestedPath + propertyName,
-					"Invalid index in property path '" + propertyName + "'", ex);
-		}
-		catch (TypeMismatchException ex) {
+		catch (NumberFormatException | TypeMismatchException ex) {
 			throw new InvalidPropertyException(getRootClass(), this.nestedPath + propertyName,
 					"Invalid index in property path '" + propertyName + "'", ex);
 		}
@@ -701,24 +724,24 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 	 * or {@code null} if not found
 	 * @throws BeansException in case of introspection failure
 	 */
-	protected PropertyHandler getPropertyHandler(String propertyName) throws BeansException {
+	protected @Nullable PropertyHandler getPropertyHandler(String propertyName) throws BeansException {
 		Assert.notNull(propertyName, "Property name must not be null");
-		AbstractNestablePropertyAccessor nestedPa = getPropertyAccessorForPropertyPath(propertyName);
-		return nestedPa.getLocalPropertyHandler(getFinalPath(nestedPa, propertyName));
+		ResolvedProperty resolved = resolvePropertyPath(propertyName);
+		return resolved.accessor().getLocalPropertyHandler(resolved.segment().toCanonicalName());
 	}
 
 	/**
-	 * Return a {@link PropertyHandler} for the specified local {@code propertyName}. Only
-	 * used to reach a property available in the current context.
+	 * Return a {@link PropertyHandler} for the specified local {@code propertyName}.
+	 * Only used to reach a property available in the current context.
 	 * @param propertyName the name of a local property
-	 * @return the handler for that property or {@code null} if it has not been found
+	 * @return the handler for that property, or {@code null} if it has not been found
 	 */
-	protected abstract PropertyHandler getLocalPropertyHandler(String propertyName);
+	protected abstract @Nullable PropertyHandler getLocalPropertyHandler(String propertyName);
 
 	/**
 	 * Create a new nested property accessor instance.
 	 * Can be overridden in subclasses to create a PropertyAccessor subclass.
-	 * @param object object wrapped by this PropertyAccessor
+	 * @param object the object wrapped by this PropertyAccessor
 	 * @param nestedPath the nested path of the object
 	 * @return the nested PropertyAccessor instance
 	 */
@@ -735,15 +758,17 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 			return array;
 		}
 		int length = Array.getLength(array);
-		if (index >= length && index < this.autoGrowCollectionLimit) {
-			Class<?> componentType = array.getClass().getComponentType();
+		if (index >= length && index < getAutoGrowCollectionLimit()) {
+			Class<?> componentType = array.getClass().componentType();
 			Object newArray = Array.newInstance(componentType, index + 1);
 			System.arraycopy(array, 0, newArray, 0, length);
-			for (int i = length; i < Array.getLength(newArray); i++) {
+			for (int i = length; i < index + 1; i++) {
 				Array.set(newArray, i, newValue(componentType, null, name));
 			}
 			setPropertyValue(name, newArray);
-			return getPropertyValue(name);
+			Object defaultValue = getPropertyValue(name);
+			Assert.state(defaultValue != null, "Default value must not be null");
+			return defaultValue;
 		}
 		else {
 			return array;
@@ -757,7 +782,7 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 			return;
 		}
 		int size = collection.size();
-		if (index >= size && index < this.autoGrowCollectionLimit) {
+		if (index >= size && index < getAutoGrowCollectionLimit()) {
 			Class<?> elementType = ph.getResolvableType().getNested(nestingLevel).asCollection().resolveGeneric();
 			if (elementType != null) {
 				for (int i = collection.size(); i < index + 1; i++) {
@@ -768,36 +793,86 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 	}
 
 	/**
-	 * Get the last component of the path. Also works if not nested.
-	 * @param pa property accessor to work on
-	 * @param nestedPath property path we know is nested
-	 * @return last component of the path (the property on the target bean)
+	 * Create an {@link InvalidPropertyException} for an index that is out of
+	 * bounds for a {@code List} or array, with an {@link IndexOutOfBoundsException}
+	 * or {@link ArrayIndexOutOfBoundsException} as the cause.
+	 * @param propertyName the canonical name of the indexed property
+	 * @param array whether the indexed property is an array
+	 * @param index the index that is out of bounds
+	 * @param size the current size of the {@code List} or length of the array
+	 * @param autoGrowing whether the {@code List} or array would have been
+	 * grown, if the index did not exceed the auto-grow collection limit
 	 */
-	protected String getFinalPath(AbstractNestablePropertyAccessor pa, String nestedPath) {
-		if (pa == this) {
-			return nestedPath;
-		}
-		return nestedPath.substring(PropertyAccessorUtils.getLastNestedPropertySeparatorIndex(nestedPath) + 1);
+	private InvalidPropertyException createInvalidIndexException(
+			String propertyName, boolean array, int index, int size, boolean autoGrowing) {
+
+		int limit = getAutoGrowCollectionLimit();
+		String message = "Index " + index + " out of bounds for " +
+				(autoGrowing && index >= size && index >= limit ?
+						"auto-grow collection limit of " + limit : "length " + size);
+		IndexOutOfBoundsException cause = (array ?
+				new ArrayIndexOutOfBoundsException(message) : new IndexOutOfBoundsException(message));
+		return createInvalidIndexException(propertyName, array, cause);
+	}
+
+	private InvalidPropertyException createInvalidIndexException(
+			String propertyName, boolean array, IndexOutOfBoundsException cause) {
+
+		return new InvalidPropertyException(getRootClass(), this.nestedPath + propertyName,
+				"Invalid " + (array ? "array" : "list") + " index in property path '" +
+				propertyName + "'", cause);
 	}
 
 	/**
-	 * Recursively navigate to return a property accessor for the nested property path.
-	 * @param propertyPath property path, which may be nested
-	 * @return a property accessor for the target bean
+	 * Resolve a property path to the accessor owning its final segment and
+	 * that segment itself, parsing the path exactly once.
+	 * @param propertyPath the property path, which may be nested
+	 * @return the accessor for the target bean, paired with the final segment
+	 * @throws InvalidPropertyPathException if the given path is not a
+	 * well-formed property path, or if its nesting depth exceeds
+	 * {@link #getMaxNestedPathDepth()}
+	 * @since 7.1
 	 */
-	@SuppressWarnings("unchecked")  // avoid nested generic
-	protected AbstractNestablePropertyAccessor getPropertyAccessorForPropertyPath(String propertyPath) {
-		int pos = PropertyAccessorUtils.getFirstNestedPropertySeparatorIndex(propertyPath);
-		// Handle nested properties recursively.
-		if (pos > -1) {
-			String nestedProperty = propertyPath.substring(0, pos);
-			String nestedPath = propertyPath.substring(pos + 1);
-			AbstractNestablePropertyAccessor nestedPa = getNestedPropertyAccessor(nestedProperty);
-			return nestedPa.getPropertyAccessorForPropertyPath(nestedPath);
-		}
-		else {
+	protected ResolvedProperty resolvePropertyPath(String propertyPath) {
+		PropertyPath.Options options = PropertyPath.Options.withMaxNestedPathDepth(getMaxNestedPathDepth());
+		List<PropertyPath.Segment> segments = PropertyPath.parse(propertyPath, options).segments();
+		AbstractNestablePropertyAccessor accessor = getPropertyAccessorForSegments(segments, 0);
+		PropertyPath.Segment segment = finalSegment(propertyPath, segments);
+		return new ResolvedProperty(accessor, segment);
+	}
+
+	/**
+	 * The final segment of an already-parsed property path: the property to
+	 * actually get or set. Handles the one case {@link PropertyPath} itself
+	 * does not produce a segment for: the empty path ({@code ""}), a valid
+	 * property path with zero segments, treated the same as a single segment
+	 * with an empty name and no keys — a shape {@link PropertyPath.Segment}'s
+	 * own constructor allows even though {@link PropertyPath#parse}'s grammar
+	 * validation never produces it.
+	 */
+	private static PropertyPath.Segment finalSegment(String propertyPath, List<PropertyPath.Segment> segments) {
+		return (segments.isEmpty() ? new PropertyPath.Segment(propertyPath, List.of()) :
+				segments.get(segments.size() - 1));
+	}
+
+	/**
+	 * Recursively navigate to return a property accessor for the given,
+	 * already-parsed property path segments, peeling one segment off at a
+	 * time until only the final segment (the property to actually get or
+	 * set on the returned accessor) is left.
+	 * @param segments the segments of the full property path, parsed exactly
+	 * once by the caller
+	 * @param fromIndex the index of the first segment not yet consumed
+	 * @return a property accessor for the bean holding the final segment
+	 */
+	private AbstractNestablePropertyAccessor getPropertyAccessorForSegments(
+			List<PropertyPath.Segment> segments, int fromIndex) {
+
+		if (segments.isEmpty() || fromIndex >= segments.size() - 1) {
 			return this;
 		}
+		AbstractNestablePropertyAccessor nestedPa = getNestedPropertyAccessor(segments.get(fromIndex));
+		return nestedPa.getPropertyAccessorForSegments(segments, fromIndex + 1);
 	}
 
 	/**
@@ -805,29 +880,30 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 	 * Create a new one if not found in the cache.
 	 * <p>Note: Caching nested PropertyAccessors is necessary now,
 	 * to keep registered custom editors for nested properties.
-	 * @param nestedProperty property to create the PropertyAccessor for
+	 * @param segment the already-parsed segment to create the PropertyAccessor for
 	 * @return the PropertyAccessor instance, either cached or newly created
 	 */
-	private AbstractNestablePropertyAccessor getNestedPropertyAccessor(String nestedProperty) {
-		if (this.nestedPropertyAccessors == null) {
-			this.nestedPropertyAccessors = new HashMap<>();
+	private AbstractNestablePropertyAccessor getNestedPropertyAccessor(PropertyPath.Segment segment) {
+		Map<PropertyPath.Segment, AbstractNestablePropertyAccessor> nestedAccessors = this.nestedPropertyAccessors;
+		if (nestedAccessors == null) {
+			nestedAccessors = new HashMap<>();
+			this.nestedPropertyAccessors = nestedAccessors;
 		}
 		// Get value of bean property.
-		PropertyTokenHolder tokens = getPropertyNameTokens(nestedProperty);
-		String canonicalName = tokens.canonicalName;
-		Object value = getPropertyValue(tokens);
-		if (value == null || (value instanceof Optional && !((Optional) value).isPresent())) {
+		Object value = getPropertyValue(segment);
+		if (value == null || (value instanceof Optional<?> optional && optional.isEmpty())) {
 			if (isAutoGrowNestedPaths()) {
-				value = setDefaultValue(tokens);
+				value = setDefaultValue(segment);
 			}
 			else {
-				throw new NullValueInNestedPathException(getRootClass(), this.nestedPath + canonicalName);
+				throw new NullValueInNestedPathException(getRootClass(), this.nestedPath + segment.toCanonicalName());
 			}
 		}
 
 		// Lookup cached sub-PropertyAccessor, create new one if not found.
-		AbstractNestablePropertyAccessor nestedPa = this.nestedPropertyAccessors.get(canonicalName);
+		AbstractNestablePropertyAccessor nestedPa = nestedAccessors.get(segment);
 		if (nestedPa == null || nestedPa.getWrappedInstance() != ObjectUtils.unwrapOptional(value)) {
+			String canonicalName = segment.toCanonicalName();
 			if (logger.isTraceEnabled()) {
 				logger.trace("Creating new nested " + getClass().getSimpleName() + " for property '" + canonicalName + "'");
 			}
@@ -835,53 +911,39 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 			// Inherit all type-specific PropertyEditors.
 			copyDefaultEditorsTo(nestedPa);
 			copyCustomEditorsTo(nestedPa, canonicalName);
-			this.nestedPropertyAccessors.put(canonicalName, nestedPa);
+			nestedAccessors.put(segment, nestedPa);
 		}
 		else {
 			if (logger.isTraceEnabled()) {
-				logger.trace("Using cached nested property accessor for property '" + canonicalName + "'");
+				logger.trace("Using cached nested property accessor for property '" + segment.toCanonicalName() + "'");
 			}
 		}
 		return nestedPa;
 	}
 
-	private Object setDefaultValue(String propertyName) {
-		PropertyTokenHolder tokens = new PropertyTokenHolder();
-		tokens.actualName = propertyName;
-		tokens.canonicalName = propertyName;
-		return setDefaultValue(tokens);
+	private Object setDefaultValue(PropertyPath.Segment segment) {
+		PropertyValue pv = createDefaultPropertyValue(segment);
+		setPropertyValue(segment, pv);
+		Object defaultValue = getPropertyValue(segment);
+		Assert.state(defaultValue != null, "Default value must not be null");
+		return defaultValue;
 	}
 
-	private Object setDefaultValue(PropertyTokenHolder tokens) {
-		PropertyValue pv = createDefaultPropertyValue(tokens);
-		setPropertyValue(tokens, pv);
-		return getPropertyValue(tokens);
-	}
-
-	private PropertyValue createDefaultPropertyValue(PropertyTokenHolder tokens) {
-		TypeDescriptor desc = getPropertyTypeDescriptor(tokens.canonicalName);
-		Class<?> type = desc.getType();
-		if (type == null) {
-			throw new NullValueInNestedPathException(getRootClass(), this.nestedPath + tokens.canonicalName,
+	private PropertyValue createDefaultPropertyValue(PropertyPath.Segment segment) {
+		String canonicalName = segment.toCanonicalName();
+		TypeDescriptor desc = getPropertyTypeDescriptor(canonicalName);
+		if (desc == null) {
+			throw new NullValueInNestedPathException(getRootClass(), this.nestedPath + canonicalName,
 					"Could not determine property type for auto-growing a default value");
 		}
-		Object defaultValue = newValue(type, desc, tokens.canonicalName);
-		return new PropertyValue(tokens.canonicalName, defaultValue);
+		Object defaultValue = newValue(desc.getType(), desc, canonicalName);
+		return new PropertyValue(canonicalName, defaultValue);
 	}
 
-	private Object newValue(Class<?> type, TypeDescriptor desc, String name) {
+	private Object newValue(Class<?> type, @Nullable TypeDescriptor desc, String name) {
 		try {
 			if (type.isArray()) {
-				Class<?> componentType = type.getComponentType();
-				// TODO - only handles 2-dimensional arrays
-				if (componentType.isArray()) {
-					Object array = Array.newInstance(componentType, 1);
-					Array.set(array, 0, Array.newInstance(componentType.getComponentType(), 0));
-					return array;
-				}
-				else {
-					return Array.newInstance(componentType, 0);
-				}
+				return createArray(type);
 			}
 			else if (Collection.class.isAssignableFrom(type)) {
 				TypeDescriptor elementDesc = (desc != null ? desc.getElementTypeDescriptor() : null);
@@ -906,76 +968,62 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 	}
 
 	/**
-	 * Parse the given property name into the corresponding property name tokens.
-	 * @param propertyName the property name to parse
-	 * @return representation of the parsed property tokens
+	 * Create the array for the given array type.
+	 * @param arrayType the desired type of the target array
+	 * @return a new array instance
 	 */
-	private PropertyTokenHolder getPropertyNameTokens(String propertyName) {
-		PropertyTokenHolder tokens = new PropertyTokenHolder();
-		String actualName = null;
-		List<String> keys = new ArrayList<>(2);
-		int searchIndex = 0;
-		while (searchIndex != -1) {
-			int keyStart = propertyName.indexOf(PROPERTY_KEY_PREFIX, searchIndex);
-			searchIndex = -1;
-			if (keyStart != -1) {
-				int keyEnd = propertyName.indexOf(PROPERTY_KEY_SUFFIX, keyStart + PROPERTY_KEY_PREFIX.length());
-				if (keyEnd != -1) {
-					if (actualName == null) {
-						actualName = propertyName.substring(0, keyStart);
-					}
-					String key = propertyName.substring(keyStart + PROPERTY_KEY_PREFIX.length(), keyEnd);
-					if (key.length() > 1 && (key.startsWith("'") && key.endsWith("'")) ||
-							(key.startsWith("\"") && key.endsWith("\""))) {
-						key = key.substring(1, key.length() - 1);
-					}
-					keys.add(key);
-					searchIndex = keyEnd + PROPERTY_KEY_SUFFIX.length();
-				}
-			}
+	private static Object createArray(Class<?> arrayType) {
+		Assert.notNull(arrayType, "Array type must not be null");
+		Class<?> componentType = arrayType.componentType();
+		if (componentType.isArray()) {
+			Object array = Array.newInstance(componentType, 1);
+			Array.set(array, 0, createArray(componentType));
+			return array;
 		}
-		tokens.actualName = (actualName != null ? actualName : propertyName);
-		tokens.canonicalName = tokens.actualName;
-		if (!keys.isEmpty()) {
-			tokens.canonicalName += PROPERTY_KEY_PREFIX +
-					StringUtils.collectionToDelimitedString(keys, PROPERTY_KEY_SUFFIX + PROPERTY_KEY_PREFIX) +
-					PROPERTY_KEY_SUFFIX;
-			tokens.keys = StringUtils.toStringArray(keys);
+		else {
+			return Array.newInstance(componentType, 0);
 		}
-		return tokens;
 	}
 
 	@Override
 	public String toString() {
-		StringBuilder sb = new StringBuilder(getClass().getName());
-		if (this.wrappedObject != null) {
-			sb.append(": wrapping object [").append(ObjectUtils.identityToString(this.wrappedObject)).append("]");
+		String className = getClass().getName();
+		if (this.wrappedObject == null) {
+			return className + ": no wrapped object set";
 		}
-		else {
-			sb.append(": no wrapped object set");
-		}
-		return sb.toString();
+		return className + ": wrapping object [" + ObjectUtils.identityToString(this.wrappedObject) + ']';
 	}
 
 
 	/**
-	 * Handle a given property.
+	 * The result of resolving a property path: the accessor owning its final
+	 * segment, and that segment itself.
+	 * @since 7.1
+	 * @param accessor the accessor for the target bean
+	 * @param segment the final segment of the resolved path (the property to
+	 * actually get or set on {@code accessor})
+	 */
+	protected record ResolvedProperty(AbstractNestablePropertyAccessor accessor, PropertyPath.Segment segment) {}
+
+
+	/**
+	 * A handler for a specific property.
 	 */
 	protected abstract static class PropertyHandler {
 
-		private final Class<?> propertyType;
+		private final @Nullable Class<?> propertyType;
 
 		private final boolean readable;
 
 		private final boolean writable;
 
-		public PropertyHandler(Class<?> propertyType, boolean readable, boolean writable) {
+		public PropertyHandler(@Nullable Class<?> propertyType, boolean readable, boolean writable) {
 			this.propertyType = propertyType;
 			this.readable = readable;
 			this.writable = writable;
 		}
 
-		public Class<?> getPropertyType() {
+		public @Nullable Class<?> getPropertyType() {
 			return this.propertyType;
 		}
 
@@ -991,33 +1039,27 @@ public abstract class AbstractNestablePropertyAccessor extends AbstractPropertyA
 
 		public abstract ResolvableType getResolvableType();
 
-		public Class<?> getMapKeyType(int nestingLevel) {
-			return getResolvableType().getNested(nestingLevel).asMap().resolveGeneric(0);
+		public TypeDescriptor getMapKeyType(int nestingLevel) {
+			return TypeDescriptor.valueOf(getResolvableType().getNested(nestingLevel).asMap().resolveGeneric(0));
 		}
 
-		public Class<?> getMapValueType(int nestingLevel) {
-			return getResolvableType().getNested(nestingLevel).asMap().resolveGeneric(1);
+		public TypeDescriptor getMapValueType(int nestingLevel) {
+			return TypeDescriptor.valueOf(getResolvableType().getNested(nestingLevel).asMap().resolveGeneric(1));
 		}
 
-		public Class<?> getCollectionType(int nestingLevel) {
-			return getResolvableType().getNested(nestingLevel).asCollection().resolveGeneric();
+		public TypeDescriptor getCollectionType(int nestingLevel) {
+			return TypeDescriptor.valueOf(getResolvableType().getNested(nestingLevel).asCollection().resolveGeneric());
 		}
 
-		public abstract TypeDescriptor nested(int level);
+		public abstract @Nullable TypeDescriptor nested(int level);
 
-		public abstract Object getValue() throws Exception;
+		public abstract @Nullable Object getValue() throws Exception;
 
-		public abstract void setValue(Object object, Object value) throws Exception;
-	}
+		public abstract void setValue(@Nullable Object value) throws Exception;
 
-
-	protected static class PropertyTokenHolder {
-
-		public String canonicalName;
-
-		public String actualName;
-
-		public String[] keys;
+		public boolean setValueFallbackIfPossible(@Nullable Object value) {
+			return false;
+		}
 	}
 
 }

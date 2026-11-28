@@ -1,24 +1,12 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.propertyeditors;
 
 import java.beans.PropertyEditor;
 import java.beans.PropertyEditorSupport;
-import java.beans.PropertyVetoException;
 import java.io.File;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -36,23 +24,26 @@ import java.util.StringTokenizer;
 import java.util.Vector;
 import java.util.regex.Pattern;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.MutablePropertyValues;
 import org.springframework.beans.PropertyValue;
-import org.springframework.tests.sample.beans.BooleanTestBean;
-import org.springframework.tests.sample.beans.ITestBean;
-import org.springframework.tests.sample.beans.IndexedTestBean;
-import org.springframework.tests.sample.beans.NumberTestBean;
-import org.springframework.tests.sample.beans.TestBean;
+import org.springframework.beans.testfixture.beans.BooleanTestBean;
+import org.springframework.beans.testfixture.beans.ITestBean;
+import org.springframework.beans.testfixture.beans.IndexedTestBean;
+import org.springframework.beans.testfixture.beans.NumberTestBean;
+import org.springframework.beans.testfixture.beans.TestBean;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.within;
 
 /**
- * Unit tests for the various PropertyEditors in Spring.
+ * Tests for the various PropertyEditors in Spring.
  *
  * @author Juergen Hoeller
  * @author Rick Evans
@@ -61,10 +52,10 @@ import static org.junit.Assert.*;
  * @author Chris Beams
  * @since 10.06.2003
  */
-public class CustomEditorTests {
+class CustomEditorTests {
 
 	@Test
-	public void testComplexObject() {
+	void complexObject() {
 		TestBean tb = new TestBean();
 		String newName = "Rod";
 		String tbString = "Kerry_34";
@@ -72,18 +63,17 @@ public class CustomEditorTests {
 		BeanWrapper bw = new BeanWrapperImpl(tb);
 		bw.registerCustomEditor(ITestBean.class, new TestBeanEditor());
 		MutablePropertyValues pvs = new MutablePropertyValues();
-		pvs.addPropertyValue(new PropertyValue("age", new Integer(55)));
+		pvs.addPropertyValue(new PropertyValue("age", 55));
 		pvs.addPropertyValue(new PropertyValue("name", newName));
 		pvs.addPropertyValue(new PropertyValue("touchy", "valid"));
 		pvs.addPropertyValue(new PropertyValue("spouse", tbString));
 		bw.setPropertyValues(pvs);
-		assertTrue("spouse is non-null", tb.getSpouse() != null);
-		assertTrue("spouse name is Kerry and age is 34",
-				tb.getSpouse().getName().equals("Kerry") && tb.getSpouse().getAge() == 34);
+		assertThat(tb.getSpouse()).as("spouse is non-null").isNotNull();
+		assertThat(tb.getSpouse().getName().equals("Kerry") && tb.getSpouse().getAge() == 34).as("spouse name is Kerry and age is 34").isTrue();
 	}
 
 	@Test
-	public void testComplexObjectWithOldValueAccess() {
+	void complexObjectWithOldValueAccess() {
 		TestBean tb = new TestBean();
 		String newName = "Rod";
 		String tbString = "Kerry_34";
@@ -92,23 +82,22 @@ public class CustomEditorTests {
 		bw.setExtractOldValueForEditor(true);
 		bw.registerCustomEditor(ITestBean.class, new OldValueAccessingTestBeanEditor());
 		MutablePropertyValues pvs = new MutablePropertyValues();
-		pvs.addPropertyValue(new PropertyValue("age", new Integer(55)));
+		pvs.addPropertyValue(new PropertyValue("age", 55));
 		pvs.addPropertyValue(new PropertyValue("name", newName));
 		pvs.addPropertyValue(new PropertyValue("touchy", "valid"));
 		pvs.addPropertyValue(new PropertyValue("spouse", tbString));
 
 		bw.setPropertyValues(pvs);
-		assertTrue("spouse is non-null", tb.getSpouse() != null);
-		assertTrue("spouse name is Kerry and age is 34",
-				tb.getSpouse().getName().equals("Kerry") && tb.getSpouse().getAge() == 34);
+		assertThat(tb.getSpouse()).as("spouse is non-null").isNotNull();
+		assertThat(tb.getSpouse().getName().equals("Kerry") && tb.getSpouse().getAge() == 34).as("spouse name is Kerry and age is 34").isTrue();
 		ITestBean spouse = tb.getSpouse();
 
 		bw.setPropertyValues(pvs);
-		assertSame("Should have remained same object", spouse, tb.getSpouse());
+		assertThat(tb.getSpouse()).as("Should have remained same object").isSameAs(spouse);
 	}
 
 	@Test
-	public void testCustomEditorForSingleProperty() {
+	void customEditorForSingleProperty() {
 		TestBean tb = new TestBean();
 		BeanWrapper bw = new BeanWrapperImpl(tb);
 		bw.registerCustomEditor(String.class, "name", new PropertyEditorSupport() {
@@ -119,14 +108,14 @@ public class CustomEditorTests {
 		});
 		bw.setPropertyValue("name", "value");
 		bw.setPropertyValue("touchy", "value");
-		assertEquals("prefixvalue", bw.getPropertyValue("name"));
-		assertEquals("prefixvalue", tb.getName());
-		assertEquals("value", bw.getPropertyValue("touchy"));
-		assertEquals("value", tb.getTouchy());
+		assertThat(bw.getPropertyValue("name")).isEqualTo("prefixvalue");
+		assertThat(tb.getName()).isEqualTo("prefixvalue");
+		assertThat(bw.getPropertyValue("touchy")).isEqualTo("value");
+		assertThat(tb.getTouchy()).isEqualTo("value");
 	}
 
 	@Test
-	public void testCustomEditorForAllStringProperties() {
+	void customEditorForAllStringProperties() {
 		TestBean tb = new TestBean();
 		BeanWrapper bw = new BeanWrapperImpl(tb);
 		bw.registerCustomEditor(String.class, new PropertyEditorSupport() {
@@ -137,14 +126,14 @@ public class CustomEditorTests {
 		});
 		bw.setPropertyValue("name", "value");
 		bw.setPropertyValue("touchy", "value");
-		assertEquals("prefixvalue", bw.getPropertyValue("name"));
-		assertEquals("prefixvalue", tb.getName());
-		assertEquals("prefixvalue", bw.getPropertyValue("touchy"));
-		assertEquals("prefixvalue", tb.getTouchy());
+		assertThat(bw.getPropertyValue("name")).isEqualTo("prefixvalue");
+		assertThat(tb.getName()).isEqualTo("prefixvalue");
+		assertThat(bw.getPropertyValue("touchy")).isEqualTo("prefixvalue");
+		assertThat(tb.getTouchy()).isEqualTo("prefixvalue");
 	}
 
 	@Test
-	public void testCustomEditorForSingleNestedProperty() {
+	void customEditorForSingleNestedProperty() {
 		TestBean tb = new TestBean();
 		tb.setSpouse(new TestBean());
 		BeanWrapper bw = new BeanWrapperImpl(tb);
@@ -156,14 +145,14 @@ public class CustomEditorTests {
 		});
 		bw.setPropertyValue("spouse.name", "value");
 		bw.setPropertyValue("touchy", "value");
-		assertEquals("prefixvalue", bw.getPropertyValue("spouse.name"));
-		assertEquals("prefixvalue", tb.getSpouse().getName());
-		assertEquals("value", bw.getPropertyValue("touchy"));
-		assertEquals("value", tb.getTouchy());
+		assertThat(bw.getPropertyValue("spouse.name")).isEqualTo("prefixvalue");
+		assertThat(tb.getSpouse().getName()).isEqualTo("prefixvalue");
+		assertThat(bw.getPropertyValue("touchy")).isEqualTo("value");
+		assertThat(tb.getTouchy()).isEqualTo("value");
 	}
 
 	@Test
-	public void testCustomEditorForAllNestedStringProperties() {
+	void customEditorForAllNestedStringProperties() {
 		TestBean tb = new TestBean();
 		tb.setSpouse(new TestBean());
 		BeanWrapper bw = new BeanWrapperImpl(tb);
@@ -175,162 +164,151 @@ public class CustomEditorTests {
 		});
 		bw.setPropertyValue("spouse.name", "value");
 		bw.setPropertyValue("touchy", "value");
-		assertEquals("prefixvalue", bw.getPropertyValue("spouse.name"));
-		assertEquals("prefixvalue", tb.getSpouse().getName());
-		assertEquals("prefixvalue", bw.getPropertyValue("touchy"));
-		assertEquals("prefixvalue", tb.getTouchy());
+		assertThat(bw.getPropertyValue("spouse.name")).isEqualTo("prefixvalue");
+		assertThat(tb.getSpouse().getName()).isEqualTo("prefixvalue");
+		assertThat(bw.getPropertyValue("touchy")).isEqualTo("prefixvalue");
+		assertThat(tb.getTouchy()).isEqualTo("prefixvalue");
 	}
 
 	@Test
-	public void testDefaultBooleanEditorForPrimitiveType() {
+	void defaultBooleanEditorForPrimitiveType() {
 		BooleanTestBean tb = new BooleanTestBean();
 		BeanWrapper bw = new BeanWrapperImpl(tb);
 
 		bw.setPropertyValue("bool1", "true");
-		assertTrue("Correct bool1 value", Boolean.TRUE.equals(bw.getPropertyValue("bool1")));
-		assertTrue("Correct bool1 value", tb.isBool1());
+		assertThat(bw.getPropertyValue("bool1")).as("Correct bool1 value").isEqualTo(Boolean.TRUE);
+		assertThat(tb.isBool1()).as("Correct bool1 value").isTrue();
 
 		bw.setPropertyValue("bool1", "false");
-		assertTrue("Correct bool1 value", Boolean.FALSE.equals(bw.getPropertyValue("bool1")));
-		assertTrue("Correct bool1 value", !tb.isBool1());
+		assertThat(bw.getPropertyValue("bool1")).as("Correct bool1 value").isEqualTo(Boolean.FALSE);
+		assertThat(tb.isBool1()).as("Correct bool1 value").isFalse();
 
 		bw.setPropertyValue("bool1", "  true  ");
-		assertTrue("Correct bool1 value", tb.isBool1());
+		assertThat(tb.isBool1()).as("Correct bool1 value").isTrue();
 
 		bw.setPropertyValue("bool1", "  false  ");
-		assertTrue("Correct bool1 value", !tb.isBool1());
+		assertThat(tb.isBool1()).as("Correct bool1 value").isFalse();
 
 		bw.setPropertyValue("bool1", "on");
-		assertTrue("Correct bool1 value", tb.isBool1());
+		assertThat(tb.isBool1()).as("Correct bool1 value").isTrue();
 
 		bw.setPropertyValue("bool1", "off");
-		assertTrue("Correct bool1 value", !tb.isBool1());
+		assertThat(tb.isBool1()).as("Correct bool1 value").isFalse();
 
 		bw.setPropertyValue("bool1", "yes");
-		assertTrue("Correct bool1 value", tb.isBool1());
+		assertThat(tb.isBool1()).as("Correct bool1 value").isTrue();
 
 		bw.setPropertyValue("bool1", "no");
-		assertTrue("Correct bool1 value", !tb.isBool1());
+		assertThat(tb.isBool1()).as("Correct bool1 value").isFalse();
 
 		bw.setPropertyValue("bool1", "1");
-		assertTrue("Correct bool1 value", tb.isBool1());
+		assertThat(tb.isBool1()).as("Correct bool1 value").isTrue();
 
 		bw.setPropertyValue("bool1", "0");
-		assertTrue("Correct bool1 value", !tb.isBool1());
+		assertThat(tb.isBool1()).as("Correct bool1 value").isFalse();
 
-		try {
-			bw.setPropertyValue("bool1", "argh");
-			fail("Should have thrown BeansException");
-		}
-		catch (BeansException ex) {
-			// expected
-		}
+		assertThatExceptionOfType(BeansException.class).isThrownBy(() ->
+				bw.setPropertyValue("bool1", "argh"));
 	}
 
 	@Test
-	public void testDefaultBooleanEditorForWrapperType() {
+	void defaultBooleanEditorForWrapperType() {
 		BooleanTestBean tb = new BooleanTestBean();
 		BeanWrapper bw = new BeanWrapperImpl(tb);
 
 		bw.setPropertyValue("bool2", "true");
-		assertTrue("Correct bool2 value", Boolean.TRUE.equals(bw.getPropertyValue("bool2")));
-		assertTrue("Correct bool2 value", tb.getBool2().booleanValue());
+		assertThat(bw.getPropertyValue("bool2")).as("Correct bool2 value").isEqualTo(Boolean.TRUE);
+		assertThat(tb.getBool2().booleanValue()).as("Correct bool2 value").isTrue();
 
 		bw.setPropertyValue("bool2", "false");
-		assertTrue("Correct bool2 value", Boolean.FALSE.equals(bw.getPropertyValue("bool2")));
-		assertTrue("Correct bool2 value", !tb.getBool2().booleanValue());
+		assertThat(bw.getPropertyValue("bool2")).as("Correct bool2 value").isEqualTo(Boolean.FALSE);
+		assertThat(tb.getBool2()).as("Correct bool2 value").isFalse();
 
 		bw.setPropertyValue("bool2", "on");
-		assertTrue("Correct bool2 value", tb.getBool2().booleanValue());
+		assertThat(tb.getBool2().booleanValue()).as("Correct bool2 value").isTrue();
 
 		bw.setPropertyValue("bool2", "off");
-		assertTrue("Correct bool2 value", !tb.getBool2().booleanValue());
+		assertThat(tb.getBool2()).as("Correct bool2 value").isFalse();
 
 		bw.setPropertyValue("bool2", "yes");
-		assertTrue("Correct bool2 value", tb.getBool2().booleanValue());
+		assertThat(tb.getBool2().booleanValue()).as("Correct bool2 value").isTrue();
 
 		bw.setPropertyValue("bool2", "no");
-		assertTrue("Correct bool2 value", !tb.getBool2().booleanValue());
+		assertThat(tb.getBool2()).as("Correct bool2 value").isFalse();
 
 		bw.setPropertyValue("bool2", "1");
-		assertTrue("Correct bool2 value", tb.getBool2().booleanValue());
+		assertThat(tb.getBool2().booleanValue()).as("Correct bool2 value").isTrue();
 
 		bw.setPropertyValue("bool2", "0");
-		assertTrue("Correct bool2 value", !tb.getBool2().booleanValue());
+		assertThat(tb.getBool2()).as("Correct bool2 value").isFalse();
 
 		bw.setPropertyValue("bool2", "");
-		assertNull("Correct bool2 value", tb.getBool2());
+		assertThat(tb.getBool2()).as("Correct bool2 value").isNull();
 	}
 
 	@Test
-	public void testCustomBooleanEditorWithAllowEmpty() {
+	void customBooleanEditorWithAllowEmpty() {
 		BooleanTestBean tb = new BooleanTestBean();
 		BeanWrapper bw = new BeanWrapperImpl(tb);
 		bw.registerCustomEditor(Boolean.class, new CustomBooleanEditor(true));
 
 		bw.setPropertyValue("bool2", "true");
-		assertTrue("Correct bool2 value", Boolean.TRUE.equals(bw.getPropertyValue("bool2")));
-		assertTrue("Correct bool2 value", tb.getBool2().booleanValue());
+		assertThat(bw.getPropertyValue("bool2")).as("Correct bool2 value").isEqualTo(Boolean.TRUE);
+		assertThat(tb.getBool2().booleanValue()).as("Correct bool2 value").isTrue();
 
 		bw.setPropertyValue("bool2", "false");
-		assertTrue("Correct bool2 value", Boolean.FALSE.equals(bw.getPropertyValue("bool2")));
-		assertTrue("Correct bool2 value", !tb.getBool2().booleanValue());
+		assertThat(bw.getPropertyValue("bool2")).as("Correct bool2 value").isEqualTo(Boolean.FALSE);
+		assertThat(tb.getBool2()).as("Correct bool2 value").isFalse();
 
 		bw.setPropertyValue("bool2", "on");
-		assertTrue("Correct bool2 value", tb.getBool2().booleanValue());
+		assertThat(tb.getBool2().booleanValue()).as("Correct bool2 value").isTrue();
 
 		bw.setPropertyValue("bool2", "off");
-		assertTrue("Correct bool2 value", !tb.getBool2().booleanValue());
+		assertThat(tb.getBool2()).as("Correct bool2 value").isFalse();
 
 		bw.setPropertyValue("bool2", "yes");
-		assertTrue("Correct bool2 value", tb.getBool2().booleanValue());
+		assertThat(tb.getBool2().booleanValue()).as("Correct bool2 value").isTrue();
 
 		bw.setPropertyValue("bool2", "no");
-		assertTrue("Correct bool2 value", !tb.getBool2().booleanValue());
+		assertThat(tb.getBool2()).as("Correct bool2 value").isFalse();
 
 		bw.setPropertyValue("bool2", "1");
-		assertTrue("Correct bool2 value", tb.getBool2().booleanValue());
+		assertThat(tb.getBool2().booleanValue()).as("Correct bool2 value").isTrue();
 
 		bw.setPropertyValue("bool2", "0");
-		assertTrue("Correct bool2 value", !tb.getBool2().booleanValue());
+		assertThat(tb.getBool2()).as("Correct bool2 value").isFalse();
 
 		bw.setPropertyValue("bool2", "");
-		assertTrue("Correct bool2 value", bw.getPropertyValue("bool2") == null);
-		assertTrue("Correct bool2 value", tb.getBool2() == null);
+		assertThat(bw.getPropertyValue("bool2")).as("Correct bool2 value").isNull();
+		assertThat(tb.getBool2()).as("Correct bool2 value").isNull();
 	}
 
 	@Test
-	public void testCustomBooleanEditorWithSpecialTrueAndFalseStrings() throws Exception {
+	void customBooleanEditorWithSpecialTrueAndFalseStrings() {
 		String trueString = "pechorin";
 		String falseString = "nash";
 
 		CustomBooleanEditor editor = new CustomBooleanEditor(trueString, falseString, false);
 
 		editor.setAsText(trueString);
-		assertTrue(((Boolean) editor.getValue()).booleanValue());
-		assertEquals(trueString, editor.getAsText());
+		assertThat(((Boolean) editor.getValue()).booleanValue()).isTrue();
+		assertThat(editor.getAsText()).isEqualTo(trueString);
 		editor.setAsText(falseString);
-		assertFalse(((Boolean) editor.getValue()).booleanValue());
-		assertEquals(falseString, editor.getAsText());
+		assertThat(((Boolean) editor.getValue()).booleanValue()).isFalse();
+		assertThat(editor.getAsText()).isEqualTo(falseString);
 
 		editor.setAsText(trueString.toUpperCase());
-		assertTrue(((Boolean) editor.getValue()).booleanValue());
-		assertEquals(trueString, editor.getAsText());
+		assertThat(((Boolean) editor.getValue()).booleanValue()).isTrue();
+		assertThat(editor.getAsText()).isEqualTo(trueString);
 		editor.setAsText(falseString.toUpperCase());
-		assertFalse(((Boolean) editor.getValue()).booleanValue());
-		assertEquals(falseString, editor.getAsText());
-
-		try {
-			editor.setAsText(null);
-			fail("Should have thrown IllegalArgumentException");
-		}
-		catch (IllegalArgumentException ex) {
-			// expected
-		}
+		assertThat(((Boolean) editor.getValue()).booleanValue()).isFalse();
+		assertThat(editor.getAsText()).isEqualTo(falseString);
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				editor.setAsText(null));
 	}
 
 	@Test
-	public void testDefaultNumberEditor() {
+	void defaultNumberEditor() {
 		NumberTestBean tb = new NumberTestBean();
 		BeanWrapper bw = new BeanWrapperImpl(tb);
 
@@ -347,34 +325,34 @@ public class CustomEditorTests {
 		bw.setPropertyValue("double2", "6.1");
 		bw.setPropertyValue("bigDecimal", "4.5");
 
-		assertTrue("Correct short1 value", new Short("1").equals(bw.getPropertyValue("short1")));
-		assertTrue("Correct short1 value", tb.getShort1() == 1);
-		assertTrue("Correct short2 value", new Short("2").equals(bw.getPropertyValue("short2")));
-		assertTrue("Correct short2 value", new Short("2").equals(tb.getShort2()));
-		assertTrue("Correct int1 value", new Integer("7").equals(bw.getPropertyValue("int1")));
-		assertTrue("Correct int1 value", tb.getInt1() == 7);
-		assertTrue("Correct int2 value", new Integer("8").equals(bw.getPropertyValue("int2")));
-		assertTrue("Correct int2 value", new Integer("8").equals(tb.getInt2()));
-		assertTrue("Correct long1 value", new Long("5").equals(bw.getPropertyValue("long1")));
-		assertTrue("Correct long1 value", tb.getLong1() == 5);
-		assertTrue("Correct long2 value", new Long("6").equals(bw.getPropertyValue("long2")));
-		assertTrue("Correct long2 value", new Long("6").equals(tb.getLong2()));
-		assertTrue("Correct bigInteger value", new BigInteger("3").equals(bw.getPropertyValue("bigInteger")));
-		assertTrue("Correct bigInteger value", new BigInteger("3").equals(tb.getBigInteger()));
-		assertTrue("Correct float1 value", new Float("7.1").equals(bw.getPropertyValue("float1")));
-		assertTrue("Correct float1 value", new Float("7.1").equals(new Float(tb.getFloat1())));
-		assertTrue("Correct float2 value", new Float("8.1").equals(bw.getPropertyValue("float2")));
-		assertTrue("Correct float2 value", new Float("8.1").equals(tb.getFloat2()));
-		assertTrue("Correct double1 value", new Double("5.1").equals(bw.getPropertyValue("double1")));
-		assertTrue("Correct double1 value", tb.getDouble1() == 5.1);
-		assertTrue("Correct double2 value", new Double("6.1").equals(bw.getPropertyValue("double2")));
-		assertTrue("Correct double2 value", new Double("6.1").equals(tb.getDouble2()));
-		assertTrue("Correct bigDecimal value", new BigDecimal("4.5").equals(bw.getPropertyValue("bigDecimal")));
-		assertTrue("Correct bigDecimal value", new BigDecimal("4.5").equals(tb.getBigDecimal()));
+		assertThat(Short.valueOf("1")).as("Correct short1 value").isEqualTo(bw.getPropertyValue("short1"));
+		assertThat(tb.getShort1()).as("Correct short1 value").isOne();
+		assertThat(Short.valueOf("2")).as("Correct short2 value").isEqualTo(bw.getPropertyValue("short2"));
+		assertThat(Short.valueOf("2")).as("Correct short2 value").isEqualTo(tb.getShort2());
+		assertThat(Integer.valueOf("7")).as("Correct int1 value").isEqualTo(bw.getPropertyValue("int1"));
+		assertThat(tb.getInt1()).as("Correct int1 value").isEqualTo(7);
+		assertThat(Integer.valueOf("8")).as("Correct int2 value").isEqualTo(bw.getPropertyValue("int2"));
+		assertThat(Integer.valueOf("8")).as("Correct int2 value").isEqualTo(tb.getInt2());
+		assertThat(Long.valueOf("5")).as("Correct long1 value").isEqualTo(bw.getPropertyValue("long1"));
+		assertThat(tb.getLong1()).as("Correct long1 value").isEqualTo(5);
+		assertThat(Long.valueOf("6")).as("Correct long2 value").isEqualTo(bw.getPropertyValue("long2"));
+		assertThat(Long.valueOf("6")).as("Correct long2 value").isEqualTo(tb.getLong2());
+		assertThat(new BigInteger("3")).as("Correct bigInteger value").isEqualTo(bw.getPropertyValue("bigInteger"));
+		assertThat(new BigInteger("3")).as("Correct bigInteger value").isEqualTo(tb.getBigInteger());
+		assertThat(Float.valueOf("7.1")).as("Correct float1 value").isEqualTo(bw.getPropertyValue("float1"));
+		assertThat(Float.valueOf("7.1")).as("Correct float1 value").isEqualTo(tb.getFloat1());
+		assertThat(Float.valueOf("8.1")).as("Correct float2 value").isEqualTo(bw.getPropertyValue("float2"));
+		assertThat(Float.valueOf("8.1")).as("Correct float2 value").isEqualTo(tb.getFloat2());
+		assertThat(Double.valueOf("5.1")).as("Correct double1 value").isEqualTo(bw.getPropertyValue("double1"));
+		assertThat(tb.getDouble1()).as("Correct double1 value").isEqualTo(5.1);
+		assertThat(Double.valueOf("6.1")).as("Correct double2 value").isEqualTo(bw.getPropertyValue("double2"));
+		assertThat(Double.valueOf("6.1")).as("Correct double2 value").isEqualTo(tb.getDouble2());
+		assertThat(new BigDecimal("4.5")).as("Correct bigDecimal value").isEqualTo(bw.getPropertyValue("bigDecimal"));
+		assertThat(new BigDecimal("4.5")).as("Correct bigDecimal value").isEqualTo(tb.getBigDecimal());
 	}
 
 	@Test
-	public void testCustomNumberEditorWithoutAllowEmpty() {
+	void customNumberEditorWithoutAllowEmpty() {
 		NumberFormat nf = NumberFormat.getNumberInstance(Locale.GERMAN);
 		NumberTestBean tb = new NumberTestBean();
 		BeanWrapper bw = new BeanWrapperImpl(tb);
@@ -404,39 +382,34 @@ public class CustomEditorTests {
 		bw.setPropertyValue("double2", "6,1");
 		bw.setPropertyValue("bigDecimal", "4,5");
 
-		assertTrue("Correct short1 value", new Short("1").equals(bw.getPropertyValue("short1")));
-		assertTrue("Correct short1 value", tb.getShort1() == 1);
-		assertTrue("Correct short2 value", new Short("2").equals(bw.getPropertyValue("short2")));
-		assertTrue("Correct short2 value", new Short("2").equals(tb.getShort2()));
-		assertTrue("Correct int1 value", new Integer("7").equals(bw.getPropertyValue("int1")));
-		assertTrue("Correct int1 value", tb.getInt1() == 7);
-		assertTrue("Correct int2 value", new Integer("8").equals(bw.getPropertyValue("int2")));
-		assertTrue("Correct int2 value", new Integer("8").equals(tb.getInt2()));
-		assertTrue("Correct long1 value", new Long("5").equals(bw.getPropertyValue("long1")));
-		assertTrue("Correct long1 value", tb.getLong1() == 5);
-		assertTrue("Correct long2 value", new Long("6").equals(bw.getPropertyValue("long2")));
-		assertTrue("Correct long2 value", new Long("6").equals(tb.getLong2()));
-		assertTrue("Correct bigInteger value", new BigInteger("3").equals(bw.getPropertyValue("bigInteger")));
-		assertTrue("Correct bigInteger value", new BigInteger("3").equals(tb.getBigInteger()));
-		assertTrue("Correct float1 value", new Float("7.1").equals(bw.getPropertyValue("float1")));
-		assertTrue("Correct float1 value", new Float("7.1").equals(new Float(tb.getFloat1())));
-		assertTrue("Correct float2 value", new Float("8.1").equals(bw.getPropertyValue("float2")));
-		assertTrue("Correct float2 value", new Float("8.1").equals(tb.getFloat2()));
-		assertTrue("Correct double1 value", new Double("5.1").equals(bw.getPropertyValue("double1")));
-		assertTrue("Correct double1 value", tb.getDouble1() == 5.1);
-		assertTrue("Correct double2 value", new Double("6.1").equals(bw.getPropertyValue("double2")));
-		assertTrue("Correct double2 value", new Double("6.1").equals(tb.getDouble2()));
-		assertTrue("Correct bigDecimal value", new BigDecimal("4.5").equals(bw.getPropertyValue("bigDecimal")));
-		assertTrue("Correct bigDecimal value", new BigDecimal("4.5").equals(tb.getBigDecimal()));
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void testCustomNumberEditorCtorWithNullNumberType() throws Exception {
-		new CustomNumberEditor(null, true);
+		assertThat(bw.getPropertyValue("short1")).as("Correct short1 value").isEqualTo(Short.valueOf("1"));
+		assertThat(tb.getShort1()).as("Correct short1 value").isOne();
+		assertThat(bw.getPropertyValue("short2")).as("Correct short2 value").isEqualTo(Short.valueOf("2"));
+		assertThat(tb.getShort2()).as("Correct short2 value").isEqualTo(Short.valueOf("2"));
+		assertThat(bw.getPropertyValue("int1")).as("Correct int1 value").isEqualTo(Integer.valueOf("7"));
+		assertThat(tb.getInt1()).as("Correct int1 value").isEqualTo(7);
+		assertThat(bw.getPropertyValue("int2")).as("Correct int2 value").isEqualTo(Integer.valueOf("8"));
+		assertThat(tb.getInt2()).as("Correct int2 value").isEqualTo(Integer.valueOf("8"));
+		assertThat(bw.getPropertyValue("long1")).as("Correct long1 value").isEqualTo(Long.valueOf("5"));
+		assertThat(tb.getLong1()).as("Correct long1 value").isEqualTo(5);
+		assertThat(bw.getPropertyValue("long2")).as("Correct long2 value").isEqualTo(Long.valueOf("6"));
+		assertThat(tb.getLong2()).as("Correct long2 value").isEqualTo(Long.valueOf("6"));
+		assertThat(new BigInteger("3")).as("Correct bigInteger value").isEqualTo(bw.getPropertyValue("bigInteger"));
+		assertThat(new BigInteger("3")).as("Correct bigInteger value").isEqualTo(tb.getBigInteger());
+		assertThat(bw.getPropertyValue("float1")).as("Correct float1 value").isEqualTo(Float.valueOf("7.1"));
+		assertThat(Float.valueOf(tb.getFloat1())).as("Correct float1 value").isEqualTo(Float.valueOf("7.1"));
+		assertThat(bw.getPropertyValue("float2")).as("Correct float2 value").isEqualTo(Float.valueOf("8.1"));
+		assertThat(tb.getFloat2()).as("Correct float2 value").isEqualTo(Float.valueOf("8.1"));
+		assertThat(bw.getPropertyValue("double1")).as("Correct double1 value").isEqualTo(Double.valueOf("5.1"));
+		assertThat(tb.getDouble1()).as("Correct double1 value").isEqualTo(5.1);
+		assertThat(bw.getPropertyValue("double2")).as("Correct double2 value").isEqualTo(Double.valueOf("6.1"));
+		assertThat(tb.getDouble2()).as("Correct double2 value").isEqualTo(Double.valueOf("6.1"));
+		assertThat(new BigDecimal("4.5")).as("Correct bigDecimal value").isEqualTo(bw.getPropertyValue("bigDecimal"));
+		assertThat(new BigDecimal("4.5")).as("Correct bigDecimal value").isEqualTo(tb.getBigDecimal());
 	}
 
 	@Test
-	public void testCustomNumberEditorWithAllowEmpty() {
+	void customNumberEditorWithAllowEmpty() {
 		NumberFormat nf = NumberFormat.getNumberInstance(Locale.GERMAN);
 		NumberTestBean tb = new NumberTestBean();
 		BeanWrapper bw = new BeanWrapperImpl(tb);
@@ -445,198 +418,193 @@ public class CustomEditorTests {
 
 		bw.setPropertyValue("long1", "5");
 		bw.setPropertyValue("long2", "6");
-		assertTrue("Correct long1 value", new Long("5").equals(bw.getPropertyValue("long1")));
-		assertTrue("Correct long1 value", tb.getLong1() == 5);
-		assertTrue("Correct long2 value", new Long("6").equals(bw.getPropertyValue("long2")));
-		assertTrue("Correct long2 value", new Long("6").equals(tb.getLong2()));
+		assertThat(Long.valueOf("5")).as("Correct long1 value").isEqualTo(bw.getPropertyValue("long1"));
+		assertThat(tb.getLong1()).as("Correct long1 value").isEqualTo(5);
+		assertThat(Long.valueOf("6")).as("Correct long2 value").isEqualTo(bw.getPropertyValue("long2"));
+		assertThat(Long.valueOf("6")).as("Correct long2 value").isEqualTo(tb.getLong2());
 
 		bw.setPropertyValue("long2", "");
-		assertTrue("Correct long2 value", bw.getPropertyValue("long2") == null);
-		assertTrue("Correct long2 value", tb.getLong2() == null);
-
-		try {
-			bw.setPropertyValue("long1", "");
-			fail("Should have thrown BeansException");
-		}
-		catch (BeansException ex) {
-			// expected
-			assertTrue("Correct long1 value", new Long("5").equals(bw.getPropertyValue("long1")));
-			assertTrue("Correct long1 value", tb.getLong1() == 5);
-		}
+		assertThat(bw.getPropertyValue("long2")).as("Correct long2 value").isNull();
+		assertThat(tb.getLong2()).as("Correct long2 value").isNull();
+		assertThatExceptionOfType(BeansException.class).isThrownBy(() ->
+				bw.setPropertyValue("long1", ""));
+		assertThat(bw.getPropertyValue("long1")).isEqualTo(5L);
+		assertThat(tb.getLong1()).isEqualTo(5);
 	}
 
 	@Test
-	public void testCustomNumberEditorWithFrenchBigDecimal() throws Exception {
+	void customNumberEditorWithFrenchBigDecimal() {
 		NumberFormat nf = NumberFormat.getNumberInstance(Locale.FRENCH);
 		NumberTestBean tb = new NumberTestBean();
 		BeanWrapper bw = new BeanWrapperImpl(tb);
 		bw.registerCustomEditor(BigDecimal.class, new CustomNumberEditor(BigDecimal.class, nf, true));
 		bw.setPropertyValue("bigDecimal", "1000");
-		assertEquals(1000.0f, tb.getBigDecimal().floatValue(), 0f);
+		assertThat(tb.getBigDecimal().floatValue()).isCloseTo(1000.0f, within(0f));
+
 		bw.setPropertyValue("bigDecimal", "1000,5");
-		assertEquals(1000.5f, tb.getBigDecimal().floatValue(), 0f);
+		assertThat(tb.getBigDecimal().floatValue()).isCloseTo(1000.5f, within(0f));
+
 		bw.setPropertyValue("bigDecimal", "1 000,5");
-		assertEquals(1000.5f, tb.getBigDecimal().floatValue(), 0f);
+		assertThat(tb.getBigDecimal().floatValue()).isCloseTo(1000.5f, within(0f));
+
 	}
 
 	@Test
-	public void testParseShortGreaterThanMaxValueWithoutNumberFormat() {
-		try {
-			CustomNumberEditor editor = new CustomNumberEditor(Short.class, true);
-			editor.setAsText(String.valueOf(Short.MAX_VALUE + 1));
-			fail(Short.MAX_VALUE + 1 + " is greater than max value");
-		}
-		catch (NumberFormatException ex) {
-			// expected
-		}
+	void parseShortGreaterThanMaxValueWithoutNumberFormat() {
+		CustomNumberEditor editor = new CustomNumberEditor(Short.class, true);
+		assertThatExceptionOfType(NumberFormatException.class).as("greater than Short.MAX_VALUE + 1").isThrownBy(() ->
+			editor.setAsText(String.valueOf(Short.MAX_VALUE + 1)));
 	}
 
 	@Test
-	public void testByteArrayPropertyEditor() {
+	void byteArrayPropertyEditor() {
 		PrimitiveArrayBean bean = new PrimitiveArrayBean();
 		BeanWrapper bw = new BeanWrapperImpl(bean);
 		bw.setPropertyValue("byteArray", "myvalue");
-		assertEquals("myvalue", new String(bean.getByteArray()));
+		assertThat(new String(bean.getByteArray())).isEqualTo("myvalue");
 	}
 
 	@Test
-	public void testCharArrayPropertyEditor() {
+	void charArrayPropertyEditor() {
 		PrimitiveArrayBean bean = new PrimitiveArrayBean();
 		BeanWrapper bw = new BeanWrapperImpl(bean);
 		bw.setPropertyValue("charArray", "myvalue");
-		assertEquals("myvalue", new String(bean.getCharArray()));
+		assertThat(new String(bean.getCharArray())).isEqualTo("myvalue");
 	}
 
 	@Test
-	public void testCharacterEditor() {
+	void characterEditor() {
 		CharBean cb = new CharBean();
 		BeanWrapper bw = new BeanWrapperImpl(cb);
 
-		bw.setPropertyValue("myChar", new Character('c'));
-		assertEquals('c', cb.getMyChar());
+		bw.setPropertyValue("myChar", 'c');
+		assertThat(cb.getMyChar()).isEqualTo('c');
 
 		bw.setPropertyValue("myChar", "c");
-		assertEquals('c', cb.getMyChar());
+		assertThat(cb.getMyChar()).isEqualTo('c');
 
 		bw.setPropertyValue("myChar", "\u0041");
-		assertEquals('A', cb.getMyChar());
+		assertThat(cb.getMyChar()).isEqualTo('A');
 
 		bw.setPropertyValue("myChar", "\\u0022");
-		assertEquals('"', cb.getMyChar());
+		assertThat(cb.getMyChar()).isEqualTo('"');
 
 		CharacterEditor editor = new CharacterEditor(false);
 		editor.setAsText("M");
-		assertEquals("M", editor.getAsText());
+		assertThat(editor.getAsText()).isEqualTo("M");
 	}
 
 	@Test
-	public void testCharacterEditorWithAllowEmpty() {
+	void characterEditorWithAllowEmpty() {
 		CharBean cb = new CharBean();
 		BeanWrapper bw = new BeanWrapperImpl(cb);
 		bw.registerCustomEditor(Character.class, new CharacterEditor(true));
 
-		bw.setPropertyValue("myCharacter", new Character('c'));
-		assertEquals(new Character('c'), cb.getMyCharacter());
+		bw.setPropertyValue("myCharacter", 'c');
+		assertThat(cb.getMyCharacter()).isEqualTo(Character.valueOf('c'));
 
 		bw.setPropertyValue("myCharacter", "c");
-		assertEquals(new Character('c'), cb.getMyCharacter());
+		assertThat(cb.getMyCharacter()).isEqualTo(Character.valueOf('c'));
 
 		bw.setPropertyValue("myCharacter", "\u0041");
-		assertEquals(new Character('A'), cb.getMyCharacter());
+		assertThat(cb.getMyCharacter()).isEqualTo(Character.valueOf('A'));
 
 		bw.setPropertyValue("myCharacter", " ");
-		assertEquals(new Character(' '), cb.getMyCharacter());
+		assertThat(cb.getMyCharacter()).isEqualTo(Character.valueOf(' '));
 
 		bw.setPropertyValue("myCharacter", "");
-		assertNull(cb.getMyCharacter());
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void testCharacterEditorSetAsTextWithStringLongerThanOneCharacter() throws Exception {
-		PropertyEditor charEditor = new CharacterEditor(false);
-		charEditor.setAsText("ColdWaterCanyon");
+		assertThat(cb.getMyCharacter()).isNull();
 	}
 
 	@Test
-	public void testCharacterEditorGetAsTextReturnsEmptyStringIfValueIsNull() throws Exception {
+	void characterEditorSetAsTextWithStringLongerThanOneCharacter() {
 		PropertyEditor charEditor = new CharacterEditor(false);
-		assertEquals("", charEditor.getAsText());
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				charEditor.setAsText("ColdWaterCanyon"));
+	}
+
+	@Test
+	void characterEditorGetAsTextReturnsEmptyStringIfValueIsNull() {
+		PropertyEditor charEditor = new CharacterEditor(false);
+		assertThat(charEditor.getAsText()).isEmpty();
 		charEditor = new CharacterEditor(true);
 		charEditor.setAsText(null);
-		assertEquals("", charEditor.getAsText());
+		assertThat(charEditor.getAsText()).isEmpty();
 		charEditor.setAsText("");
-		assertEquals("", charEditor.getAsText());
+		assertThat(charEditor.getAsText()).isEmpty();
 		charEditor.setAsText(" ");
-		assertEquals(" ", charEditor.getAsText());
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void testCharacterEditorSetAsTextWithNullNotAllowingEmptyAsNull() throws Exception {
-		PropertyEditor charEditor = new CharacterEditor(false);
-		charEditor.setAsText(null);
+		assertThat(charEditor.getAsText()).isEqualTo(" ");
 	}
 
 	@Test
-	public void testClassEditor() {
+	void characterEditorSetAsTextWithNullNotAllowingEmptyAsNull() {
+		PropertyEditor charEditor = new CharacterEditor(false);
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				charEditor.setAsText(null));
+	}
+
+	@Test
+	void classEditor() {
 		PropertyEditor classEditor = new ClassEditor();
 		classEditor.setAsText(TestBean.class.getName());
-		assertEquals(TestBean.class, classEditor.getValue());
-		assertEquals(TestBean.class.getName(), classEditor.getAsText());
+		assertThat(classEditor.getValue()).isEqualTo(TestBean.class);
+		assertThat(classEditor.getAsText()).isEqualTo(TestBean.class.getName());
 
 		classEditor.setAsText(null);
-		assertEquals("", classEditor.getAsText());
+		assertThat(classEditor.getAsText()).isEmpty();
 		classEditor.setAsText("");
-		assertEquals("", classEditor.getAsText());
+		assertThat(classEditor.getAsText()).isEmpty();
 		classEditor.setAsText("\t  ");
-		assertEquals("", classEditor.getAsText());
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void testClassEditorWithNonExistentClass() throws Exception {
-		PropertyEditor classEditor = new ClassEditor();
-		classEditor.setAsText("hairdresser.on.Fire");
+		assertThat(classEditor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testClassEditorWithArray() {
+	void classEditorWithNonExistentClass() {
 		PropertyEditor classEditor = new ClassEditor();
-		classEditor.setAsText("org.springframework.tests.sample.beans.TestBean[]");
-		assertEquals(TestBean[].class, classEditor.getValue());
-		assertEquals("org.springframework.tests.sample.beans.TestBean[]", classEditor.getAsText());
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				classEditor.setAsText("hairdresser.on.Fire"));
+	}
+
+	@Test
+	void classEditorWithArray() {
+		PropertyEditor classEditor = new ClassEditor();
+		classEditor.setAsText("org.springframework.beans.testfixture.beans.TestBean[]");
+		assertThat(classEditor.getValue()).isEqualTo(TestBean[].class);
+		assertThat(classEditor.getAsText()).isEqualTo("org.springframework.beans.testfixture.beans.TestBean[]");
 	}
 
 	/*
 	* SPR_2165 - ClassEditor is inconsistent with multidimensional arrays
 	*/
 	@Test
-	public void testGetAsTextWithTwoDimensionalArray() throws Exception {
+	void getAsTextWithTwoDimensionalArray() {
 		String[][] chessboard = new String[8][8];
 		ClassEditor editor = new ClassEditor();
 		editor.setValue(chessboard.getClass());
-		assertEquals("java.lang.String[][]", editor.getAsText());
+		assertThat(editor.getAsText()).isEqualTo("java.lang.String[][]");
 	}
 
 	/*
 	 * SPR_2165 - ClassEditor is inconsistent with multidimensional arrays
 	 */
 	@Test
-	public void testGetAsTextWithRidiculousMultiDimensionalArray() throws Exception {
+	void getAsTextWithRidiculousMultiDimensionalArray() {
 		String[][][][][] ridiculousChessboard = new String[8][4][0][1][3];
 		ClassEditor editor = new ClassEditor();
 		editor.setValue(ridiculousChessboard.getClass());
-		assertEquals("java.lang.String[][][][][]", editor.getAsText());
+		assertThat(editor.getAsText()).isEqualTo("java.lang.String[][][][][]");
 	}
 
 	@Test
-	public void testFileEditor() {
+	void fileEditor() {
 		PropertyEditor fileEditor = new FileEditor();
 		fileEditor.setAsText("file:myfile.txt");
-		assertEquals(new File("myfile.txt"), fileEditor.getValue());
-		assertEquals((new File("myfile.txt")).getPath(), fileEditor.getAsText());
+		assertThat(fileEditor.getValue()).isEqualTo(new File("myfile.txt"));
+		assertThat(fileEditor.getAsText()).isEqualTo((new File("myfile.txt")).getPath());
 	}
 
 	@Test
-	public void testFileEditorWithRelativePath() {
+	void fileEditorWithRelativePath() {
 		PropertyEditor fileEditor = new FileEditor();
 		try {
 			fileEditor.setAsText("myfile.txt");
@@ -648,234 +616,221 @@ public class CustomEditorTests {
 	}
 
 	@Test
-	public void testFileEditorWithAbsolutePath() {
+	void fileEditorWithAbsolutePath() {
 		PropertyEditor fileEditor = new FileEditor();
 		// testing on Windows
 		if (new File("C:/myfile.txt").isAbsolute()) {
 			fileEditor.setAsText("C:/myfile.txt");
-			assertEquals(new File("C:/myfile.txt"), fileEditor.getValue());
+			assertThat(fileEditor.getValue()).isEqualTo(new File("C:/myfile.txt"));
 		}
 		// testing on Unix
 		if (new File("/myfile.txt").isAbsolute()) {
 			fileEditor.setAsText("/myfile.txt");
-			assertEquals(new File("/myfile.txt"), fileEditor.getValue());
+			assertThat(fileEditor.getValue()).isEqualTo(new File("/myfile.txt"));
 		}
 	}
 
 	@Test
-	public void testLocaleEditor() {
+	void localeEditor() {
 		PropertyEditor localeEditor = new LocaleEditor();
 		localeEditor.setAsText("en_CA");
-		assertEquals(Locale.CANADA, localeEditor.getValue());
-		assertEquals("en_CA", localeEditor.getAsText());
+		assertThat(localeEditor.getValue()).isEqualTo(Locale.CANADA);
+		assertThat(localeEditor.getAsText()).isEqualTo("en_CA");
 
 		localeEditor = new LocaleEditor();
-		assertEquals("", localeEditor.getAsText());
+		localeEditor.setAsText("zh-Hans");
+		assertThat(localeEditor.getValue()).isEqualTo(Locale.forLanguageTag("zh-Hans"));
+
+		localeEditor = new LocaleEditor();
+		assertThat(localeEditor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testPatternEditor() {
+	void patternEditor() {
 		final String REGEX = "a.*";
 
 		PropertyEditor patternEditor = new PatternEditor();
 		patternEditor.setAsText(REGEX);
-		assertEquals(Pattern.compile(REGEX).pattern(), ((Pattern) patternEditor.getValue()).pattern());
-		assertEquals(REGEX, patternEditor.getAsText());
+		assertThat(((Pattern) patternEditor.getValue()).pattern()).isEqualTo(Pattern.compile(REGEX).pattern());
+		assertThat(patternEditor.getAsText()).isEqualTo(REGEX);
 
 		patternEditor = new PatternEditor();
-		assertEquals("", patternEditor.getAsText());
+		assertThat(patternEditor.getAsText()).isEmpty();
 
 		patternEditor = new PatternEditor();
 		patternEditor.setAsText(null);
-		assertEquals("", patternEditor.getAsText());
+		assertThat(patternEditor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testCustomBooleanEditor() {
+	void customBooleanEditor() {
 		CustomBooleanEditor editor = new CustomBooleanEditor(false);
 
 		editor.setAsText("true");
-		assertEquals(Boolean.TRUE, editor.getValue());
-		assertEquals("true", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo(Boolean.TRUE);
+		assertThat(editor.getAsText()).isEqualTo("true");
 
 		editor.setAsText("false");
-		assertEquals(Boolean.FALSE, editor.getValue());
-		assertEquals("false", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo(Boolean.FALSE);
+		assertThat(editor.getAsText()).isEqualTo("false");
 
 		editor.setValue(null);
-		assertEquals(null, editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isNull();
+		assertThat(editor.getAsText()).isEmpty();
 
-		try {
-			editor.setAsText(null);
-			fail("Should have thrown IllegalArgumentException");
-		}
-		catch (IllegalArgumentException ex) {
-			// expected
-		}
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				editor.setAsText(null));
 	}
 
 	@Test
-	public void testCustomBooleanEditorWithEmptyAsNull() {
+	void customBooleanEditorWithEmptyAsNull() {
 		CustomBooleanEditor editor = new CustomBooleanEditor(true);
 
 		editor.setAsText("true");
-		assertEquals(Boolean.TRUE, editor.getValue());
-		assertEquals("true", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo(Boolean.TRUE);
+		assertThat(editor.getAsText()).isEqualTo("true");
 
 		editor.setAsText("false");
-		assertEquals(Boolean.FALSE, editor.getValue());
-		assertEquals("false", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo(Boolean.FALSE);
+		assertThat(editor.getAsText()).isEqualTo("false");
 
 		editor.setValue(null);
-		assertEquals(null, editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isNull();
+		assertThat(editor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testCustomDateEditor() {
-		CustomDateEditor editor = new CustomDateEditor(null, false);
+	void customDateEditor() {
+		CustomDateEditor editor = new CustomDateEditor(new SimpleDateFormat("MM/dd/yyyy"), false);
 		editor.setValue(null);
-		assertEquals(null, editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isNull();
+		assertThat(editor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testCustomDateEditorWithEmptyAsNull() {
-		CustomDateEditor editor = new CustomDateEditor(null, true);
+	void customDateEditorWithEmptyAsNull() {
+		CustomDateEditor editor = new CustomDateEditor(new SimpleDateFormat("MM/dd/yyyy"), true);
 		editor.setValue(null);
-		assertEquals(null, editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isNull();
+		assertThat(editor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testCustomDateEditorWithExactDateLength() {
+	void customDateEditorWithExactDateLength() {
 		int maxLength = 10;
 		String validDate = "01/01/2005";
 		String invalidDate = "01/01/05";
 
-		assertTrue(validDate.length() == maxLength);
-		assertFalse(invalidDate.length() == maxLength);
+		assertThat(validDate).hasSize(maxLength);
+		assertThat(invalidDate.length()).isNotEqualTo(maxLength);
 
 		CustomDateEditor editor = new CustomDateEditor(new SimpleDateFormat("MM/dd/yyyy"), true, maxLength);
-
-		try {
-			editor.setAsText(validDate);
-		}
-		catch (IllegalArgumentException ex) {
-			fail("Exception shouldn't be thrown because this is a valid date");
-		}
-
-		try {
-			editor.setAsText(invalidDate);
-			fail("Exception should be thrown because this is an invalid date");
-		}
-		catch (IllegalArgumentException ex) {
-			// expected
-			assertTrue(ex.getMessage().contains("10"));
-		}
+		editor.setAsText(validDate);
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				editor.setAsText(invalidDate))
+			.withMessageContaining("10");
 	}
 
 	@Test
-	public void testCustomNumberEditor() {
+	void customNumberEditor() {
 		CustomNumberEditor editor = new CustomNumberEditor(Integer.class, false);
 		editor.setAsText("5");
-		assertEquals(new Integer(5), editor.getValue());
-		assertEquals("5", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo(5);
+		assertThat(editor.getAsText()).isEqualTo("5");
 		editor.setValue(null);
-		assertEquals(null, editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isNull();
+		assertThat(editor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testCustomNumberEditorWithHex() {
+	void customNumberEditorWithHex() {
 		CustomNumberEditor editor = new CustomNumberEditor(Integer.class, false);
 		editor.setAsText("0x" + Integer.toHexString(64));
-		assertEquals(new Integer(64), editor.getValue());
+		assertThat(editor.getValue()).isEqualTo(64);
 	}
 
 	@Test
-	public void testCustomNumberEditorWithEmptyAsNull() {
+	void customNumberEditorWithEmptyAsNull() {
 		CustomNumberEditor editor = new CustomNumberEditor(Integer.class, true);
 		editor.setAsText("5");
-		assertEquals(new Integer(5), editor.getValue());
-		assertEquals("5", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo(5);
+		assertThat(editor.getAsText()).isEqualTo("5");
 		editor.setAsText("");
-		assertEquals(null, editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isNull();
+		assertThat(editor.getAsText()).isEmpty();
 		editor.setValue(null);
-		assertEquals(null, editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isNull();
+		assertThat(editor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testStringTrimmerEditor() {
+	void stringTrimmerEditor() {
 		StringTrimmerEditor editor = new StringTrimmerEditor(false);
 		editor.setAsText("test");
-		assertEquals("test", editor.getValue());
-		assertEquals("test", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo("test");
+		assertThat(editor.getAsText()).isEqualTo("test");
 		editor.setAsText(" test ");
-		assertEquals("test", editor.getValue());
-		assertEquals("test", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo("test");
+		assertThat(editor.getAsText()).isEqualTo("test");
 		editor.setAsText("");
-		assertEquals("", editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo("");
+		assertThat(editor.getAsText()).isEmpty();
 		editor.setValue(null);
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getAsText()).isEmpty();
 		editor.setAsText(null);
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testStringTrimmerEditorWithEmptyAsNull() {
+	void stringTrimmerEditorWithEmptyAsNull() {
 		StringTrimmerEditor editor = new StringTrimmerEditor(true);
 		editor.setAsText("test");
-		assertEquals("test", editor.getValue());
-		assertEquals("test", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo("test");
+		assertThat(editor.getAsText()).isEqualTo("test");
 		editor.setAsText(" test ");
-		assertEquals("test", editor.getValue());
-		assertEquals("test", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo("test");
+		assertThat(editor.getAsText()).isEqualTo("test");
 		editor.setAsText("  ");
-		assertEquals(null, editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isNull();
+		assertThat(editor.getAsText()).isEmpty();
 		editor.setValue(null);
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testStringTrimmerEditorWithCharsToDelete() {
+	void stringTrimmerEditorWithCharsToDelete() {
 		StringTrimmerEditor editor = new StringTrimmerEditor("\r\n\f", false);
 		editor.setAsText("te\ns\ft");
-		assertEquals("test", editor.getValue());
-		assertEquals("test", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo("test");
+		assertThat(editor.getAsText()).isEqualTo("test");
 		editor.setAsText(" test ");
-		assertEquals("test", editor.getValue());
-		assertEquals("test", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo("test");
+		assertThat(editor.getAsText()).isEqualTo("test");
 		editor.setAsText("");
-		assertEquals("", editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo("");
+		assertThat(editor.getAsText()).isEmpty();
 		editor.setValue(null);
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testStringTrimmerEditorWithCharsToDeleteAndEmptyAsNull() {
+	void stringTrimmerEditorWithCharsToDeleteAndEmptyAsNull() {
 		StringTrimmerEditor editor = new StringTrimmerEditor("\r\n\f", true);
 		editor.setAsText("te\ns\ft");
-		assertEquals("test", editor.getValue());
-		assertEquals("test", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo("test");
+		assertThat(editor.getAsText()).isEqualTo("test");
 		editor.setAsText(" test ");
-		assertEquals("test", editor.getValue());
-		assertEquals("test", editor.getAsText());
+		assertThat(editor.getValue()).isEqualTo("test");
+		assertThat(editor.getAsText()).isEqualTo("test");
 		editor.setAsText(" \n\f ");
-		assertEquals(null, editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isNull();
+		assertThat(editor.getAsText()).isEmpty();
 		editor.setValue(null);
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testIndexedPropertiesWithCustomEditorForType() {
+	void indexedPropertiesWithCustomEditorForType() {
 		IndexedTestBean bean = new IndexedTestBean();
 		BeanWrapper bw = new BeanWrapperImpl(bean);
 		bw.registerCustomEditor(String.class, new PropertyEditorSupport() {
@@ -890,20 +845,20 @@ public class CustomEditorTests {
 		TestBean tb3 = ((TestBean) bean.getList().get(1));
 		TestBean tb4 = ((TestBean) bean.getMap().get("key1"));
 		TestBean tb5 = ((TestBean) bean.getMap().get("key2"));
-		assertEquals("name0", tb0.getName());
-		assertEquals("name1", tb1.getName());
-		assertEquals("name2", tb2.getName());
-		assertEquals("name3", tb3.getName());
-		assertEquals("name4", tb4.getName());
-		assertEquals("name5", tb5.getName());
-		assertEquals("name0", bw.getPropertyValue("array[0].name"));
-		assertEquals("name1", bw.getPropertyValue("array[1].name"));
-		assertEquals("name2", bw.getPropertyValue("list[0].name"));
-		assertEquals("name3", bw.getPropertyValue("list[1].name"));
-		assertEquals("name4", bw.getPropertyValue("map[key1].name"));
-		assertEquals("name5", bw.getPropertyValue("map[key2].name"));
-		assertEquals("name4", bw.getPropertyValue("map['key1'].name"));
-		assertEquals("name5", bw.getPropertyValue("map[\"key2\"].name"));
+		assertThat(tb0.getName()).isEqualTo("name0");
+		assertThat(tb1.getName()).isEqualTo("name1");
+		assertThat(tb2.getName()).isEqualTo("name2");
+		assertThat(tb3.getName()).isEqualTo("name3");
+		assertThat(tb4.getName()).isEqualTo("name4");
+		assertThat(tb5.getName()).isEqualTo("name5");
+		assertThat(bw.getPropertyValue("array[0].name")).isEqualTo("name0");
+		assertThat(bw.getPropertyValue("array[1].name")).isEqualTo("name1");
+		assertThat(bw.getPropertyValue("list[0].name")).isEqualTo("name2");
+		assertThat(bw.getPropertyValue("list[1].name")).isEqualTo("name3");
+		assertThat(bw.getPropertyValue("map[key1].name")).isEqualTo("name4");
+		assertThat(bw.getPropertyValue("map[key2].name")).isEqualTo("name5");
+		assertThat(bw.getPropertyValue("map['key1'].name")).isEqualTo("name4");
+		assertThat(bw.getPropertyValue("map[\"key2\"].name")).isEqualTo("name5");
 
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("array[0].name", "name5");
@@ -913,22 +868,22 @@ public class CustomEditorTests {
 		pvs.add("map[key1].name", "name1");
 		pvs.add("map['key2'].name", "name0");
 		bw.setPropertyValues(pvs);
-		assertEquals("prefixname5", tb0.getName());
-		assertEquals("prefixname4", tb1.getName());
-		assertEquals("prefixname3", tb2.getName());
-		assertEquals("prefixname2", tb3.getName());
-		assertEquals("prefixname1", tb4.getName());
-		assertEquals("prefixname0", tb5.getName());
-		assertEquals("prefixname5", bw.getPropertyValue("array[0].name"));
-		assertEquals("prefixname4", bw.getPropertyValue("array[1].name"));
-		assertEquals("prefixname3", bw.getPropertyValue("list[0].name"));
-		assertEquals("prefixname2", bw.getPropertyValue("list[1].name"));
-		assertEquals("prefixname1", bw.getPropertyValue("map[\"key1\"].name"));
-		assertEquals("prefixname0", bw.getPropertyValue("map['key2'].name"));
+		assertThat(tb0.getName()).isEqualTo("prefixname5");
+		assertThat(tb1.getName()).isEqualTo("prefixname4");
+		assertThat(tb2.getName()).isEqualTo("prefixname3");
+		assertThat(tb3.getName()).isEqualTo("prefixname2");
+		assertThat(tb4.getName()).isEqualTo("prefixname1");
+		assertThat(tb5.getName()).isEqualTo("prefixname0");
+		assertThat(bw.getPropertyValue("array[0].name")).isEqualTo("prefixname5");
+		assertThat(bw.getPropertyValue("array[1].name")).isEqualTo("prefixname4");
+		assertThat(bw.getPropertyValue("list[0].name")).isEqualTo("prefixname3");
+		assertThat(bw.getPropertyValue("list[1].name")).isEqualTo("prefixname2");
+		assertThat(bw.getPropertyValue("map[\"key1\"].name")).isEqualTo("prefixname1");
+		assertThat(bw.getPropertyValue("map['key2'].name")).isEqualTo("prefixname0");
 	}
 
 	@Test
-	public void testIndexedPropertiesWithCustomEditorForProperty() {
+	void indexedPropertiesWithCustomEditorForProperty() {
 		IndexedTestBean bean = new IndexedTestBean(false);
 		BeanWrapper bw = new BeanWrapperImpl(bean);
 		bw.registerCustomEditor(String.class, "array.name", new PropertyEditorSupport() {
@@ -957,20 +912,20 @@ public class CustomEditorTests {
 		TestBean tb3 = ((TestBean) bean.getList().get(1));
 		TestBean tb4 = ((TestBean) bean.getMap().get("key1"));
 		TestBean tb5 = ((TestBean) bean.getMap().get("key2"));
-		assertEquals("name0", tb0.getName());
-		assertEquals("name1", tb1.getName());
-		assertEquals("name2", tb2.getName());
-		assertEquals("name3", tb3.getName());
-		assertEquals("name4", tb4.getName());
-		assertEquals("name5", tb5.getName());
-		assertEquals("name0", bw.getPropertyValue("array[0].name"));
-		assertEquals("name1", bw.getPropertyValue("array[1].name"));
-		assertEquals("name2", bw.getPropertyValue("list[0].name"));
-		assertEquals("name3", bw.getPropertyValue("list[1].name"));
-		assertEquals("name4", bw.getPropertyValue("map[key1].name"));
-		assertEquals("name5", bw.getPropertyValue("map[key2].name"));
-		assertEquals("name4", bw.getPropertyValue("map['key1'].name"));
-		assertEquals("name5", bw.getPropertyValue("map[\"key2\"].name"));
+		assertThat(tb0.getName()).isEqualTo("name0");
+		assertThat(tb1.getName()).isEqualTo("name1");
+		assertThat(tb2.getName()).isEqualTo("name2");
+		assertThat(tb3.getName()).isEqualTo("name3");
+		assertThat(tb4.getName()).isEqualTo("name4");
+		assertThat(tb5.getName()).isEqualTo("name5");
+		assertThat(bw.getPropertyValue("array[0].name")).isEqualTo("name0");
+		assertThat(bw.getPropertyValue("array[1].name")).isEqualTo("name1");
+		assertThat(bw.getPropertyValue("list[0].name")).isEqualTo("name2");
+		assertThat(bw.getPropertyValue("list[1].name")).isEqualTo("name3");
+		assertThat(bw.getPropertyValue("map[key1].name")).isEqualTo("name4");
+		assertThat(bw.getPropertyValue("map[key2].name")).isEqualTo("name5");
+		assertThat(bw.getPropertyValue("map['key1'].name")).isEqualTo("name4");
+		assertThat(bw.getPropertyValue("map[\"key2\"].name")).isEqualTo("name5");
 
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("array[0].name", "name5");
@@ -980,22 +935,22 @@ public class CustomEditorTests {
 		pvs.add("map[key1].name", "name1");
 		pvs.add("map['key2'].name", "name0");
 		bw.setPropertyValues(pvs);
-		assertEquals("arrayname5", tb0.getName());
-		assertEquals("arrayname4", tb1.getName());
-		assertEquals("listname3", tb2.getName());
-		assertEquals("listname2", tb3.getName());
-		assertEquals("mapname1", tb4.getName());
-		assertEquals("mapname0", tb5.getName());
-		assertEquals("arrayname5", bw.getPropertyValue("array[0].name"));
-		assertEquals("arrayname4", bw.getPropertyValue("array[1].name"));
-		assertEquals("listname3", bw.getPropertyValue("list[0].name"));
-		assertEquals("listname2", bw.getPropertyValue("list[1].name"));
-		assertEquals("mapname1", bw.getPropertyValue("map[\"key1\"].name"));
-		assertEquals("mapname0", bw.getPropertyValue("map['key2'].name"));
+		assertThat(tb0.getName()).isEqualTo("arrayname5");
+		assertThat(tb1.getName()).isEqualTo("arrayname4");
+		assertThat(tb2.getName()).isEqualTo("listname3");
+		assertThat(tb3.getName()).isEqualTo("listname2");
+		assertThat(tb4.getName()).isEqualTo("mapname1");
+		assertThat(tb5.getName()).isEqualTo("mapname0");
+		assertThat(bw.getPropertyValue("array[0].name")).isEqualTo("arrayname5");
+		assertThat(bw.getPropertyValue("array[1].name")).isEqualTo("arrayname4");
+		assertThat(bw.getPropertyValue("list[0].name")).isEqualTo("listname3");
+		assertThat(bw.getPropertyValue("list[1].name")).isEqualTo("listname2");
+		assertThat(bw.getPropertyValue("map[\"key1\"].name")).isEqualTo("mapname1");
+		assertThat(bw.getPropertyValue("map['key2'].name")).isEqualTo("mapname0");
 	}
 
 	@Test
-	public void testIndexedPropertiesWithIndividualCustomEditorForProperty() {
+	void indexedPropertiesWithIndividualCustomEditorForProperty() {
 		IndexedTestBean bean = new IndexedTestBean(false);
 		BeanWrapper bw = new BeanWrapperImpl(bean);
 		bw.registerCustomEditor(String.class, "array[0].name", new PropertyEditorSupport() {
@@ -1042,20 +997,20 @@ public class CustomEditorTests {
 		TestBean tb3 = ((TestBean) bean.getList().get(1));
 		TestBean tb4 = ((TestBean) bean.getMap().get("key1"));
 		TestBean tb5 = ((TestBean) bean.getMap().get("key2"));
-		assertEquals("name0", tb0.getName());
-		assertEquals("name1", tb1.getName());
-		assertEquals("name2", tb2.getName());
-		assertEquals("name3", tb3.getName());
-		assertEquals("name4", tb4.getName());
-		assertEquals("name5", tb5.getName());
-		assertEquals("name0", bw.getPropertyValue("array[0].name"));
-		assertEquals("name1", bw.getPropertyValue("array[1].name"));
-		assertEquals("name2", bw.getPropertyValue("list[0].name"));
-		assertEquals("name3", bw.getPropertyValue("list[1].name"));
-		assertEquals("name4", bw.getPropertyValue("map[key1].name"));
-		assertEquals("name5", bw.getPropertyValue("map[key2].name"));
-		assertEquals("name4", bw.getPropertyValue("map['key1'].name"));
-		assertEquals("name5", bw.getPropertyValue("map[\"key2\"].name"));
+		assertThat(tb0.getName()).isEqualTo("name0");
+		assertThat(tb1.getName()).isEqualTo("name1");
+		assertThat(tb2.getName()).isEqualTo("name2");
+		assertThat(tb3.getName()).isEqualTo("name3");
+		assertThat(tb4.getName()).isEqualTo("name4");
+		assertThat(tb5.getName()).isEqualTo("name5");
+		assertThat(bw.getPropertyValue("array[0].name")).isEqualTo("name0");
+		assertThat(bw.getPropertyValue("array[1].name")).isEqualTo("name1");
+		assertThat(bw.getPropertyValue("list[0].name")).isEqualTo("name2");
+		assertThat(bw.getPropertyValue("list[1].name")).isEqualTo("name3");
+		assertThat(bw.getPropertyValue("map[key1].name")).isEqualTo("name4");
+		assertThat(bw.getPropertyValue("map[key2].name")).isEqualTo("name5");
+		assertThat(bw.getPropertyValue("map['key1'].name")).isEqualTo("name4");
+		assertThat(bw.getPropertyValue("map[\"key2\"].name")).isEqualTo("name5");
 
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("array[0].name", "name5");
@@ -1065,22 +1020,22 @@ public class CustomEditorTests {
 		pvs.add("map[key1].name", "name1");
 		pvs.add("map['key2'].name", "name0");
 		bw.setPropertyValues(pvs);
-		assertEquals("array0name5", tb0.getName());
-		assertEquals("array1name4", tb1.getName());
-		assertEquals("list0name3", tb2.getName());
-		assertEquals("list1name2", tb3.getName());
-		assertEquals("mapkey1name1", tb4.getName());
-		assertEquals("mapkey2name0", tb5.getName());
-		assertEquals("array0name5", bw.getPropertyValue("array[0].name"));
-		assertEquals("array1name4", bw.getPropertyValue("array[1].name"));
-		assertEquals("list0name3", bw.getPropertyValue("list[0].name"));
-		assertEquals("list1name2", bw.getPropertyValue("list[1].name"));
-		assertEquals("mapkey1name1", bw.getPropertyValue("map[\"key1\"].name"));
-		assertEquals("mapkey2name0", bw.getPropertyValue("map['key2'].name"));
+		assertThat(tb0.getName()).isEqualTo("array0name5");
+		assertThat(tb1.getName()).isEqualTo("array1name4");
+		assertThat(tb2.getName()).isEqualTo("list0name3");
+		assertThat(tb3.getName()).isEqualTo("list1name2");
+		assertThat(tb4.getName()).isEqualTo("mapkey1name1");
+		assertThat(tb5.getName()).isEqualTo("mapkey2name0");
+		assertThat(bw.getPropertyValue("array[0].name")).isEqualTo("array0name5");
+		assertThat(bw.getPropertyValue("array[1].name")).isEqualTo("array1name4");
+		assertThat(bw.getPropertyValue("list[0].name")).isEqualTo("list0name3");
+		assertThat(bw.getPropertyValue("list[1].name")).isEqualTo("list1name2");
+		assertThat(bw.getPropertyValue("map[\"key1\"].name")).isEqualTo("mapkey1name1");
+		assertThat(bw.getPropertyValue("map['key2'].name")).isEqualTo("mapkey2name0");
 	}
 
 	@Test
-	public void testNestedIndexedPropertiesWithCustomEditorForProperty() {
+	void nestedIndexedPropertiesWithCustomEditorForProperty() {
 		IndexedTestBean bean = new IndexedTestBean();
 		TestBean tb0 = bean.getArray()[0];
 		TestBean tb1 = bean.getArray()[1];
@@ -1128,18 +1083,18 @@ public class CustomEditorTests {
 				return ((String) getValue()).substring(4);
 			}
 		});
-		assertEquals("name0", tb0.getName());
-		assertEquals("name1", tb1.getName());
-		assertEquals("name2", tb2.getName());
-		assertEquals("name3", tb3.getName());
-		assertEquals("name4", tb4.getName());
-		assertEquals("name5", tb5.getName());
-		assertEquals("name0", bw.getPropertyValue("array[0].nestedIndexedBean.array[0].name"));
-		assertEquals("name1", bw.getPropertyValue("array[1].nestedIndexedBean.array[1].name"));
-		assertEquals("name2", bw.getPropertyValue("list[0].nestedIndexedBean.list[0].name"));
-		assertEquals("name3", bw.getPropertyValue("list[1].nestedIndexedBean.list[1].name"));
-		assertEquals("name4", bw.getPropertyValue("map[key1].nestedIndexedBean.map[key1].name"));
-		assertEquals("name5", bw.getPropertyValue("map['key2'].nestedIndexedBean.map[\"key2\"].name"));
+		assertThat(tb0.getName()).isEqualTo("name0");
+		assertThat(tb1.getName()).isEqualTo("name1");
+		assertThat(tb2.getName()).isEqualTo("name2");
+		assertThat(tb3.getName()).isEqualTo("name3");
+		assertThat(tb4.getName()).isEqualTo("name4");
+		assertThat(tb5.getName()).isEqualTo("name5");
+		assertThat(bw.getPropertyValue("array[0].nestedIndexedBean.array[0].name")).isEqualTo("name0");
+		assertThat(bw.getPropertyValue("array[1].nestedIndexedBean.array[1].name")).isEqualTo("name1");
+		assertThat(bw.getPropertyValue("list[0].nestedIndexedBean.list[0].name")).isEqualTo("name2");
+		assertThat(bw.getPropertyValue("list[1].nestedIndexedBean.list[1].name")).isEqualTo("name3");
+		assertThat(bw.getPropertyValue("map[key1].nestedIndexedBean.map[key1].name")).isEqualTo("name4");
+		assertThat(bw.getPropertyValue("map['key2'].nestedIndexedBean.map[\"key2\"].name")).isEqualTo("name5");
 
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("array[0].nestedIndexedBean.array[0].name", "name5");
@@ -1149,22 +1104,22 @@ public class CustomEditorTests {
 		pvs.add("map[key1].nestedIndexedBean.map[\"key1\"].name", "name1");
 		pvs.add("map['key2'].nestedIndexedBean.map[key2].name", "name0");
 		bw.setPropertyValues(pvs);
-		assertEquals("arrayname5", tb0.getNestedIndexedBean().getArray()[0].getName());
-		assertEquals("arrayname4", tb1.getNestedIndexedBean().getArray()[1].getName());
-		assertEquals("listname3", ((TestBean) tb2.getNestedIndexedBean().getList().get(0)).getName());
-		assertEquals("listname2", ((TestBean) tb3.getNestedIndexedBean().getList().get(1)).getName());
-		assertEquals("mapname1", ((TestBean) tb4.getNestedIndexedBean().getMap().get("key1")).getName());
-		assertEquals("mapname0", ((TestBean) tb5.getNestedIndexedBean().getMap().get("key2")).getName());
-		assertEquals("arrayname5", bw.getPropertyValue("array[0].nestedIndexedBean.array[0].name"));
-		assertEquals("arrayname4", bw.getPropertyValue("array[1].nestedIndexedBean.array[1].name"));
-		assertEquals("listname3", bw.getPropertyValue("list[0].nestedIndexedBean.list[0].name"));
-		assertEquals("listname2", bw.getPropertyValue("list[1].nestedIndexedBean.list[1].name"));
-		assertEquals("mapname1", bw.getPropertyValue("map['key1'].nestedIndexedBean.map[key1].name"));
-		assertEquals("mapname0", bw.getPropertyValue("map[key2].nestedIndexedBean.map[\"key2\"].name"));
+		assertThat(tb0.getNestedIndexedBean().getArray()[0].getName()).isEqualTo("arrayname5");
+		assertThat(tb1.getNestedIndexedBean().getArray()[1].getName()).isEqualTo("arrayname4");
+		assertThat(((TestBean) tb2.getNestedIndexedBean().getList().get(0)).getName()).isEqualTo("listname3");
+		assertThat(((TestBean) tb3.getNestedIndexedBean().getList().get(1)).getName()).isEqualTo("listname2");
+		assertThat(((TestBean) tb4.getNestedIndexedBean().getMap().get("key1")).getName()).isEqualTo("mapname1");
+		assertThat(((TestBean) tb5.getNestedIndexedBean().getMap().get("key2")).getName()).isEqualTo("mapname0");
+		assertThat(bw.getPropertyValue("array[0].nestedIndexedBean.array[0].name")).isEqualTo("arrayname5");
+		assertThat(bw.getPropertyValue("array[1].nestedIndexedBean.array[1].name")).isEqualTo("arrayname4");
+		assertThat(bw.getPropertyValue("list[0].nestedIndexedBean.list[0].name")).isEqualTo("listname3");
+		assertThat(bw.getPropertyValue("list[1].nestedIndexedBean.list[1].name")).isEqualTo("listname2");
+		assertThat(bw.getPropertyValue("map['key1'].nestedIndexedBean.map[key1].name")).isEqualTo("mapname1");
+		assertThat(bw.getPropertyValue("map[key2].nestedIndexedBean.map[\"key2\"].name")).isEqualTo("mapname0");
 	}
 
 	@Test
-	public void testNestedIndexedPropertiesWithIndexedCustomEditorForProperty() {
+	void nestedIndexedPropertiesWithIndexedCustomEditorForProperty() {
 		IndexedTestBean bean = new IndexedTestBean();
 		TestBean tb0 = bean.getArray()[0];
 		TestBean tb1 = bean.getArray()[1];
@@ -1206,16 +1161,16 @@ public class CustomEditorTests {
 		pvs.add("map[key1].nestedIndexedBean.map[\"key1\"].name", "name1");
 		pvs.add("map['key2'].nestedIndexedBean.map[key2].name", "name0");
 		bw.setPropertyValues(pvs);
-		assertEquals("arrayname5", tb0.getNestedIndexedBean().getArray()[0].getName());
-		assertEquals("name4", tb1.getNestedIndexedBean().getArray()[1].getName());
-		assertEquals("name3", ((TestBean) tb2.getNestedIndexedBean().getList().get(0)).getName());
-		assertEquals("listname2", ((TestBean) tb3.getNestedIndexedBean().getList().get(1)).getName());
-		assertEquals("mapname1", ((TestBean) tb4.getNestedIndexedBean().getMap().get("key1")).getName());
-		assertEquals("name0", ((TestBean) tb5.getNestedIndexedBean().getMap().get("key2")).getName());
+		assertThat(tb0.getNestedIndexedBean().getArray()[0].getName()).isEqualTo("arrayname5");
+		assertThat(tb1.getNestedIndexedBean().getArray()[1].getName()).isEqualTo("name4");
+		assertThat(((TestBean) tb2.getNestedIndexedBean().getList().get(0)).getName()).isEqualTo("name3");
+		assertThat(((TestBean) tb3.getNestedIndexedBean().getList().get(1)).getName()).isEqualTo("listname2");
+		assertThat(((TestBean) tb4.getNestedIndexedBean().getMap().get("key1")).getName()).isEqualTo("mapname1");
+		assertThat(((TestBean) tb5.getNestedIndexedBean().getMap().get("key2")).getName()).isEqualTo("name0");
 	}
 
 	@Test
-	public void testIndexedPropertiesWithDirectAccessAndPropertyEditors() {
+	void indexedPropertiesWithDirectAccessAndPropertyEditors() {
 		IndexedTestBean bean = new IndexedTestBean();
 		BeanWrapper bw = new BeanWrapperImpl(bean);
 		bw.registerCustomEditor(TestBean.class, "array", new PropertyEditorSupport() {
@@ -1260,16 +1215,16 @@ public class CustomEditorTests {
 		pvs.add("map[key1]", "e");
 		pvs.add("map['key2']", "f");
 		bw.setPropertyValues(pvs);
-		assertEquals("arraya", bean.getArray()[0].getName());
-		assertEquals("arrayb", bean.getArray()[1].getName());
-		assertEquals("listc", ((TestBean) bean.getList().get(0)).getName());
-		assertEquals("listd", ((TestBean) bean.getList().get(1)).getName());
-		assertEquals("mape", ((TestBean) bean.getMap().get("key1")).getName());
-		assertEquals("mapf", ((TestBean) bean.getMap().get("key2")).getName());
+		assertThat(bean.getArray()[0].getName()).isEqualTo("arraya");
+		assertThat(bean.getArray()[1].getName()).isEqualTo("arrayb");
+		assertThat(((TestBean) bean.getList().get(0)).getName()).isEqualTo("listc");
+		assertThat(((TestBean) bean.getList().get(1)).getName()).isEqualTo("listd");
+		assertThat(((TestBean) bean.getMap().get("key1")).getName()).isEqualTo("mape");
+		assertThat(((TestBean) bean.getMap().get("key2")).getName()).isEqualTo("mapf");
 	}
 
 	@Test
-	public void testIndexedPropertiesWithDirectAccessAndSpecificPropertyEditors() {
+	void indexedPropertiesWithDirectAccessAndSpecificPropertyEditors() {
 		IndexedTestBean bean = new IndexedTestBean();
 		BeanWrapper bw = new BeanWrapperImpl(bean);
 		bw.registerCustomEditor(TestBean.class, "array[0]", new PropertyEditorSupport() {
@@ -1347,16 +1302,17 @@ public class CustomEditorTests {
 		pvs.add("map[key1]", "e");
 		pvs.add("map['key2']", "f");
 		bw.setPropertyValues(pvs);
-		assertEquals("array0a", bean.getArray()[0].getName());
-		assertEquals("array1b", bean.getArray()[1].getName());
-		assertEquals("list0c", ((TestBean) bean.getList().get(0)).getName());
-		assertEquals("list1d", ((TestBean) bean.getList().get(1)).getName());
-		assertEquals("mapkey1e", ((TestBean) bean.getMap().get("key1")).getName());
-		assertEquals("mapkey2f", ((TestBean) bean.getMap().get("key2")).getName());
+		assertThat(bean.getArray()[0].getName()).isEqualTo("array0a");
+		assertThat(bean.getArray()[1].getName()).isEqualTo("array1b");
+		assertThat(((TestBean) bean.getList().get(0)).getName()).isEqualTo("list0c");
+		assertThat(((TestBean) bean.getList().get(1)).getName()).isEqualTo("list1d");
+		assertThat(((TestBean) bean.getMap().get("key1")).getName()).isEqualTo("mapkey1e");
+		assertThat(((TestBean) bean.getMap().get("key2")).getName()).isEqualTo("mapkey2f");
 	}
 
 	@Test
-	public void testIndexedPropertiesWithListPropertyEditor() {
+	@SuppressWarnings("unchecked")
+	void indexedPropertiesWithListPropertyEditor() {
 		IndexedTestBean bean = new IndexedTestBean();
 		BeanWrapper bw = new BeanWrapperImpl(bean);
 		bw.registerCustomEditor(List.class, "list", new PropertyEditorSupport() {
@@ -1368,30 +1324,31 @@ public class CustomEditorTests {
 			}
 		});
 		bw.setPropertyValue("list", "1");
-		assertEquals("list1", ((TestBean) bean.getList().get(0)).getName());
+		assertThat(((TestBean) bean.getList().get(0)).getName()).isEqualTo("list1");
 		bw.setPropertyValue("list[0]", "test");
-		assertEquals("test", bean.getList().get(0));
+		assertThat(bean.getList()).singleElement().isEqualTo("test");
 	}
 
 	@Test
-	public void testConversionToOldCollections() throws PropertyVetoException {
+	void conversionToOldCollections() {
 		OldCollectionsBean tb = new OldCollectionsBean();
 		BeanWrapper bw = new BeanWrapperImpl(tb);
 		bw.registerCustomEditor(Vector.class, new CustomCollectionEditor(Vector.class));
 		bw.registerCustomEditor(Hashtable.class, new CustomMapEditor(Hashtable.class));
 
 		bw.setPropertyValue("vector", new String[] {"a", "b"});
-		assertEquals(2, tb.getVector().size());
-		assertEquals("a", tb.getVector().get(0));
-		assertEquals("b", tb.getVector().get(1));
+		assertThat(tb.getVector()).hasSize(2);
+		assertThat(tb.getVector()).element(0).isEqualTo("a");
+		assertThat(tb.getVector()).element(1).isEqualTo("b");
 
 		bw.setPropertyValue("hashtable", Collections.singletonMap("foo", "bar"));
-		assertEquals(1, tb.getHashtable().size());
-		assertEquals("bar", tb.getHashtable().get("foo"));
+		assertThat(tb.getHashtable()).hasSize(1);
+		assertThat(tb.getHashtable().get("foo")).isEqualTo("bar");
 	}
 
 	@Test
-	public void testUninitializedArrayPropertyWithCustomEditor() {
+	@SuppressWarnings("unchecked")
+	void uninitializedArrayPropertyWithCustomEditor() {
 		IndexedTestBean bean = new IndexedTestBean(false);
 		BeanWrapper bw = new BeanWrapperImpl(bean);
 		PropertyEditor pe = new CustomNumberEditor(Integer.class, true);
@@ -1399,15 +1356,15 @@ public class CustomEditorTests {
 		TestBean tb = new TestBean();
 		bw.setPropertyValue("list", new ArrayList<>());
 		bw.setPropertyValue("list[0]", tb);
-		assertEquals(tb, bean.getList().get(0));
-		assertEquals(pe, bw.findCustomEditor(int.class, "list.age"));
-		assertEquals(pe, bw.findCustomEditor(null, "list.age"));
-		assertEquals(pe, bw.findCustomEditor(int.class, "list[0].age"));
-		assertEquals(pe, bw.findCustomEditor(null, "list[0].age"));
+		assertThat(bean.getList()).element(0).isEqualTo(tb);
+		assertThat(bw.findCustomEditor(int.class, "list.age")).isEqualTo(pe);
+		assertThat(bw.findCustomEditor(null, "list.age")).isEqualTo(pe);
+		assertThat(bw.findCustomEditor(int.class, "list[0].age")).isEqualTo(pe);
+		assertThat(bw.findCustomEditor(null, "list[0].age")).isEqualTo(pe);
 	}
 
 	@Test
-	public void testArrayToArrayConversion() throws PropertyVetoException {
+	void arrayToArrayConversion() {
 		IndexedTestBean tb = new IndexedTestBean();
 		BeanWrapper bw = new BeanWrapperImpl(tb);
 		bw.registerCustomEditor(TestBean.class, new PropertyEditorSupport() {
@@ -1417,13 +1374,13 @@ public class CustomEditorTests {
 			}
 		});
 		bw.setPropertyValue("array", new String[] {"a", "b"});
-		assertEquals(2, tb.getArray().length);
-		assertEquals("a", tb.getArray()[0].getName());
-		assertEquals("b", tb.getArray()[1].getName());
+		assertThat(tb.getArray()).hasSize(2);
+		assertThat(tb.getArray()[0].getName()).isEqualTo("a");
+		assertThat(tb.getArray()[1].getName()).isEqualTo("b");
 	}
 
 	@Test
-	public void testArrayToStringConversion() throws PropertyVetoException {
+	void arrayToStringConversion() {
 		TestBean tb = new TestBean();
 		BeanWrapper bw = new BeanWrapperImpl(tb);
 		bw.registerCustomEditor(String.class, new PropertyEditorSupport() {
@@ -1432,71 +1389,71 @@ public class CustomEditorTests {
 				setValue("-" + text + "-");
 			}
 		});
-		bw.setPropertyValue("name", new String[] {"a", "b"});
-		assertEquals("-a,b-", tb.getName());
+		bw.setPropertyValue("name", new String[]{"a", "b"});
+		assertThat(tb.getName()).isEqualTo("-a,b-");
 	}
 
 	@Test
-	public void testClassArrayEditorSunnyDay() throws Exception {
+	void classArrayEditorSunnyDay() {
 		ClassArrayEditor classArrayEditor = new ClassArrayEditor();
 		classArrayEditor.setAsText("java.lang.String,java.util.HashMap");
 		Class<?>[] classes = (Class<?>[]) classArrayEditor.getValue();
-		assertEquals(2, classes.length);
-		assertEquals(String.class, classes[0]);
-		assertEquals(HashMap.class, classes[1]);
-		assertEquals("java.lang.String,java.util.HashMap", classArrayEditor.getAsText());
+		assertThat(classes).hasSize(2);
+		assertThat(classes[0]).isEqualTo(String.class);
+		assertThat(classes[1]).isEqualTo(HashMap.class);
+		assertThat(classArrayEditor.getAsText()).isEqualTo("java.lang.String,java.util.HashMap");
 		// ensure setAsText can consume the return value of getAsText
 		classArrayEditor.setAsText(classArrayEditor.getAsText());
 	}
 
 	@Test
-	public void testClassArrayEditorSunnyDayWithArrayTypes() throws Exception {
+	void classArrayEditorSunnyDayWithArrayTypes() {
 		ClassArrayEditor classArrayEditor = new ClassArrayEditor();
 		classArrayEditor.setAsText("java.lang.String[],java.util.Map[],int[],float[][][]");
 		Class<?>[] classes = (Class<?>[]) classArrayEditor.getValue();
-		assertEquals(4, classes.length);
-		assertEquals(String[].class, classes[0]);
-		assertEquals(Map[].class, classes[1]);
-		assertEquals(int[].class, classes[2]);
-		assertEquals(float[][][].class, classes[3]);
-		assertEquals("java.lang.String[],java.util.Map[],int[],float[][][]", classArrayEditor.getAsText());
+		assertThat(classes).hasSize(4);
+		assertThat(classes[0]).isEqualTo(String[].class);
+		assertThat(classes[1]).isEqualTo(Map[].class);
+		assertThat(classes[2]).isEqualTo(int[].class);
+		assertThat(classes[3]).isEqualTo(float[][][].class);
+		assertThat(classArrayEditor.getAsText()).isEqualTo("java.lang.String[],java.util.Map[],int[],float[][][]");
 		// ensure setAsText can consume the return value of getAsText
 		classArrayEditor.setAsText(classArrayEditor.getAsText());
 	}
 
 	@Test
-	public void testClassArrayEditorSetAsTextWithNull() throws Exception {
+	void classArrayEditorSetAsTextWithNull() {
 		ClassArrayEditor editor = new ClassArrayEditor();
 		editor.setAsText(null);
-		assertNull(editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isNull();
+		assertThat(editor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testClassArrayEditorSetAsTextWithEmptyString() throws Exception {
+	void classArrayEditorSetAsTextWithEmptyString() {
 		ClassArrayEditor editor = new ClassArrayEditor();
 		editor.setAsText("");
-		assertNull(editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isNull();
+		assertThat(editor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testClassArrayEditorSetAsTextWithWhitespaceString() throws Exception {
+	void classArrayEditorSetAsTextWithWhitespaceString() {
 		ClassArrayEditor editor = new ClassArrayEditor();
 		editor.setAsText("\n");
-		assertNull(editor.getValue());
-		assertEquals("", editor.getAsText());
+		assertThat(editor.getValue()).isNull();
+		assertThat(editor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testCharsetEditor() throws Exception {
+	void charsetEditor() {
 		CharsetEditor editor = new CharsetEditor();
 		String name = "UTF-8";
 		editor.setAsText(name);
 		Charset charset = Charset.forName(name);
-		assertEquals("Invalid Charset conversion", charset, editor.getValue());
+		assertThat(editor.getValue()).as("Invalid Charset conversion").isEqualTo(charset);
 		editor.setValue(charset);
-		assertEquals("Invalid Charset conversion", name, editor.getAsText());
+		assertThat(editor.getAsText()).as("Invalid Charset conversion").isEqualTo(name);
 	}
 
 

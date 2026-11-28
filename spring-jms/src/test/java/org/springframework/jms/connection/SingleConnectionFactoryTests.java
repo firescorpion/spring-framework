@@ -1,47 +1,46 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.connection;
 
-import javax.jms.Connection;
-import javax.jms.ConnectionFactory;
-import javax.jms.ExceptionListener;
-import javax.jms.JMSException;
-import javax.jms.QueueConnection;
-import javax.jms.QueueConnectionFactory;
-import javax.jms.QueueSession;
-import javax.jms.Session;
-import javax.jms.TopicConnection;
-import javax.jms.TopicConnectionFactory;
-import javax.jms.TopicSession;
+import java.lang.reflect.Field;
+import java.util.concurrent.atomic.AtomicInteger;
 
-import org.junit.Test;
+import jakarta.jms.Connection;
+import jakarta.jms.ConnectionFactory;
+import jakarta.jms.ExceptionListener;
+import jakarta.jms.JMSException;
+import jakarta.jms.QueueConnection;
+import jakarta.jms.QueueConnectionFactory;
+import jakarta.jms.QueueSession;
+import jakarta.jms.Session;
+import jakarta.jms.TopicConnection;
+import jakarta.jms.TopicConnectionFactory;
+import jakarta.jms.TopicSession;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import org.springframework.util.ReflectionUtils;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 /**
  * @author Juergen Hoeller
  * @since 26.07.2004
  */
-public class SingleConnectionFactoryTests {
+class SingleConnectionFactoryTests {
 
 	@Test
-	public void testWithConnection() throws JMSException {
-		Connection con = mock(Connection.class);
+	void withConnection() throws JMSException {
+		Connection con = mock();
 
 		SingleConnectionFactory scf = new SingleConnectionFactory(con);
 		Connection con1 = scf.createConnection();
@@ -61,8 +60,8 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testWithQueueConnection() throws JMSException {
-		Connection con = mock(QueueConnection.class);
+	void withQueueConnection() throws JMSException {
+		QueueConnection con = mock();
 
 		SingleConnectionFactory scf = new SingleConnectionFactory(con);
 		QueueConnection con1 = scf.createQueueConnection();
@@ -82,8 +81,22 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testWithTopicConnection() throws JMSException {
-		Connection con = mock(TopicConnection.class);
+	void startAfterFailedStart() throws JMSException {
+		Connection con = mock();
+		willThrow(new JMSException("not yet")).willDoNothing().given(con).start();
+
+		SingleConnectionFactory scf = new SingleConnectionFactory(con);
+		Connection con1 = scf.createConnection();
+		assertThatExceptionOfType(JMSException.class).isThrownBy(con1::start);
+		con1.start();
+		scf.destroy();
+
+		verify(con, times(2)).start();
+	}
+
+	@Test
+	void withTopicConnection() throws JMSException {
+		TopicConnection con = mock();
 
 		SingleConnectionFactory scf = new SingleConnectionFactory(con);
 		TopicConnection con1 = scf.createTopicConnection();
@@ -103,9 +116,9 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testWithConnectionFactory() throws JMSException {
-		ConnectionFactory cf = mock(ConnectionFactory.class);
-		Connection con = mock(Connection.class);
+	void withConnectionFactory() throws JMSException {
+		ConnectionFactory cf = mock();
+		Connection con = mock();
 
 		given(cf.createConnection()).willReturn(con);
 
@@ -125,9 +138,9 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testWithQueueConnectionFactoryAndJms11Usage() throws JMSException {
-		QueueConnectionFactory cf = mock(QueueConnectionFactory.class);
-		QueueConnection con = mock(QueueConnection.class);
+	void withQueueConnectionFactoryAndJms11Usage() throws JMSException {
+		QueueConnectionFactory cf = mock();
+		QueueConnection con = mock();
 
 		given(cf.createConnection()).willReturn(con);
 
@@ -147,9 +160,9 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testWithQueueConnectionFactoryAndJms102Usage() throws JMSException {
-		QueueConnectionFactory cf = mock(QueueConnectionFactory.class);
-		QueueConnection con = mock(QueueConnection.class);
+	void withQueueConnectionFactoryAndJms102Usage() throws JMSException {
+		QueueConnectionFactory cf = mock();
+		QueueConnection con = mock();
 
 		given(cf.createQueueConnection()).willReturn(con);
 
@@ -169,9 +182,9 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testWithTopicConnectionFactoryAndJms11Usage() throws JMSException {
-		TopicConnectionFactory cf = mock(TopicConnectionFactory.class);
-		TopicConnection con = mock(TopicConnection.class);
+	void withTopicConnectionFactoryAndJms11Usage() throws JMSException {
+		TopicConnectionFactory cf = mock();
+		TopicConnection con = mock();
 
 		given(cf.createConnection()).willReturn(con);
 
@@ -191,9 +204,9 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testWithTopicConnectionFactoryAndJms102Usage() throws JMSException {
-		TopicConnectionFactory cf = mock(TopicConnectionFactory.class);
-		TopicConnection con = mock(TopicConnection.class);
+	void withTopicConnectionFactoryAndJms102Usage() throws JMSException {
+		TopicConnectionFactory cf = mock();
+		TopicConnection con = mock();
 
 		given(cf.createTopicConnection()).willReturn(con);
 
@@ -213,8 +226,8 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testWithConnectionAggregatedStartStop() throws JMSException {
-		Connection con = mock(Connection.class);
+	void withConnectionAggregatedStartStop() throws JMSException {
+		Connection con = mock();
 
 		SingleConnectionFactory scf = new SingleConnectionFactory(con);
 		Connection con1 = scf.createConnection();
@@ -245,9 +258,9 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testWithConnectionFactoryAndClientId() throws JMSException {
-		ConnectionFactory cf = mock(ConnectionFactory.class);
-		Connection con = mock(Connection.class);
+	void withConnectionFactoryAndClientId() throws JMSException {
+		ConnectionFactory cf = mock();
+		Connection con = mock();
 		given(cf.createConnection()).willReturn(con);
 
 		SingleConnectionFactory scf = new SingleConnectionFactory(cf);
@@ -268,9 +281,9 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testWithConnectionFactoryAndExceptionListener() throws JMSException {
-		ConnectionFactory cf = mock(ConnectionFactory.class);
-		Connection con = mock(Connection.class);
+	void withConnectionFactoryAndExceptionListener() throws JMSException {
+		ConnectionFactory cf = mock();
+		Connection con = mock();
 
 		ExceptionListener listener = new ChainedExceptionListener();
 		given(cf.createConnection()).willReturn(con);
@@ -279,7 +292,7 @@ public class SingleConnectionFactoryTests {
 		SingleConnectionFactory scf = new SingleConnectionFactory(cf);
 		scf.setExceptionListener(listener);
 		Connection con1 = scf.createConnection();
-		assertEquals(listener, con1.getExceptionListener());
+		assertThat(con1.getExceptionListener()).isEqualTo(listener);
 		con1.start();
 		con1.stop();
 		con1.close();
@@ -296,28 +309,28 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testWithConnectionFactoryAndReconnectOnException() throws JMSException {
-		ConnectionFactory cf = mock(ConnectionFactory.class);
+	void withConnectionFactoryAndReconnectOnException() throws JMSException {
+		ConnectionFactory cf = mock();
 		TestConnection con = new TestConnection();
 		given(cf.createConnection()).willReturn(con);
 
 		SingleConnectionFactory scf = new SingleConnectionFactory(cf);
 		scf.setReconnectOnException(true);
 		Connection con1 = scf.createConnection();
-		assertNull(con1.getExceptionListener());
+		assertThat(con1.getExceptionListener()).isNull();
 		con1.start();
 		con.getExceptionListener().onException(new JMSException(""));
 		Connection con2 = scf.createConnection();
 		con2.start();
 		scf.destroy();  // should trigger actual close
 
-		assertEquals(2, con.getStartCount());
-		assertEquals(2, con.getCloseCount());
+		assertThat(con.getStartCount()).isEqualTo(2);
+		assertThat(con.getCloseCount()).isEqualTo(2);
 	}
 
 	@Test
-	public void testWithConnectionFactoryAndExceptionListenerAndReconnectOnException() throws JMSException {
-		ConnectionFactory cf = mock(ConnectionFactory.class);
+	void withConnectionFactoryAndExceptionListenerAndReconnectOnException() throws JMSException {
+		ConnectionFactory cf = mock();
 		TestConnection con = new TestConnection();
 		given(cf.createConnection()).willReturn(con);
 
@@ -326,21 +339,120 @@ public class SingleConnectionFactoryTests {
 		scf.setExceptionListener(listener);
 		scf.setReconnectOnException(true);
 		Connection con1 = scf.createConnection();
-		assertSame(listener, con1.getExceptionListener());
+		assertThat(con1.getExceptionListener()).isSameAs(listener);
 		con1.start();
 		con.getExceptionListener().onException(new JMSException(""));
 		Connection con2 = scf.createConnection();
 		con2.start();
 		scf.destroy();  // should trigger actual close
 
-		assertEquals(2, con.getStartCount());
-		assertEquals(2, con.getCloseCount());
-		assertEquals(1, listener.getCount());
+		assertThat(con.getStartCount()).isEqualTo(2);
+		assertThat(con.getCloseCount()).isEqualTo(2);
+		assertThat(listener.getCount()).isEqualTo(1);
 	}
 
 	@Test
-	public void testWithConnectionFactoryAndLocalExceptionListenerWithCleanup() throws JMSException {
+	void withConnectionFactoryAndExceptionListenerAndReconnectOnExceptionWithJMSException() throws Exception {
+		// Throws JMSException on setExceptionListener() method, but only at the first time
+		class FailingTestConnection extends TestConnection {
+			private int setExceptionListenerInvocationCounter;
+
+			@Override
+			public void setExceptionListener(ExceptionListener exceptionListener) throws JMSException {
+				setExceptionListenerInvocationCounter++;
+				// Throw JMSException on first invocation
+				if (setExceptionListenerInvocationCounter == 1) {
+					throw new JMSException("Test JMSException (setExceptionListener())");
+				}
+				super.setExceptionListener(exceptionListener);
+			}
+		}
+
+		// Prepare base JMS ConnectionFactory
+		// - createConnection(1st) -> TestConnection,
+		// - createConnection(2nd and next) -> FailingTestConnection
+		FailingTestConnection failingCon = new FailingTestConnection();
+		AtomicInteger createConnectionMethodCounter = new AtomicInteger();
 		ConnectionFactory cf = mock(ConnectionFactory.class);
+		given(cf.createConnection()).willAnswer(invocation -> {
+			int methodInvocationCounter = createConnectionMethodCounter.incrementAndGet();
+			return (methodInvocationCounter >= 4 ? failingCon : new TestConnection());
+		});
+
+		// Prepare SingleConnectionFactory (setReconnectOnException())
+		// - internal connection exception listener should be registered
+		SingleConnectionFactory scf = new SingleConnectionFactory(cf);
+		scf.setReconnectOnException(true);
+		Field conField = ReflectionUtils.findField(SingleConnectionFactory.class, "connection");
+		conField.setAccessible(true);
+		assertThat(scf.isRunning()).isFalse();
+
+		// Get connection (1st)
+		Connection con1 = scf.getConnection();
+		assertThat(createConnectionMethodCounter.get()).isEqualTo(1);
+		assertThat(con1.getExceptionListener()).isNotNull();
+		assertThat(con1).isSameAs(conField.get(scf));
+		assertThat(scf.isRunning()).isTrue();
+
+		// Get connection again, the same should be returned (shared connection till some problem)
+		Connection con2 = scf.getConnection();
+		assertThat(createConnectionMethodCounter.get()).isEqualTo(1);
+		assertThat(con2.getExceptionListener()).isNotNull();
+		assertThat(con2).isSameAs(con1);
+		assertThat(scf.isRunning()).isTrue();
+
+		// Explicit stop should reset connection
+		scf.stop();
+		assertThat(conField.get(scf)).isNull();
+		assertThat(scf.isRunning()).isFalse();
+		Connection con3 = scf.getConnection();
+		assertThat(createConnectionMethodCounter.get()).isEqualTo(2);
+		assertThat(con3.getExceptionListener()).isNotNull();
+		assertThat(con3).isNotSameAs(con2);
+		assertThat(scf.isRunning()).isTrue();
+
+		// Explicit stop-and-restart should refresh connection
+		scf.stop();
+		assertThat(conField.get(scf)).isNull();
+		assertThat(scf.isRunning()).isFalse();
+		scf.start();
+		assertThat(scf.isRunning()).isTrue();
+		assertThat(conField.get(scf)).isNotNull();
+		Connection con4 = scf.getConnection();
+		assertThat(createConnectionMethodCounter.get()).isEqualTo(3);
+		assertThat(con4.getExceptionListener()).isNotNull();
+		assertThat(con4).isNotSameAs(con3);
+
+		// Invoke reset connection to simulate problem with connection
+		// - SCF exception listener should be invoked -> connection should be set to null
+		// - next attempt to invoke getConnection() must create new connection
+		scf.resetConnection();
+		assertThat(conField.get(scf)).isNull();
+
+		// Attempt to get connection again
+		// - JMSException should be returned from FailingTestConnection
+		// - connection should be still null (no new connection without exception listener like before fix)
+		assertThatExceptionOfType(JMSException.class).isThrownBy(() -> scf.getConnection());
+		assertThat(createConnectionMethodCounter.get()).isEqualTo(4);
+		assertThat(conField.get(scf)).isNull();
+
+		// Attempt to get connection again -> FailingTestConnection should be returned
+		// - no JMSException is thrown, exception listener should be present
+		Connection con5 = scf.getConnection();
+		assertThat(createConnectionMethodCounter.get()).isEqualTo(5);
+		assertThat(con5).isNotNull();
+		assertThat(con5).isSameAs(failingCon);
+		assertThat(con5.getExceptionListener()).isNotNull();
+		assertThat(con5).isNotSameAs(con4);
+
+		scf.destroy();
+		assertThat(conField.get(scf)).isNull();
+		assertThat(scf.isRunning()).isFalse();
+	}
+
+	@Test
+	void withConnectionFactoryAndLocalExceptionListenerWithCleanup() throws JMSException {
+		ConnectionFactory cf = mock();
 		TestConnection con = new TestConnection();
 		given(cf.createConnection()).willReturn(con);
 
@@ -358,10 +470,10 @@ public class SingleConnectionFactoryTests {
 		scf.setExceptionListener(listener0);
 		Connection con1 = scf.createConnection();
 		con1.setExceptionListener(listener1);
-		assertSame(listener1, con1.getExceptionListener());
+		assertThat(con1.getExceptionListener()).isSameAs(listener1);
 		Connection con2 = scf.createConnection();
 		con2.setExceptionListener(listener2);
-		assertSame(listener2, con2.getExceptionListener());
+		assertThat(con2.getExceptionListener()).isSameAs(listener2);
 		con.getExceptionListener().onException(new JMSException(""));
 		con2.close();
 		con.getExceptionListener().onException(new JMSException(""));
@@ -369,16 +481,16 @@ public class SingleConnectionFactoryTests {
 		con.getExceptionListener().onException(new JMSException(""));
 		scf.destroy();  // should trigger actual close
 
-		assertEquals(0, con.getStartCount());
-		assertEquals(1, con.getCloseCount());
-		assertEquals(3, listener0.getCount());
-		assertEquals(2, listener1.getCount());
-		assertEquals(1, listener2.getCount());
+		assertThat(con.getStartCount()).isEqualTo(0);
+		assertThat(con.getCloseCount()).isEqualTo(1);
+		assertThat(listener0.getCount()).isEqualTo(3);
+		assertThat(listener1.getCount()).isEqualTo(2);
+		assertThat(listener2.getCount()).isEqualTo(1);
 	}
 
 	@Test
-	public void testWithConnectionFactoryAndLocalExceptionListenerWithReconnect() throws JMSException {
-		ConnectionFactory cf = mock(ConnectionFactory.class);
+	void withConnectionFactoryAndLocalExceptionListenerWithReconnect() throws JMSException {
+		ConnectionFactory cf = mock();
 		TestConnection con = new TestConnection();
 		given(cf.createConnection()).willReturn(con);
 
@@ -391,11 +503,11 @@ public class SingleConnectionFactoryTests {
 		scf.setExceptionListener(listener0);
 		Connection con1 = scf.createConnection();
 		con1.setExceptionListener(listener1);
-		assertSame(listener1, con1.getExceptionListener());
+		assertThat(con1.getExceptionListener()).isSameAs(listener1);
 		con1.start();
 		Connection con2 = scf.createConnection();
 		con2.setExceptionListener(listener2);
-		assertSame(listener2, con2.getExceptionListener());
+		assertThat(con2.getExceptionListener()).isSameAs(listener2);
 		con.getExceptionListener().onException(new JMSException(""));
 		con2.close();
 		con1.getMetaData();
@@ -403,19 +515,19 @@ public class SingleConnectionFactoryTests {
 		con1.close();
 		scf.destroy();  // should trigger actual close
 
-		assertEquals(2, con.getStartCount());
-		assertEquals(2, con.getCloseCount());
-		assertEquals(2, listener0.getCount());
-		assertEquals(2, listener1.getCount());
-		assertEquals(1, listener2.getCount());
+		assertThat(con.getStartCount()).isEqualTo(2);
+		assertThat(con.getCloseCount()).isEqualTo(2);
+		assertThat(listener0.getCount()).isEqualTo(2);
+		assertThat(listener1.getCount()).isEqualTo(2);
+		assertThat(listener2.getCount()).isEqualTo(1);
 	}
 
 	@Test
-	public void testCachingConnectionFactory() throws JMSException {
-		ConnectionFactory cf = mock(ConnectionFactory.class);
-		Connection con = mock(Connection.class);
-		Session txSession = mock(Session.class);
-		Session nonTxSession = mock(Session.class);
+	void cachingConnectionFactory() throws JMSException {
+		ConnectionFactory cf = mock();
+		Connection con = mock();
+		Session txSession = mock();
+		Session nonTxSession = mock();
 
 		given(cf.createConnection()).willReturn(con);
 		given(con.createSession(true, Session.AUTO_ACKNOWLEDGE)).willReturn(txSession);
@@ -451,11 +563,11 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testCachingConnectionFactoryWithQueueConnectionFactoryAndJms102Usage() throws JMSException {
-		QueueConnectionFactory cf = mock(QueueConnectionFactory.class);
-		QueueConnection con = mock(QueueConnection.class);
-		QueueSession txSession = mock(QueueSession.class);
-		QueueSession nonTxSession = mock(QueueSession.class);
+	void cachingConnectionFactoryWithQueueConnectionFactoryAndJms102Usage() throws JMSException {
+		QueueConnectionFactory cf = mock();
+		QueueConnection con = mock();
+		QueueSession txSession = mock();
+		QueueSession nonTxSession = mock();
 
 		given(cf.createQueueConnection()).willReturn(con);
 		given(con.createQueueSession(true, Session.AUTO_ACKNOWLEDGE)).willReturn(txSession);
@@ -491,11 +603,11 @@ public class SingleConnectionFactoryTests {
 	}
 
 	@Test
-	public void testCachingConnectionFactoryWithTopicConnectionFactoryAndJms102Usage() throws JMSException {
-		TopicConnectionFactory cf = mock(TopicConnectionFactory.class);
-		TopicConnection con = mock(TopicConnection.class);
-		TopicSession txSession = mock(TopicSession.class);
-		TopicSession nonTxSession = mock(TopicSession.class);
+	void cachingConnectionFactoryWithTopicConnectionFactoryAndJms102Usage() throws JMSException {
+		TopicConnectionFactory cf = mock();
+		TopicConnection con = mock();
+		TopicSession txSession = mock();
+		TopicSession nonTxSession = mock();
 
 		given(cf.createTopicConnection()).willReturn(con);
 		given(con.createTopicSession(true, Session.AUTO_ACKNOWLEDGE)).willReturn(txSession);

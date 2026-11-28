@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.messaging.core;
@@ -21,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanFactory;
@@ -35,41 +25,61 @@ import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.util.Assert;
 
 /**
- * A messaging template that resolves destinations names to {@link MessageChannel}'s
+ * A messaging template that resolves a destination name to a {@link MessageChannel}
  * to send and receive messages from.
  *
  * @author Mark Fisher
  * @author Rossen Stoyanchev
+ * @author Gary Russell
  * @since 4.0
  */
 public class GenericMessagingTemplate extends AbstractDestinationResolvingMessagingTemplate<MessageChannel>
 		implements BeanFactoryAware {
 
+	/**
+	 * The default header key used for a send timeout.
+	 */
+	public static final String DEFAULT_SEND_TIMEOUT_HEADER = "sendTimeout";
+
+	/**
+	 * The default header key used for a receive timeout.
+	 */
+	public static final String DEFAULT_RECEIVE_TIMEOUT_HEADER = "receiveTimeout";
+
 	private volatile long sendTimeout = -1;
 
 	private volatile long receiveTimeout = -1;
 
-	private volatile boolean throwExceptionOnLateReply = false;
+	private String sendTimeoutHeader = DEFAULT_SEND_TIMEOUT_HEADER;
+
+	private String receiveTimeoutHeader = DEFAULT_RECEIVE_TIMEOUT_HEADER;
+
+	private volatile boolean throwExceptionOnLateReply;
 
 
 	/**
-	 * Configure the timeout value to use for send operations.
+	 * Configure the default timeout value to use for send operations.
+	 * May be overridden for individual messages.
 	 * @param sendTimeout the send timeout in milliseconds
+	 * @see #setSendTimeoutHeader(String)
 	 */
 	public void setSendTimeout(long sendTimeout) {
 		this.sendTimeout = sendTimeout;
 	}
 
 	/**
-	 * Return the configured send operation timeout value.
+	 * Return the configured default send operation timeout value.
 	 */
 	public long getSendTimeout() {
 		return this.sendTimeout;
 	}
 
 	/**
-	 * Configure the timeout value to use for receive operations.
+	 * Configure the default timeout value to use for receive operations.
+	 * May be overridden for individual messages when using sendAndReceive
+	 * operations.
 	 * @param receiveTimeout the receive timeout in milliseconds
+	 * @see #setReceiveTimeoutHeader(String)
 	 */
 	public void setReceiveTimeout(long receiveTimeout) {
 		this.receiveTimeout = receiveTimeout;
@@ -80,6 +90,44 @@ public class GenericMessagingTemplate extends AbstractDestinationResolvingMessag
 	 */
 	public long getReceiveTimeout() {
 		return this.receiveTimeout;
+	}
+
+	/**
+	 * Set the name of the header used to determine the send timeout (if present).
+	 * Default {@value #DEFAULT_SEND_TIMEOUT_HEADER}.
+	 * <p>The header is removed before sending the message to avoid propagation.
+	 * @since 5.0
+	 */
+	public void setSendTimeoutHeader(String sendTimeoutHeader) {
+		Assert.notNull(sendTimeoutHeader, "'sendTimeoutHeader' cannot be null");
+		this.sendTimeoutHeader = sendTimeoutHeader;
+	}
+
+	/**
+	 * Return the configured send-timeout header.
+	 * @since 5.0
+	 */
+	public String getSendTimeoutHeader() {
+		return this.sendTimeoutHeader;
+	}
+
+	/**
+	 * Set the name of the header used to determine the send timeout (if present).
+	 * Default {@value #DEFAULT_RECEIVE_TIMEOUT_HEADER}.
+	 * The header is removed before sending the message to avoid propagation.
+	 * @since 5.0
+	 */
+	public void setReceiveTimeoutHeader(String receiveTimeoutHeader) {
+		Assert.notNull(receiveTimeoutHeader, "'receiveTimeoutHeader' cannot be null");
+		this.receiveTimeoutHeader = receiveTimeoutHeader;
+	}
+
+	/**
+	 * Return the configured receive-timeout header.
+	 * @since 5.0
+	 */
+	public String getReceiveTimeoutHeader() {
+		return this.receiveTimeoutHeader;
 	}
 
 	/**
@@ -104,15 +152,28 @@ public class GenericMessagingTemplate extends AbstractDestinationResolvingMessag
 
 	@Override
 	protected final void doSend(MessageChannel channel, Message<?> message) {
+		doSend(channel, message, sendTimeout(message));
+	}
+
+	protected final void doSend(MessageChannel channel, Message<?> message, long timeout) {
 		Assert.notNull(channel, "MessageChannel is required");
 
+		Message<?> messageToSend = message;
 		MessageHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, MessageHeaderAccessor.class);
 		if (accessor != null && accessor.isMutable()) {
+			accessor.removeHeader(this.sendTimeoutHeader);
+			accessor.removeHeader(this.receiveTimeoutHeader);
 			accessor.setImmutable();
 		}
+		else if (message.getHeaders().containsKey(this.sendTimeoutHeader) ||
+				message.getHeaders().containsKey(this.receiveTimeoutHeader)) {
+			messageToSend = MessageBuilder.fromMessage(message)
+					.setHeader(this.sendTimeoutHeader, null)
+					.setHeader(this.receiveTimeoutHeader, null)
+					.build();
+		}
 
-		long timeout = this.sendTimeout;
-		boolean sent = (timeout >= 0 ? channel.send(message, timeout) : channel.send(message));
+		boolean sent = (timeout >= 0 ? channel.send(messageToSend, timeout) : channel.send(messageToSend));
 
 		if (!sent) {
 			throw new MessageDeliveryException(message,
@@ -121,40 +182,49 @@ public class GenericMessagingTemplate extends AbstractDestinationResolvingMessag
 	}
 
 	@Override
-	protected final Message<?> doReceive(MessageChannel channel) {
+	protected final @Nullable Message<?> doReceive(MessageChannel channel) {
+		return doReceive(channel, this.receiveTimeout);
+	}
+
+	protected final @Nullable Message<?> doReceive(MessageChannel channel, long timeout) {
 		Assert.notNull(channel, "MessageChannel is required");
-		Assert.state(channel instanceof PollableChannel, "A PollableChannel is required to receive messages");
+		if (!(channel instanceof PollableChannel pollableChannel)) {
+			throw new IllegalStateException("A PollableChannel is required to receive messages");
+		}
 
-		long timeout = this.receiveTimeout;
-		Message<?> message = (timeout >= 0 ?
-				((PollableChannel) channel).receive(timeout) : ((PollableChannel) channel).receive());
+		Message<?> message = (timeout >= 0 ? pollableChannel.receive(timeout) : pollableChannel.receive());
 
-		if (message == null && this.logger.isTraceEnabled()) {
-			this.logger.trace("Failed to receive message from channel '" + channel + "' within timeout: " + timeout);
+		if (message == null && logger.isTraceEnabled()) {
+			logger.trace("Failed to receive message from channel '" + channel + "' within timeout: " + timeout);
 		}
 
 		return message;
 	}
 
 	@Override
-	protected final Message<?> doSendAndReceive(MessageChannel channel, Message<?> requestMessage) {
+	protected final @Nullable Message<?> doSendAndReceive(MessageChannel channel, Message<?> requestMessage) {
 		Assert.notNull(channel, "'channel' is required");
 		Object originalReplyChannelHeader = requestMessage.getHeaders().getReplyChannel();
 		Object originalErrorChannelHeader = requestMessage.getHeaders().getErrorChannel();
 
-		TemporaryReplyChannel tempReplyChannel = new TemporaryReplyChannel();
-		requestMessage = MessageBuilder.fromMessage(requestMessage).setReplyChannel(tempReplyChannel).
-				setErrorChannel(tempReplyChannel).build();
+		long sendTimeout = sendTimeout(requestMessage);
+		long receiveTimeout = receiveTimeout(requestMessage);
+
+		TemporaryReplyChannel tempReplyChannel = new TemporaryReplyChannel(this.throwExceptionOnLateReply);
+		requestMessage = MessageBuilder.fromMessage(requestMessage).setReplyChannel(tempReplyChannel)
+				.setHeader(this.sendTimeoutHeader, null)
+				.setHeader(this.receiveTimeoutHeader, null)
+				.setErrorChannel(tempReplyChannel).build();
 
 		try {
-			doSend(channel, requestMessage);
+			doSend(channel, requestMessage, sendTimeout);
 		}
 		catch (RuntimeException ex) {
 			tempReplyChannel.setSendFailed(true);
 			throw ex;
 		}
 
-		Message<?> replyMessage = this.doReceive(tempReplyChannel);
+		Message<?> replyMessage = this.doReceive(tempReplyChannel, receiveTimeout);
 		if (replyMessage != null) {
 			replyMessage = MessageBuilder.fromMessage(replyMessage)
 					.setHeader(MessageHeaders.REPLY_CHANNEL, originalReplyChannelHeader)
@@ -165,17 +235,41 @@ public class GenericMessagingTemplate extends AbstractDestinationResolvingMessag
 		return replyMessage;
 	}
 
+	private long sendTimeout(Message<?> requestMessage) {
+		Long sendTimeout = headerToLong(requestMessage.getHeaders().get(this.sendTimeoutHeader));
+		return (sendTimeout != null ? sendTimeout : this.sendTimeout);
+	}
+
+	private long receiveTimeout(Message<?> requestMessage) {
+		Long receiveTimeout = headerToLong(requestMessage.getHeaders().get(this.receiveTimeoutHeader));
+		return (receiveTimeout != null ? receiveTimeout : this.receiveTimeout);
+	}
+
+	private @Nullable Long headerToLong(@Nullable Object headerValue) {
+		if (headerValue instanceof Number number) {
+			return number.longValue();
+		}
+		else if (headerValue instanceof String text) {
+			return Long.parseLong(text);
+		}
+		else {
+			return null;
+		}
+	}
+
 
 	/**
 	 * A temporary channel for receiving a single reply message.
 	 */
-	private class TemporaryReplyChannel implements PollableChannel {
+	private static final class TemporaryReplyChannel implements PollableChannel {
 
 		private final Log logger = LogFactory.getLog(TemporaryReplyChannel.class);
 
 		private final CountDownLatch replyLatch = new CountDownLatch(1);
 
-		private volatile Message<?> replyMessage;
+		private final boolean throwExceptionOnLateReply;
+
+		private volatile @Nullable Message<?> replyMessage;
 
 		private volatile boolean hasReceived;
 
@@ -183,24 +277,28 @@ public class GenericMessagingTemplate extends AbstractDestinationResolvingMessag
 
 		private volatile boolean hasSendFailed;
 
+		TemporaryReplyChannel(boolean throwExceptionOnLateReply) {
+			this.throwExceptionOnLateReply = throwExceptionOnLateReply;
+		}
+
 		public void setSendFailed(boolean hasSendError) {
 			this.hasSendFailed = hasSendError;
 		}
 
 		@Override
-		public Message<?> receive() {
+		public @Nullable Message<?> receive() {
 			return this.receive(-1);
 		}
 
 		@Override
-		public Message<?> receive(long timeout) {
+		public @Nullable Message<?> receive(long timeout) {
 			try {
-				if (GenericMessagingTemplate.this.receiveTimeout < 0) {
+				if (timeout < 0) {
 					this.replyLatch.await();
 					this.hasReceived = true;
 				}
 				else {
-					if (this.replyLatch.await(GenericMessagingTemplate.this.receiveTimeout, TimeUnit.MILLISECONDS)) {
+					if (this.replyLatch.await(timeout, TimeUnit.MILLISECONDS)) {
 						this.hasReceived = true;
 					}
 					else {
@@ -239,9 +337,9 @@ public class GenericMessagingTemplate extends AbstractDestinationResolvingMessag
 
 			if (errorDescription != null) {
 				if (logger.isWarnEnabled()) {
-					logger.warn(errorDescription + ":" + message);
+					logger.warn(errorDescription + ": " + message);
 				}
-				if (GenericMessagingTemplate.this.throwExceptionOnLateReply) {
+				if (this.throwExceptionOnLateReply) {
 					throw new MessageDeliveryException(message, errorDescription);
 				}
 			}

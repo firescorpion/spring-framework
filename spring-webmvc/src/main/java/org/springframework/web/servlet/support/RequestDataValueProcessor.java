@@ -1,23 +1,14 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.support;
 
 import java.util.Map;
-import javax.servlet.http.HttpServletRequest;
+
+import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A contract for inspecting and potentially modifying request data values such
@@ -49,19 +40,19 @@ public interface RequestDataValueProcessor {
 	/**
 	 * Invoked when a form field value is rendered.
 	 * @param request the current request
-	 * @param name the form field name
+	 * @param name the form field name (if any)
 	 * @param value the form field value
 	 * @param type the form field type ("text", "hidden", etc.)
 	 * @return the form field value to use, possibly modified
 	 */
-	String processFormFieldValue(HttpServletRequest request, String name, String value, String type);
+	String processFormFieldValue(HttpServletRequest request, @Nullable String name, String value, String type);
 
 	/**
 	 * Invoked after all form fields have been rendered.
 	 * @param request the current request
-	 * @return additional hidden form fields to be added, or {@code null}
+	 * @return additional hidden form fields to be added, or {@code null} if none
 	 */
-	Map<String, String> getExtraHiddenFields(HttpServletRequest request);
+	@Nullable Map<String, String> getExtraHiddenFields(HttpServletRequest request);
 
 	/**
 	 * Invoked when a URL is about to be rendered or redirected to.

@@ -1,137 +1,143 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.aop.support;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.aop.framework.Advised;
 import org.springframework.aop.framework.ProxyFactory;
-import org.springframework.tests.aop.interceptor.NopInterceptor;
-import org.springframework.tests.aop.interceptor.SerializableNopInterceptor;
-import org.springframework.tests.sample.beans.Person;
-import org.springframework.tests.sample.beans.SerializablePerson;
-import org.springframework.util.SerializationTestUtils;
+import org.springframework.aop.testfixture.interceptor.NopInterceptor;
+import org.springframework.aop.testfixture.interceptor.SerializableNopInterceptor;
+import org.springframework.beans.testfixture.beans.Person;
+import org.springframework.beans.testfixture.beans.SerializablePerson;
+import org.springframework.core.testfixture.io.SerializationTestUtils;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
+ * Tests for {@link NameMatchMethodPointcut}.
+ *
  * @author Rod Johnson
  * @author Chris Beams
+ * @author Sam Brannen
  */
-public class NameMatchMethodPointcutTests {
+class NameMatchMethodPointcutTests {
 
-	protected NameMatchMethodPointcut pc;
+	private final NameMatchMethodPointcut pc = new NameMatchMethodPointcut();
 
-	protected Person proxied;
+	private final SerializableNopInterceptor nop = new SerializableNopInterceptor();
 
-	protected SerializableNopInterceptor nop;
+	private Person personProxy;
+
 
 	/**
 	 * Create an empty pointcut, populating instance variables.
 	 */
-	@Before
-	public void setUp() {
+	@BeforeEach
+	void setup() {
 		ProxyFactory pf = new ProxyFactory(new SerializablePerson());
-		nop = new SerializableNopInterceptor();
-		pc = new NameMatchMethodPointcut();
 		pf.addAdvisor(new DefaultPointcutAdvisor(pc, nop));
-		proxied = (Person) pf.getProxy();
-	}
-
-	@Test
-	public void testMatchingOnly() {
-		// Can't do exact matching through isMatch
-		assertTrue(pc.isMatch("echo", "ech*"));
-		assertTrue(pc.isMatch("setName", "setN*"));
-		assertTrue(pc.isMatch("setName", "set*"));
-		assertFalse(pc.isMatch("getName", "set*"));
-		assertFalse(pc.isMatch("setName", "set"));
-		assertTrue(pc.isMatch("testing", "*ing"));
-	}
-
-	@Test
-	public void testEmpty() throws Throwable {
-		assertEquals(0, nop.getCount());
-		proxied.getName();
-		proxied.setName("");
-		proxied.echo(null);
-		assertEquals(0, nop.getCount());
+		personProxy = (Person) pf.getProxy();
 	}
 
 
 	@Test
-	public void testMatchOneMethod() throws Throwable {
+	void isMatch() {
+		assertThat(pc.isMatch("echo", "echo")).isTrue();
+		assertThat(pc.isMatch("echo", "ech*")).isTrue();
+		assertThat(pc.isMatch("setName", "setN*")).isTrue();
+		assertThat(pc.isMatch("setName", "set*")).isTrue();
+		assertThat(pc.isMatch("getName", "set*")).isFalse();
+		assertThat(pc.isMatch("setName", "set")).isFalse();
+		assertThat(pc.isMatch("testing", "*ing")).isTrue();
+	}
+
+	@Test
+	void noMappedMethodNamePatterns() throws Throwable {
+		assertThat(nop.getCount()).isEqualTo(0);
+		personProxy.getName();
+		personProxy.setName("");
+		personProxy.echo(null);
+		assertThat(nop.getCount()).isEqualTo(0);
+	}
+
+	@Test
+	void methodNamePatternsMappedIndividually() throws Throwable {
 		pc.addMethodName("echo");
 		pc.addMethodName("set*");
-		assertEquals(0, nop.getCount());
-		proxied.getName();
-		proxied.getName();
-		assertEquals(0, nop.getCount());
-		proxied.echo(null);
-		assertEquals(1, nop.getCount());
 
-		proxied.setName("");
-		assertEquals(2, nop.getCount());
-		proxied.setAge(25);
-		assertEquals(25, proxied.getAge());
-		assertEquals(3, nop.getCount());
+		assertThat(nop.getCount()).isEqualTo(0);
+
+		personProxy.getName();
+		assertThat(nop.getCount()).isEqualTo(0);
+
+		personProxy.getName();
+		assertThat(nop.getCount()).isEqualTo(0);
+
+		personProxy.echo(null);
+		assertThat(nop.getCount()).isEqualTo(1);
+
+		personProxy.setName("");
+		assertThat(nop.getCount()).isEqualTo(2);
+
+		personProxy.setAge(25);
+		assertThat(nop.getCount()).isEqualTo(3);
+		assertThat(personProxy.getAge()).isEqualTo(25);
 	}
 
 	@Test
-	public void testSets() throws Throwable {
-		pc.setMappedNames(new String[] { "set*", "echo" });
-		assertEquals(0, nop.getCount());
-		proxied.getName();
-		proxied.setName("");
-		assertEquals(1, nop.getCount());
-		proxied.echo(null);
-		assertEquals(2, nop.getCount());
+	void methodNamePatternsMappedAsVarargs() throws Throwable {
+		pc.setMappedNames("set*", "echo");
+
+		assertThat(nop.getCount()).isEqualTo(0);
+
+		personProxy.getName();
+		assertThat(nop.getCount()).isEqualTo(0);
+
+		personProxy.setName("");
+		assertThat(nop.getCount()).isEqualTo(1);
+
+		personProxy.echo(null);
+		assertThat(nop.getCount()).isEqualTo(2);
 	}
 
 	@Test
-	public void testSerializable() throws Throwable {
-		testSets();
-		// Count is now 2
-		Person p2 = (Person) SerializationTestUtils.serializeAndDeserialize(proxied);
+	void serializable() throws Throwable {
+		methodNamePatternsMappedAsVarargs();
+
+		Person p2 = SerializationTestUtils.serializeAndDeserialize(personProxy);
 		NopInterceptor nop2 = (NopInterceptor) ((Advised) p2).getAdvisors()[0].getAdvice();
+
+		// nop.getCount() should still be 2.
+		assertThat(nop2.getCount()).isEqualTo(2);
+
 		p2.getName();
-		assertEquals(2, nop2.getCount());
+		assertThat(nop2.getCount()).isEqualTo(2);
+
 		p2.echo(null);
-		assertEquals(3, nop2.getCount());
+		assertThat(nop2.getCount()).isEqualTo(3);
 	}
 
 	@Test
-	public void testEqualsAndHashCode() throws Exception {
+	void equalsAndHashCode() {
 		NameMatchMethodPointcut pc1 = new NameMatchMethodPointcut();
 		NameMatchMethodPointcut pc2 = new NameMatchMethodPointcut();
+		String mappedNamePattern = "foo";
 
-		String foo = "foo";
+		assertThat(pc2).isEqualTo(pc1);
+		assertThat(pc2).hasSameHashCodeAs(pc1);
 
-		assertEquals(pc1, pc2);
-		assertEquals(pc1.hashCode(), pc2.hashCode());
+		pc1.setMappedName(mappedNamePattern);
+		assertThat(pc1).isNotEqualTo(pc2);
+		assertThat(pc1).doesNotHaveSameHashCodeAs(pc2);
 
-		pc1.setMappedName(foo);
-		assertFalse(pc1.equals(pc2));
-		assertTrue(pc1.hashCode() != pc2.hashCode());
-
-		pc2.setMappedName(foo);
-		assertEquals(pc1, pc2);
-		assertEquals(pc1.hashCode(), pc2.hashCode());
+		pc2.setMappedName(mappedNamePattern);
+		assertThat(pc2).isEqualTo(pc1);
+		assertThat(pc2).hasSameHashCodeAs(pc1);
 	}
 
 }

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.sockjs.transport.handler;
@@ -21,10 +10,10 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-import javax.servlet.ServletContext;
-
+import jakarta.servlet.ServletContext;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.context.ServletContextAware;
@@ -78,13 +67,11 @@ public class DefaultSockJsService extends TransportHandlingSockJsService impleme
 	}
 
 
-	private static Set<TransportHandler> getDefaultTransportHandlers(Collection<TransportHandler> overrides) {
+	private static Set<TransportHandler> getDefaultTransportHandlers(@Nullable Collection<TransportHandler> overrides) {
 		Set<TransportHandler> result = new LinkedHashSet<>(8);
 		result.add(new XhrPollingTransportHandler());
 		result.add(new XhrReceivingTransportHandler());
 		result.add(new XhrStreamingTransportHandler());
-		result.add(new JsonpPollingTransportHandler());
-		result.add(new JsonpReceivingTransportHandler());
 		result.add(new EventSourceTransportHandler());
 		result.add(new HtmlFileTransportHandler());
 		try {
@@ -105,9 +92,10 @@ public class DefaultSockJsService extends TransportHandlingSockJsService impleme
 	@Override
 	public void setServletContext(ServletContext servletContext) {
 		for (TransportHandler handler : getTransportHandlers().values()) {
-			if (handler instanceof ServletContextAware) {
-				((ServletContextAware) handler).setServletContext(servletContext);
+			if (handler instanceof ServletContextAware servletContextAware) {
+				servletContextAware.setServletContext(servletContext);
 			}
 		}
 	}
+
 }

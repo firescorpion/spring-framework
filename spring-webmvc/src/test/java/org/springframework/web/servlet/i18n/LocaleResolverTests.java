@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.i18n;
@@ -19,43 +8,46 @@ package org.springframework.web.servlet.i18n;
 import java.util.Locale;
 import java.util.TimeZone;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.context.i18n.LocaleContext;
 import org.springframework.context.i18n.SimpleLocaleContext;
 import org.springframework.context.i18n.SimpleTimeZoneAwareLocaleContext;
 import org.springframework.context.i18n.TimeZoneAwareLocaleContext;
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.mock.web.test.MockHttpServletResponse;
-import org.springframework.mock.web.test.MockServletContext;
 import org.springframework.web.servlet.LocaleContextResolver;
 import org.springframework.web.servlet.LocaleResolver;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
+import org.springframework.web.testfixture.servlet.MockServletContext;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
 
 /**
+ * Tests for various {@link LocaleResolver} implementations.
+ *
  * @author Juergen Hoeller
  * @since 20.03.2003
  */
-public class LocaleResolverTests {
+class LocaleResolverTests {
 
 	@Test
-	public void testAcceptHeaderLocaleResolver() {
+	void acceptHeaderLocaleResolver() {
 		doTest(new AcceptHeaderLocaleResolver(), false);
 	}
 
 	@Test
-	public void testFixedLocaleResolver() {
+	void fixedLocaleResolver() {
 		doTest(new FixedLocaleResolver(Locale.UK), false);
 	}
 
 	@Test
-	public void testCookieLocaleResolver() {
+	void cookieLocaleResolver() {
 		doTest(new CookieLocaleResolver(), true);
 	}
 
 	@Test
-	public void testSessionLocaleResolver() {
+	void sessionLocaleResolver() {
 		doTest(new SessionLocaleResolver(), true);
 	}
 
@@ -68,38 +60,36 @@ public class LocaleResolverTests {
 
 		// check original locale
 		Locale locale = localeResolver.resolveLocale(request);
-		assertEquals(locale, Locale.UK);
+		assertThat(locale).isEqualTo(Locale.UK);
 		// set new locale
 		try {
 			localeResolver.setLocale(request, response, Locale.GERMANY);
-			if (!shouldSet)
-				fail("should not be able to set Locale");
+			assertThat(shouldSet).as("should not be able to set Locale").isTrue();
 			// check new locale
 			locale = localeResolver.resolveLocale(request);
-			assertEquals(locale, Locale.GERMANY);
+			assertThat(locale).isEqualTo(Locale.GERMANY);
 		}
 		catch (UnsupportedOperationException ex) {
-			if (shouldSet) {
-				fail("should be able to set Locale");
-			}
+			assertThat(shouldSet).as("should be able to set Locale").isFalse();
 		}
 
 		// check LocaleContext
-		if (localeResolver instanceof LocaleContextResolver) {
-			LocaleContextResolver localeContextResolver = (LocaleContextResolver) localeResolver;
+		if (localeResolver instanceof LocaleContextResolver localeContextResolver) {
 			LocaleContext localeContext = localeContextResolver.resolveLocaleContext(request);
 			if (shouldSet) {
-				assertEquals(localeContext.getLocale(), Locale.GERMANY);
+				assertThat(localeContext.getLocale()).isEqualTo(Locale.GERMANY);
 			}
 			else {
-				assertEquals(localeContext.getLocale(), Locale.UK);
+				assertThat(localeContext.getLocale()).isEqualTo(Locale.UK);
 			}
-			assertTrue(localeContext instanceof TimeZoneAwareLocaleContext);
-			assertNull(((TimeZoneAwareLocaleContext) localeContext).getTimeZone());
+			assertThat(localeContext).isInstanceOf(TimeZoneAwareLocaleContext.class);
+			assertThat(((TimeZoneAwareLocaleContext) localeContext).getTimeZone()).isNull();
 
 			if (localeContextResolver instanceof AbstractLocaleContextResolver) {
 				((AbstractLocaleContextResolver) localeContextResolver).setDefaultTimeZone(TimeZone.getTimeZone("GMT+1"));
-				assertEquals(((TimeZoneAwareLocaleContext) localeContext).getTimeZone(), TimeZone.getTimeZone("GMT+1"));
+				request.removeAttribute(CookieLocaleResolver.LOCALE_REQUEST_ATTRIBUTE_NAME);
+				localeContextResolver.resolveLocaleContext(request);
+				assertThat(TimeZone.getTimeZone("GMT+1")).isEqualTo(((TimeZoneAwareLocaleContext) localeContext).getTimeZone());
 			}
 
 			try {
@@ -108,31 +98,33 @@ public class LocaleResolverTests {
 					fail("should not be able to set Locale");
 				}
 				localeContext = localeContextResolver.resolveLocaleContext(request);
-				assertEquals(localeContext.getLocale(), Locale.US);
+				assertThat(localeContext.getLocale()).isEqualTo(Locale.US);
 				if (localeContextResolver instanceof AbstractLocaleContextResolver) {
-					assertEquals(((TimeZoneAwareLocaleContext) localeContext).getTimeZone(), TimeZone.getTimeZone("GMT+1"));
+					assertThat(TimeZone.getTimeZone("GMT+1")).isEqualTo(((TimeZoneAwareLocaleContext) localeContext).getTimeZone());
 				}
 				else {
-					assertNull(((TimeZoneAwareLocaleContext) localeContext).getTimeZone());
+					assertThat(((TimeZoneAwareLocaleContext) localeContext).getTimeZone()).isNull();
 				}
 
 				localeContextResolver.setLocaleContext(request, response,
 						new SimpleTimeZoneAwareLocaleContext(Locale.GERMANY, TimeZone.getTimeZone("GMT+2")));
 				localeContext = localeContextResolver.resolveLocaleContext(request);
-				assertEquals(localeContext.getLocale(), Locale.GERMANY);
-				assertTrue(localeContext instanceof TimeZoneAwareLocaleContext);
-				assertEquals(((TimeZoneAwareLocaleContext) localeContext).getTimeZone(), TimeZone.getTimeZone("GMT+2"));
+				assertThat(localeContext.getLocale()).isEqualTo(Locale.GERMANY);
+				assertThat(localeContext).isInstanceOf(TimeZoneAwareLocaleContext.class);
+				assertThat(TimeZone.getTimeZone("GMT+2")).isEqualTo(((TimeZoneAwareLocaleContext) localeContext).getTimeZone());
 
 				localeContextResolver.setLocaleContext(request, response,
 						new SimpleTimeZoneAwareLocaleContext(null, TimeZone.getTimeZone("GMT+3")));
 				localeContext = localeContextResolver.resolveLocaleContext(request);
-				assertEquals(localeContext.getLocale(), Locale.UK);
-				assertTrue(localeContext instanceof TimeZoneAwareLocaleContext);
-				assertEquals(((TimeZoneAwareLocaleContext) localeContext).getTimeZone(), TimeZone.getTimeZone("GMT+3"));
+				assertThat(localeContext.getLocale()).isEqualTo(Locale.UK);
+				assertThat(localeContext).isInstanceOf(TimeZoneAwareLocaleContext.class);
+				assertThat(TimeZone.getTimeZone("GMT+3")).isEqualTo(((TimeZoneAwareLocaleContext) localeContext).getTimeZone());
 
 				if (localeContextResolver instanceof AbstractLocaleContextResolver) {
 					((AbstractLocaleContextResolver) localeContextResolver).setDefaultLocale(Locale.GERMANY);
-					assertEquals(localeContext.getLocale(), Locale.GERMANY);
+					request.removeAttribute(CookieLocaleResolver.LOCALE_REQUEST_ATTRIBUTE_NAME);
+					localeContextResolver.resolveLocaleContext(request);
+					assertThat(localeContext.getLocale()).isEqualTo(Locale.GERMANY);
 				}
 			}
 			catch (UnsupportedOperationException ex) {

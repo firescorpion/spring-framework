@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.context;
@@ -20,27 +9,32 @@ import java.io.Serializable;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextInitializer;
-import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.io.support.PropertySourceDescriptor;
+import org.springframework.core.style.DefaultToStringStyler;
+import org.springframework.core.style.SimpleValueStyler;
 import org.springframework.core.style.ToStringCreator;
 import org.springframework.util.Assert;
 import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 
 /**
- * {@code MergedContextConfiguration} encapsulates the <em>merged</em>
- * context configuration declared on a test class and all of its superclasses
- * via {@link ContextConfiguration @ContextConfiguration},
+ * {@code MergedContextConfiguration} encapsulates the <em>merged</em> context
+ * configuration declared on a test class and all of its superclasses and
+ * enclosing classes via {@link ContextConfiguration @ContextConfiguration},
  * {@link ActiveProfiles @ActiveProfiles}, and
  * {@link TestPropertySource @TestPropertySource}.
  *
  * <p>Merged context resource locations, annotated classes, active profiles,
  * property resource locations, and in-lined properties represent all declared
- * values in the test class hierarchy taking into consideration the semantics
- * of the {@link ContextConfiguration#inheritLocations},
+ * values in the test class hierarchy and enclosing class hierarchy taking into
+ * consideration the semantics of the {@link ContextConfiguration#inheritLocations},
  * {@link ActiveProfiles#inheritProfiles},
  * {@link TestPropertySource#inheritLocations}, and
  * {@link TestPropertySource#inheritProperties} flags.
@@ -72,10 +66,10 @@ public class MergedContextConfiguration implements Serializable {
 
 	private static final Class<?>[] EMPTY_CLASS_ARRAY = new Class<?>[0];
 
-	private static final Set<Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>> EMPTY_INITIALIZER_CLASSES =
-			Collections.<Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>> emptySet();
+	private static final Set<Class<? extends ApplicationContextInitializer<?>>> EMPTY_INITIALIZER_CLASSES =
+			Collections.emptySet();
 
-	private static final Set<ContextCustomizer> EMPTY_CONTEXT_CUSTOMIZERS = Collections.<ContextCustomizer> emptySet();
+	private static final Set<ContextCustomizer> EMPTY_CONTEXT_CUSTOMIZERS = Collections.emptySet();
 
 
 	private final Class<?> testClass;
@@ -84,76 +78,41 @@ public class MergedContextConfiguration implements Serializable {
 
 	private final Class<?>[] classes;
 
-	private final Set<Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>> contextInitializerClasses;
+	@SuppressWarnings("serial")
+	private final Set<Class<? extends ApplicationContextInitializer<?>>> contextInitializerClasses;
 
 	private final String[] activeProfiles;
+
+	@SuppressWarnings("serial")
+	private final List<PropertySourceDescriptor> propertySourceDescriptors;
 
 	private final String[] propertySourceLocations;
 
 	private final String[] propertySourceProperties;
 
+	@SuppressWarnings("serial")
 	private final Set<ContextCustomizer> contextCustomizers;
 
+	@SuppressWarnings("serial")
 	private final ContextLoader contextLoader;
 
-	private final CacheAwareContextLoaderDelegate cacheAwareContextLoaderDelegate;
+	@SuppressWarnings("serial")
+	private final @Nullable CacheAwareContextLoaderDelegate cacheAwareContextLoaderDelegate;
 
-	private final MergedContextConfiguration parent;
-
-
-	private static String[] processStrings(String[] array) {
-		return (array != null ? array : EMPTY_STRING_ARRAY);
-	}
-
-	private static Class<?>[] processClasses(Class<?>[] classes) {
-		return (classes != null ? classes : EMPTY_CLASS_ARRAY);
-	}
-
-	private static Set<Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>> processContextInitializerClasses(
-			Set<Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>> contextInitializerClasses) {
-
-		return (contextInitializerClasses != null ?
-				Collections.unmodifiableSet(contextInitializerClasses) : EMPTY_INITIALIZER_CLASSES);
-	}
-
-	private static Set<ContextCustomizer> processContextCustomizers(Set<ContextCustomizer> contextCustomizers) {
-		return (contextCustomizers != null ?
-				Collections.unmodifiableSet(contextCustomizers) : EMPTY_CONTEXT_CUSTOMIZERS);
-	}
-
-	private static String[] processActiveProfiles(String[] activeProfiles) {
-		if (activeProfiles == null) {
-			return EMPTY_STRING_ARRAY;
-		}
-
-		// Active profiles must be unique
-		Set<String> profilesSet = new LinkedHashSet<>(Arrays.asList(activeProfiles));
-		return StringUtils.toStringArray(profilesSet);
-	}
-
-	/**
-	 * Generate a null-safe {@link String} representation of the supplied
-	 * {@link ContextLoader} based solely on the fully qualified name of the
-	 * loader or &quot;null&quot; if the supplied loaded is {@code null}.
-	 */
-	protected static String nullSafeToString(ContextLoader contextLoader) {
-		return (contextLoader != null ? contextLoader.getClass().getName() : "null");
-	}
+	private final @Nullable MergedContextConfiguration parent;
 
 
 	/**
 	 * Create a new {@code MergedContextConfiguration} instance for the
 	 * supplied parameters.
-	 * <p>Delegates to
-	 * {@link #MergedContextConfiguration(Class, String[], Class[], Set, String[], String[], String[], ContextLoader, CacheAwareContextLoaderDelegate, MergedContextConfiguration)}.
 	 * @param testClass the test class for which the configuration was merged
 	 * @param locations the merged context resource locations
 	 * @param classes the merged annotated classes
 	 * @param activeProfiles the merged active bean definition profiles
 	 * @param contextLoader the resolved {@code ContextLoader}
 	 */
-	public MergedContextConfiguration(Class<?> testClass, String[] locations, Class<?>[] classes,
-			String[] activeProfiles, ContextLoader contextLoader) {
+	public MergedContextConfiguration(Class<?> testClass, String @Nullable [] locations, Class<?> @Nullable [] classes,
+			String @Nullable [] activeProfiles, ContextLoader contextLoader) {
 
 		this(testClass, locations, classes, null, activeProfiles, contextLoader);
 	}
@@ -161,19 +120,16 @@ public class MergedContextConfiguration implements Serializable {
 	/**
 	 * Create a new {@code MergedContextConfiguration} instance for the
 	 * supplied parameters.
-	 * <p>Delegates to
-	 * {@link #MergedContextConfiguration(Class, String[], Class[], Set, String[], String[], String[], ContextLoader, CacheAwareContextLoaderDelegate, MergedContextConfiguration)}.
 	 * @param testClass the test class for which the configuration was merged
 	 * @param locations the merged context resource locations
 	 * @param classes the merged annotated classes
 	 * @param contextInitializerClasses the merged context initializer classes
 	 * @param activeProfiles the merged active bean definition profiles
 	 * @param contextLoader the resolved {@code ContextLoader}
-	 * @see #MergedContextConfiguration(Class, String[], Class[], Set, String[], ContextLoader, CacheAwareContextLoaderDelegate, MergedContextConfiguration)
 	 */
-	public MergedContextConfiguration(Class<?> testClass, String[] locations, Class<?>[] classes,
-			Set<Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>> contextInitializerClasses,
-			String[] activeProfiles, ContextLoader contextLoader) {
+	public MergedContextConfiguration(Class<?> testClass, String @Nullable [] locations, Class<?> @Nullable [] classes,
+			@Nullable Set<Class<? extends ApplicationContextInitializer<?>>> contextInitializerClasses,
+			String @Nullable [] activeProfiles, ContextLoader contextLoader) {
 
 		this(testClass, locations, classes, contextInitializerClasses, activeProfiles, contextLoader, null, null);
 	}
@@ -181,8 +137,6 @@ public class MergedContextConfiguration implements Serializable {
 	/**
 	 * Create a new {@code MergedContextConfiguration} instance for the
 	 * supplied parameters.
-	 * <p>Delegates to
-	 * {@link #MergedContextConfiguration(Class, String[], Class[], Set, String[], String[], String[], ContextLoader, CacheAwareContextLoaderDelegate, MergedContextConfiguration)}.
 	 * @param testClass the test class for which the configuration was merged
 	 * @param locations the merged context resource locations
 	 * @param classes the merged annotated classes
@@ -190,17 +144,18 @@ public class MergedContextConfiguration implements Serializable {
 	 * @param activeProfiles the merged active bean definition profiles
 	 * @param contextLoader the resolved {@code ContextLoader}
 	 * @param cacheAwareContextLoaderDelegate a cache-aware context loader
-	 * delegate with which to retrieve the parent context
+	 * delegate with which to retrieve the parent {@code ApplicationContext}
 	 * @param parent the parent configuration or {@code null} if there is no parent
 	 * @since 3.2.2
 	 */
-	public MergedContextConfiguration(Class<?> testClass, String[] locations, Class<?>[] classes,
-			Set<Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>> contextInitializerClasses,
-			String[] activeProfiles, ContextLoader contextLoader,
-			CacheAwareContextLoaderDelegate cacheAwareContextLoaderDelegate, MergedContextConfiguration parent) {
+	public MergedContextConfiguration(Class<?> testClass, String @Nullable [] locations, Class<?> @Nullable [] classes,
+			@Nullable Set<Class<? extends ApplicationContextInitializer<?>>> contextInitializerClasses,
+			String @Nullable [] activeProfiles, ContextLoader contextLoader,
+			@Nullable CacheAwareContextLoaderDelegate cacheAwareContextLoaderDelegate,
+			@Nullable MergedContextConfiguration parent) {
 
-		this(testClass, locations, classes, contextInitializerClasses, activeProfiles, null, null, contextLoader,
-			cacheAwareContextLoaderDelegate, parent);
+		this(testClass, locations, classes, contextInitializerClasses, activeProfiles, null, null,
+				contextLoader, cacheAwareContextLoaderDelegate, parent);
 	}
 
 	/**
@@ -210,9 +165,10 @@ public class MergedContextConfiguration implements Serializable {
 	 */
 	public MergedContextConfiguration(MergedContextConfiguration mergedConfig) {
 		this(mergedConfig.testClass, mergedConfig.locations, mergedConfig.classes,
-			mergedConfig.contextInitializerClasses, mergedConfig.activeProfiles, mergedConfig.propertySourceLocations,
-			mergedConfig.propertySourceProperties, mergedConfig.contextCustomizers,
-			mergedConfig.contextLoader, mergedConfig.cacheAwareContextLoaderDelegate, mergedConfig.parent);
+				mergedConfig.contextInitializerClasses, mergedConfig.activeProfiles,
+				mergedConfig.propertySourceDescriptors, mergedConfig.propertySourceProperties,
+				mergedConfig.contextCustomizers, mergedConfig.contextLoader,
+				mergedConfig.cacheAwareContextLoaderDelegate, mergedConfig.parent);
 	}
 
 	/**
@@ -223,8 +179,8 @@ public class MergedContextConfiguration implements Serializable {
 	 * or {@code propertySourceProperties} an empty array will be stored instead.
 	 * If a {@code null} value is supplied for the
 	 * {@code contextInitializerClasses} an empty set will be stored instead.
-	 * Furthermore, active profiles will be sorted, and duplicate profiles
-	 * will be removed.
+	 * Furthermore, duplicate active profiles will be removed while preserving
+	 * registration order.
 	 * @param testClass the test class for which the configuration was merged
 	 * @param locations the merged context resource locations
 	 * @param classes the merged annotated classes
@@ -234,15 +190,20 @@ public class MergedContextConfiguration implements Serializable {
 	 * @param propertySourceProperties the merged {@code PropertySource} properties
 	 * @param contextLoader the resolved {@code ContextLoader}
 	 * @param cacheAwareContextLoaderDelegate a cache-aware context loader
-	 * delegate with which to retrieve the parent context
+	 * delegate with which to retrieve the parent {@code ApplicationContext}
 	 * @param parent the parent configuration or {@code null} if there is no parent
 	 * @since 4.1
+	 * @deprecated since 6.1 in favor of
+	 * {@link #MergedContextConfiguration(Class, String[], Class[], Set, String[], List, String[], Set, ContextLoader, CacheAwareContextLoaderDelegate, MergedContextConfiguration)}
 	 */
-	public MergedContextConfiguration(Class<?> testClass, String[] locations, Class<?>[] classes,
-			Set<Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>> contextInitializerClasses,
-			String[] activeProfiles, String[] propertySourceLocations, String[] propertySourceProperties,
-			ContextLoader contextLoader, CacheAwareContextLoaderDelegate cacheAwareContextLoaderDelegate,
-			MergedContextConfiguration parent) {
+	@Deprecated(since = "6.1")
+	public MergedContextConfiguration(Class<?> testClass, String @Nullable [] locations, Class<?> @Nullable [] classes,
+			@Nullable Set<Class<? extends ApplicationContextInitializer<?>>> contextInitializerClasses,
+			String @Nullable [] activeProfiles, String @Nullable [] propertySourceLocations,
+			String @Nullable [] propertySourceProperties, ContextLoader contextLoader,
+			@Nullable CacheAwareContextLoaderDelegate cacheAwareContextLoaderDelegate,
+			@Nullable MergedContextConfiguration parent) {
+
 		this(testClass, locations, classes, contextInitializerClasses, activeProfiles,
 				propertySourceLocations, propertySourceProperties,
 				EMPTY_CONTEXT_CUSTOMIZERS, contextLoader,
@@ -257,8 +218,8 @@ public class MergedContextConfiguration implements Serializable {
 	 * or {@code propertySourceProperties} an empty array will be stored instead.
 	 * If a {@code null} value is supplied for {@code contextInitializerClasses}
 	 * or {@code contextCustomizers}, an empty set will be stored instead.
-	 * Furthermore, active profiles will be sorted, and duplicate profiles
-	 * will be removed.
+	 * Furthermore, duplicate active profiles will be removed while preserving
+	 * registration order.
 	 * @param testClass the test class for which the configuration was merged
 	 * @param locations the merged context resource locations
 	 * @param classes the merged annotated classes
@@ -269,22 +230,66 @@ public class MergedContextConfiguration implements Serializable {
 	 * @param contextCustomizers the context customizers
 	 * @param contextLoader the resolved {@code ContextLoader}
 	 * @param cacheAwareContextLoaderDelegate a cache-aware context loader
-	 * delegate with which to retrieve the parent context
+	 * delegate with which to retrieve the parent {@code ApplicationContext}
 	 * @param parent the parent configuration or {@code null} if there is no parent
 	 * @since 4.3
+	 * @deprecated since 6.1 in favor of
+	 * {@link #MergedContextConfiguration(Class, String[], Class[], Set, String[], List, String[], Set, ContextLoader, CacheAwareContextLoaderDelegate, MergedContextConfiguration)}
 	 */
-	public MergedContextConfiguration(Class<?> testClass, String[] locations, Class<?>[] classes,
-			Set<Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>> contextInitializerClasses,
-			String[] activeProfiles, String[] propertySourceLocations, String[] propertySourceProperties,
-			Set<ContextCustomizer> contextCustomizers, ContextLoader contextLoader,
-			CacheAwareContextLoaderDelegate cacheAwareContextLoaderDelegate, MergedContextConfiguration parent) {
+	@Deprecated(since = "6.1")
+	public MergedContextConfiguration(Class<?> testClass, String @Nullable [] locations, Class<?> @Nullable [] classes,
+			@Nullable Set<Class<? extends ApplicationContextInitializer<?>>> contextInitializerClasses,
+			String @Nullable [] activeProfiles, String @Nullable [] propertySourceLocations,
+			String @Nullable [] propertySourceProperties, @Nullable Set<ContextCustomizer> contextCustomizers,
+			ContextLoader contextLoader, @Nullable CacheAwareContextLoaderDelegate cacheAwareContextLoaderDelegate,
+			@Nullable MergedContextConfiguration parent) {
+
+		this(testClass, locations, classes, contextInitializerClasses, activeProfiles,
+			List.of(new PropertySourceDescriptor(processStrings(propertySourceLocations))),
+			propertySourceProperties, contextCustomizers, contextLoader, cacheAwareContextLoaderDelegate,
+			parent);
+	}
+
+	/**
+	 * Create a new {@code MergedContextConfiguration} instance for the supplied
+	 * parameters.
+	 * <p>If a {@code null} value is supplied for {@code locations}, {@code classes},
+	 * {@code activeProfiles}, or {@code propertySourceProperties} an empty array
+	 * will be stored instead. If a {@code null} value is supplied for
+	 * {@code contextInitializerClasses} or {@code contextCustomizers}, an empty
+	 * set will be stored instead. Furthermore, duplicate active profiles
+	 * will be removed while preserving registration order.
+	 * @param testClass the test class for which the configuration was merged
+	 * @param locations the merged context resource locations
+	 * @param classes the merged annotated classes
+	 * @param contextInitializerClasses the merged context initializer classes
+	 * @param activeProfiles the merged active bean definition profiles
+	 * @param propertySourceDescriptors the merged property source descriptors
+	 * @param propertySourceProperties the merged inlined properties
+	 * @param contextCustomizers the context customizers
+	 * @param contextLoader the resolved {@code ContextLoader}
+	 * @param cacheAwareContextLoaderDelegate a cache-aware context loader
+	 * delegate with which to retrieve the parent {@code ApplicationContext}
+	 * @param parent the parent configuration or {@code null} if there is no parent
+	 * @since 6.1
+	 */
+	public MergedContextConfiguration(Class<?> testClass, String @Nullable [] locations, Class<?> @Nullable [] classes,
+			@Nullable Set<Class<? extends ApplicationContextInitializer<?>>> contextInitializerClasses,
+			String @Nullable [] activeProfiles, List<PropertySourceDescriptor> propertySourceDescriptors,
+			String @Nullable [] propertySourceProperties, @Nullable Set<ContextCustomizer> contextCustomizers,
+			ContextLoader contextLoader, @Nullable CacheAwareContextLoaderDelegate cacheAwareContextLoaderDelegate,
+			@Nullable MergedContextConfiguration parent) {
 
 		this.testClass = testClass;
 		this.locations = processStrings(locations);
 		this.classes = processClasses(classes);
 		this.contextInitializerClasses = processContextInitializerClasses(contextInitializerClasses);
 		this.activeProfiles = processActiveProfiles(activeProfiles);
-		this.propertySourceLocations = processStrings(propertySourceLocations);
+		this.propertySourceDescriptors = Collections.unmodifiableList(propertySourceDescriptors);
+		this.propertySourceLocations = this.propertySourceDescriptors.stream()
+				.map(PropertySourceDescriptor::locations)
+				.flatMap(List::stream)
+				.toArray(String[]::new);
 		this.propertySourceProperties = processStrings(propertySourceProperties);
 		this.contextCustomizers = processContextCustomizers(contextCustomizers);
 		this.contextLoader = contextLoader;
@@ -359,7 +364,7 @@ public class MergedContextConfiguration implements Serializable {
 	 * Get the merged {@code ApplicationContextInitializer} classes for the
 	 * {@linkplain #getTestClass() test class}.
 	 */
-	public Set<Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>> getContextInitializerClasses() {
+	public Set<Class<? extends ApplicationContextInitializer<?>>> getContextInitializerClasses() {
 		return this.contextInitializerClasses;
 	}
 
@@ -373,18 +378,33 @@ public class MergedContextConfiguration implements Serializable {
 	}
 
 	/**
-	 * Get the merged resource locations for test {@code PropertySources}
+	 * Get the merged descriptors for resource locations for test {@code PropertySources}
 	 * for the {@linkplain #getTestClass() test class}.
+	 * <p>Properties will be loaded into the {@code Environment}'s set of
+	 * {@code PropertySources}.
+	 * @since 6.1
+	 * @see TestPropertySource#locations
+	 * @see TestPropertySource#encoding
+	 * @see TestPropertySource#factory
+	 */
+	public List<PropertySourceDescriptor> getPropertySourceDescriptors() {
+		return this.propertySourceDescriptors;
+	}
+
+	/**
+	 * Get the merged resource locations of properties files for the
+	 * {@linkplain #getTestClass() test class}.
 	 * @see TestPropertySource#locations
 	 * @see java.util.Properties
+	 * @deprecated since 6.1 in favor of {@link #getPropertySourceDescriptors()}
 	 */
+	@Deprecated(since = "6.1")
 	public String[] getPropertySourceLocations() {
 		return this.propertySourceLocations;
 	}
 
 	/**
-	 * Get the merged test {@code PropertySource} properties for the
-	 * {@linkplain #getTestClass() test class}.
+	 * Get the merged inlined properties for the {@linkplain #getTestClass() test class}.
 	 * <p>Properties will be loaded into the {@code Environment}'s set of
 	 * {@code PropertySources}.
 	 * @see TestPropertySource#properties
@@ -413,10 +433,10 @@ public class MergedContextConfiguration implements Serializable {
 	 * Get the {@link MergedContextConfiguration} for the parent application context
 	 * in a context hierarchy.
 	 * @return the parent configuration or {@code null} if there is no parent
-	 * @see #getParentApplicationContext()
 	 * @since 3.2.2
+	 * @see #getParentApplicationContext()
 	 */
-	public MergedContextConfiguration getParent() {
+	public @Nullable MergedContextConfiguration getParent() {
 		return this.parent;
 	}
 
@@ -426,10 +446,10 @@ public class MergedContextConfiguration implements Serializable {
 	 * <p>If the parent context has not yet been loaded, it will be loaded, stored
 	 * in the cache, and then returned.
 	 * @return the parent {@code ApplicationContext} or {@code null} if there is no parent
-	 * @see #getParent()
 	 * @since 3.2.2
+	 * @see #getParent()
 	 */
-	public ApplicationContext getParentApplicationContext() {
+	public @Nullable ApplicationContext getParentApplicationContext() {
 		if (this.parent == null) {
 			return null;
 		}
@@ -441,17 +461,18 @@ public class MergedContextConfiguration implements Serializable {
 
 	/**
 	 * Determine if the supplied object is equal to this {@code MergedContextConfiguration}
-	 * instance by comparing both object's {@linkplain #getLocations() locations},
+	 * instance by comparing both objects' {@linkplain #getLocations() locations},
 	 * {@linkplain #getClasses() annotated classes},
 	 * {@linkplain #getContextInitializerClasses() context initializer classes},
 	 * {@linkplain #getActiveProfiles() active profiles},
-	 * {@linkplain #getPropertySourceLocations() property source locations},
+	 * {@linkplain #getPropertySourceDescriptors() property source descriptors},
 	 * {@linkplain #getPropertySourceProperties() property source properties},
+	 * {@linkplain #getContextCustomizers() context customizers},
 	 * {@linkplain #getParent() parents}, and the fully qualified names of their
 	 * {@link #getContextLoader() ContextLoaders}.
 	 */
 	@Override
-	public boolean equals(Object other) {
+	public boolean equals(@Nullable Object other) {
 		if (this == other) {
 			return true;
 		}
@@ -472,7 +493,7 @@ public class MergedContextConfiguration implements Serializable {
 		if (!Arrays.equals(this.activeProfiles, otherConfig.activeProfiles)) {
 			return false;
 		}
-		if (!Arrays.equals(this.propertySourceLocations, otherConfig.propertySourceLocations)) {
+		if (!this.propertySourceDescriptors.equals(otherConfig.propertySourceDescriptors)) {
 			return false;
 		}
 		if (!Arrays.equals(this.propertySourceProperties, otherConfig.propertySourceProperties)) {
@@ -491,7 +512,7 @@ public class MergedContextConfiguration implements Serializable {
 			return false;
 		}
 
-		if (!nullSafeToString(this.contextLoader).equals(nullSafeToString(otherConfig.contextLoader))) {
+		if (!nullSafeClassName(this.contextLoader).equals(nullSafeClassName(otherConfig.contextLoader))) {
 			return false;
 		}
 
@@ -509,11 +530,11 @@ public class MergedContextConfiguration implements Serializable {
 		result = 31 * result + Arrays.hashCode(this.classes);
 		result = 31 * result + this.contextInitializerClasses.hashCode();
 		result = 31 * result + Arrays.hashCode(this.activeProfiles);
-		result = 31 * result + Arrays.hashCode(this.propertySourceLocations);
+		result = 31 * result + this.propertySourceDescriptors.hashCode();
 		result = 31 * result + Arrays.hashCode(this.propertySourceProperties);
 		result = 31 * result + this.contextCustomizers.hashCode();
 		result = 31 * result + (this.parent != null ? this.parent.hashCode() : 0);
-		result = 31 * result + nullSafeToString(this.contextLoader).hashCode();
+		result = 31 * result + nullSafeClassName(this.contextLoader).hashCode();
 		return result;
 	}
 
@@ -522,7 +543,7 @@ public class MergedContextConfiguration implements Serializable {
 	 * {@linkplain #getLocations() locations}, {@linkplain #getClasses() annotated classes},
 	 * {@linkplain #getContextInitializerClasses() context initializer classes},
 	 * {@linkplain #getActiveProfiles() active profiles},
-	 * {@linkplain #getPropertySourceLocations() property source locations},
+	 * {@linkplain #getPropertySourceDescriptors() property source descriptors},
 	 * {@linkplain #getPropertySourceProperties() property source properties},
 	 * {@linkplain #getContextCustomizers() context customizers},
 	 * the name of the {@link #getContextLoader() ContextLoader}, and the
@@ -530,18 +551,60 @@ public class MergedContextConfiguration implements Serializable {
 	 */
 	@Override
 	public String toString() {
-		return new ToStringCreator(this)
+		return new ToStringCreator(this, new DefaultToStringStyler(new SimpleValueStyler()))
 				.append("testClass", this.testClass)
-				.append("locations", ObjectUtils.nullSafeToString(this.locations))
-				.append("classes", ObjectUtils.nullSafeToString(this.classes))
-				.append("contextInitializerClasses", ObjectUtils.nullSafeToString(this.contextInitializerClasses))
-				.append("activeProfiles", ObjectUtils.nullSafeToString(this.activeProfiles))
-				.append("propertySourceLocations", ObjectUtils.nullSafeToString(this.propertySourceLocations))
-				.append("propertySourceProperties", ObjectUtils.nullSafeToString(this.propertySourceProperties))
+				.append("locations", this.locations)
+				.append("classes", this.classes)
+				.append("contextInitializerClasses", this.contextInitializerClasses)
+				.append("activeProfiles", this.activeProfiles)
+				.append("propertySourceDescriptors", this.propertySourceDescriptors)
+				.append("propertySourceProperties", this.propertySourceProperties)
 				.append("contextCustomizers", this.contextCustomizers)
-				.append("contextLoader", nullSafeToString(this.contextLoader))
+				.append("contextLoader", (this.contextLoader != null ? this.contextLoader.getClass() : null))
 				.append("parent", this.parent)
 				.toString();
+	}
+
+
+	protected static String[] processStrings(String @Nullable [] array) {
+		return (array != null ? array : EMPTY_STRING_ARRAY);
+	}
+
+	private static Class<?>[] processClasses(Class<?> @Nullable [] classes) {
+		return (classes != null ? classes : EMPTY_CLASS_ARRAY);
+	}
+
+	private static Set<Class<? extends ApplicationContextInitializer<?>>> processContextInitializerClasses(
+			@Nullable Set<Class<? extends ApplicationContextInitializer<?>>> contextInitializerClasses) {
+
+		return (contextInitializerClasses != null ?
+				Collections.unmodifiableSet(contextInitializerClasses) : EMPTY_INITIALIZER_CLASSES);
+	}
+
+	private static Set<ContextCustomizer> processContextCustomizers(
+			@Nullable Set<ContextCustomizer> contextCustomizers) {
+
+		return (contextCustomizers != null ?
+				Collections.unmodifiableSet(contextCustomizers) : EMPTY_CONTEXT_CUSTOMIZERS);
+	}
+
+	private static String[] processActiveProfiles(String @Nullable [] activeProfiles) {
+		if (activeProfiles == null) {
+			return EMPTY_STRING_ARRAY;
+		}
+
+		// Active profiles must be unique
+		Set<String> profilesSet = new LinkedHashSet<>(Arrays.asList(activeProfiles));
+		return StringUtils.toStringArray(profilesSet);
+	}
+
+	/**
+	 * Generate a null-safe {@link String} representation of the supplied
+	 * {@link ContextLoader} based solely on the fully qualified name of the
+	 * loader or &quot;null&quot; if the supplied loader is {@code null}.
+	 */
+	protected static String nullSafeClassName(@Nullable ContextLoader contextLoader) {
+		return (contextLoader != null ? contextLoader.getClass().getName() : "null");
 	}
 
 }

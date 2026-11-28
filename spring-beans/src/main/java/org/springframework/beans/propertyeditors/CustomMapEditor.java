@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.propertyeditors;
@@ -22,6 +11,9 @@ import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.util.Assert;
 import org.springframework.util.ReflectionUtils;
 
 /**
@@ -75,9 +67,7 @@ public class CustomMapEditor extends PropertyEditorSupport {
 	 */
 	@SuppressWarnings("rawtypes")
 	public CustomMapEditor(Class<? extends Map> mapType, boolean nullAsEmptyMap) {
-		if (mapType == null) {
-			throw new IllegalArgumentException("Map type is required");
-		}
+		Assert.notNull(mapType, "Map type is required");
 		if (!Map.class.isAssignableFrom(mapType)) {
 			throw new IllegalArgumentException(
 					"Map type [" + mapType.getName() + "] does not implement [java.util.Map]");
@@ -99,7 +89,7 @@ public class CustomMapEditor extends PropertyEditorSupport {
 	 * Convert the given value to a Map of the target type.
 	 */
 	@Override
-	public void setValue(Object value) {
+	public void setValue(@Nullable Object value) {
 		if (value == null && this.nullAsEmptyMap) {
 			super.setValue(createMap(this.mapType, 0));
 		}
@@ -107,13 +97,10 @@ public class CustomMapEditor extends PropertyEditorSupport {
 			// Use the source value as-is, as it matches the target type.
 			super.setValue(value);
 		}
-		else if (value instanceof Map) {
+		else if (value instanceof Map<?, ?> source) {
 			// Convert Map elements.
-			Map<?, ?> source = (Map<?, ?>) value;
 			Map<Object, Object> target = createMap(this.mapType, source.size());
-			for (Map.Entry<?, ?> entry : source.entrySet()) {
-				target.put(convertKey(entry.getKey()), convertValue(entry.getValue()));
-			}
+			source.forEach((key, val) -> target.put(convertKey(key), convertValue(val)));
 			super.setValue(target);
 		}
 		else {
@@ -128,7 +115,7 @@ public class CustomMapEditor extends PropertyEditorSupport {
 	 * @param initialCapacity the initial capacity
 	 * @return the new Map instance
 	 */
-	@SuppressWarnings({ "rawtypes", "unchecked" })
+	@SuppressWarnings({"rawtypes", "unchecked"})
 	protected Map<Object, Object> createMap(Class<? extends Map> mapType, int initialCapacity) {
 		if (!mapType.isInterface()) {
 			try {
@@ -199,7 +186,7 @@ public class CustomMapEditor extends PropertyEditorSupport {
 	 * there is no appropriate text representation.
 	 */
 	@Override
-	public String getAsText() {
+	public @Nullable String getAsText() {
 		return null;
 	}
 

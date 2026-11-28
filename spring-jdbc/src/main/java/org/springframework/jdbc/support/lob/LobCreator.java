@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.support.lob;
@@ -22,6 +11,8 @@ import java.io.Reader;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Interface that abstracts potentially database-specific creation of large binary
  * fields and large text fields. Does not work with {@code java.sql.Blob}
@@ -31,8 +22,8 @@ import java.sql.SQLException;
  * <p>The LOB creation part is where {@link LobHandler} implementations usually
  * differ. Possible strategies include usage of
  * {@code PreparedStatement.setBinaryStream/setCharacterStream} but also
- * {@code PreparedStatement.setBlob/setClob} with either a stream argument
- * (requires JDBC 4.0) or {@code java.sql.Blob/Clob} wrapper objects.
+ * {@code PreparedStatement.setBlob/setClob} with either a stream argument or
+ * {@code java.sql.Blob/Clob} wrapper objects.
  *
  * <p>A LobCreator represents a session for creating BLOBs: It is <i>not</i>
  * thread-safe and needs to be instantiated for each statement execution or for
@@ -55,7 +46,10 @@ import java.sql.SQLException;
  * @see java.sql.PreparedStatement#setString
  * @see java.sql.PreparedStatement#setAsciiStream
  * @see java.sql.PreparedStatement#setCharacterStream
+ * @deprecated as of 6.2, in favor of {@link org.springframework.jdbc.core.support.SqlBinaryValue}
+ * and {@link org.springframework.jdbc.core.support.SqlCharacterValue}
  */
+@Deprecated(since = "6.2")
 public interface LobCreator extends Closeable {
 
 	/**
@@ -68,7 +62,7 @@ public interface LobCreator extends Closeable {
 	 * @throws SQLException if thrown by JDBC methods
 	 * @see java.sql.PreparedStatement#setBytes
 	 */
-	void setBlobAsBytes(PreparedStatement ps, int paramIndex, byte[] content)
+	void setBlobAsBytes(PreparedStatement ps, int paramIndex, byte @Nullable [] content)
 			throws SQLException;
 
 	/**
@@ -82,7 +76,7 @@ public interface LobCreator extends Closeable {
 	 * @see java.sql.PreparedStatement#setBinaryStream
 	 */
 	void setBlobAsBinaryStream(
-			PreparedStatement ps, int paramIndex, InputStream contentStream, int contentLength)
+			PreparedStatement ps, int paramIndex, @Nullable InputStream contentStream, int contentLength)
 			throws SQLException;
 
 	/**
@@ -95,7 +89,7 @@ public interface LobCreator extends Closeable {
 	 * @throws SQLException if thrown by JDBC methods
 	 * @see java.sql.PreparedStatement#setBytes
 	 */
-	void setClobAsString(PreparedStatement ps, int paramIndex, String content)
+	void setClobAsString(PreparedStatement ps, int paramIndex, @Nullable String content)
 			throws SQLException;
 
 	/**
@@ -109,7 +103,7 @@ public interface LobCreator extends Closeable {
 	 * @see java.sql.PreparedStatement#setAsciiStream
 	 */
 	void setClobAsAsciiStream(
-			PreparedStatement ps, int paramIndex, InputStream asciiStream, int contentLength)
+			PreparedStatement ps, int paramIndex, @Nullable InputStream asciiStream, int contentLength)
 			throws SQLException;
 
 	/**
@@ -123,7 +117,7 @@ public interface LobCreator extends Closeable {
 	 * @see java.sql.PreparedStatement#setCharacterStream
 	 */
 	void setClobAsCharacterStream(
-			PreparedStatement ps, int paramIndex, Reader characterStream, int contentLength)
+			PreparedStatement ps, int paramIndex, @Nullable Reader characterStream, int contentLength)
 			throws SQLException;
 
 	/**

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.util;
@@ -19,36 +8,30 @@ package org.springframework.web.util;
 import java.net.URI;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
+
 /**
- * Strategy for expanding a URI template with full control over the URI template
- * syntax and the encoding of variables. Also a convenient central point for
- * pre-processing all URI templates for example to insert a common base path.
- *
- * <p>Supported as a property on the {@code RestTemplate} as well as the
- * {@code AsyncRestTemplate}. The {@link DefaultUriTemplateHandler} is built
- * on Spring's URI template support via {@link UriComponentsBuilder}. An
- * alternative implementation may be used to plug external URI template libraries.
+ * Defines methods for expanding a URI template with variables.
  *
  * @author Rossen Stoyanchev
  * @since 4.2
- * @see org.springframework.web.client.RestTemplate#setUriTemplateHandler
  */
 public interface UriTemplateHandler {
 
 	/**
-	 * Expand the given URI template from a map of URI variables.
-	 * @param uriTemplate the URI template string
-	 * @param uriVariables the URI variables
-	 * @return the resulting URI
+	 * Expand the given URI template with a map of URI variables.
+	 * @param uriTemplate the URI template
+	 * @param uriVariables variable values
+	 * @return the created URI instance
 	 */
-	URI expand(String uriTemplate, Map<String, ?> uriVariables);
+	URI expand(String uriTemplate, Map<String, ? extends @Nullable Object> uriVariables);
 
 	/**
-	 * Expand the given URI template from an array of URI variables.
-	 * @param uriTemplate the URI template string
-	 * @param uriVariables the URI variable values
-	 * @return the resulting URI
+	 * Expand the given URI template with an array of URI variables.
+	 * @param uriTemplate the URI template
+	 * @param uriVariables variable values
+	 * @return the created URI instance
 	 */
-	URI expand(String uriTemplate, Object... uriVariables);
+	URI expand(String uriTemplate, @Nullable Object... uriVariables);
 
 }

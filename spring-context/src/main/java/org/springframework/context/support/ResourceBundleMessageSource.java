@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.support;
@@ -22,19 +11,21 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.URL;
 import java.net.URLConnection;
-import java.security.AccessController;
-import java.security.PrivilegedActionException;
-import java.security.PrivilegedExceptionAction;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.PropertyResourceBundle;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.BeanClassLoaderAware;
+import org.springframework.util.Assert;
 import org.springframework.util.ClassUtils;
 
 /**
@@ -56,8 +47,21 @@ import org.springframework.util.ClassUtils;
  * Note that the JDK's standard ResourceBundle treats dots as package separators:
  * This means that "test.theme" is effectively equivalent to "test/theme".
  *
+ * <p>On the classpath, bundle resources will be read with the locally configured
+ * {@link #setDefaultCharset Charset}: by default, ISO-8859-1; consider switching
+ * this to UTF-8, or to {@code null} for the platform default encoding. On the JDK 9+
+ * module path where locally provided {@code ResourceBundle.Control} handles are not
+ * supported, this MessageSource always falls back to {@link ResourceBundle#getBundle}
+ * retrieval with the platform default encoding: UTF-8 with an ISO-8859-1 fallback on
+ * JDK 9+ (configurable through the "java.util.PropertyResourceBundle.encoding" system
+ * property). Note that {@link #loadBundle(Reader)}/{@link #loadBundle(InputStream)}
+ * won't be called in this case either, effectively ignoring overrides in subclasses.
+ * Consider implementing a JDK 9 {@code java.util.spi.ResourceBundleProvider} instead.
+ *
  * @author Rod Johnson
  * @author Juergen Hoeller
+ * @author Qimiao Chen
+ * @author Sam Brannen
  * @see #setBasenames
  * @see ReloadableResourceBundleMessageSource
  * @see java.util.ResourceBundle
@@ -65,30 +69,37 @@ import org.springframework.util.ClassUtils;
  */
 public class ResourceBundleMessageSource extends AbstractResourceBasedMessageSource implements BeanClassLoaderAware {
 
-	private ClassLoader bundleClassLoader;
+	private @Nullable ClassLoader bundleClassLoader;
 
-	private ClassLoader beanClassLoader = ClassUtils.getDefaultClassLoader();
+	private @Nullable ClassLoader beanClassLoader = ClassUtils.getDefaultClassLoader();
 
 	/**
 	 * Cache to hold loaded ResourceBundles.
-	 * This Map is keyed with the bundle basename, which holds a Map that is
+	 * <p>This Map is keyed with the bundle basename, which holds a Map that is
 	 * keyed with the Locale and in turn holds the ResourceBundle instances.
 	 * This allows for very efficient hash lookups, significantly faster
 	 * than the ResourceBundle class's own cache.
 	 */
 	private final Map<String, Map<Locale, ResourceBundle>> cachedResourceBundles =
-			new HashMap<>();
+			new ConcurrentHashMap<>();
 
 	/**
 	 * Cache to hold already generated MessageFormats.
-	 * This Map is keyed with the ResourceBundle, which holds a Map that is
+	 * <p>This Map is keyed with the ResourceBundle, which holds a Map that is
 	 * keyed with the message code, which in turn holds a Map that is keyed
 	 * with the Locale and holds the MessageFormat values. This allows for
 	 * very efficient hash lookups without concatenated keys.
 	 * @see #getMessageFormat
 	 */
 	private final Map<ResourceBundle, Map<String, Map<Locale, MessageFormat>>> cachedBundleMessageFormats =
-			new HashMap<>();
+			new ConcurrentHashMap<>();
+
+	private volatile @Nullable MessageSourceControl control = new MessageSourceControl();
+
+
+	public ResourceBundleMessageSource() {
+		setDefaultCharset(StandardCharsets.ISO_8859_1);
+	}
 
 
 	/**
@@ -108,13 +119,13 @@ public class ResourceBundleMessageSource extends AbstractResourceBasedMessageSou
 	 * <p>Default is the containing BeanFactory's bean ClassLoader.
 	 * @see #setBundleClassLoader
 	 */
-	protected ClassLoader getBundleClassLoader() {
+	protected @Nullable ClassLoader getBundleClassLoader() {
 		return (this.bundleClassLoader != null ? this.bundleClassLoader : this.beanClassLoader);
 	}
 
 	@Override
 	public void setBeanClassLoader(ClassLoader classLoader) {
-		this.beanClassLoader = (classLoader != null ? classLoader : ClassUtils.getDefaultClassLoader());
+		this.beanClassLoader = classLoader;
 	}
 
 
@@ -123,7 +134,7 @@ public class ResourceBundleMessageSource extends AbstractResourceBasedMessageSou
 	 * returning the value found in the bundle as-is (without MessageFormat parsing).
 	 */
 	@Override
-	protected String resolveCodeWithoutArguments(String code, Locale locale) {
+	protected @Nullable String resolveCodeWithoutArguments(String code, Locale locale) {
 		Set<String> basenames = getBasenameSet();
 		for (String basename : basenames) {
 			ResourceBundle bundle = getResourceBundle(basename, locale);
@@ -142,7 +153,7 @@ public class ResourceBundleMessageSource extends AbstractResourceBasedMessageSou
 	 * using a cached MessageFormat instance per message code.
 	 */
 	@Override
-	protected MessageFormat resolveCode(String code, Locale locale) {
+	protected @Nullable MessageFormat resolveCode(String code, Locale locale) {
 		Set<String> basenames = getBasenameSet();
 		for (String basename : basenames) {
 			ResourceBundle bundle = getResourceBundle(basename, locale);
@@ -158,47 +169,43 @@ public class ResourceBundleMessageSource extends AbstractResourceBasedMessageSou
 
 
 	/**
-	 * Return a ResourceBundle for the given basename and code,
-	 * fetching already generated MessageFormats from the cache.
+	 * Return a ResourceBundle for the given basename and Locale,
+	 * fetching already generated ResourceBundle from the cache.
 	 * @param basename the basename of the ResourceBundle
 	 * @param locale the Locale to find the ResourceBundle for
 	 * @return the resulting ResourceBundle, or {@code null} if none
 	 * found for the given basename and Locale
 	 */
-	protected ResourceBundle getResourceBundle(String basename, Locale locale) {
-		if (getCacheMillis() >= 0) {
+	protected @Nullable ResourceBundle getResourceBundle(String basename, Locale locale) {
+		if (getCacheMillis() >= 0 || !JVM_LOCALES.contains(locale)) {
 			// Fresh ResourceBundle.getBundle call in order to let ResourceBundle
 			// do its native caching, at the expense of more extensive lookup steps.
 			return doGetBundle(basename, locale);
 		}
-		else {
-			// Cache forever: prefer locale cache over repeated getBundle calls.
-			synchronized (this.cachedResourceBundles) {
-				Map<Locale, ResourceBundle> localeMap = this.cachedResourceBundles.get(basename);
-				if (localeMap != null) {
-					ResourceBundle bundle = localeMap.get(locale);
-					if (bundle != null) {
-						return bundle;
-					}
-				}
-				try {
-					ResourceBundle bundle = doGetBundle(basename, locale);
-					if (localeMap == null) {
-						localeMap = new HashMap<>();
-						this.cachedResourceBundles.put(basename, localeMap);
-					}
-					localeMap.put(locale, bundle);
-					return bundle;
-				}
-				catch (MissingResourceException ex) {
-					if (logger.isWarnEnabled()) {
-						logger.warn("ResourceBundle [" + basename + "] not found for MessageSource: " + ex.getMessage());
-					}
-					// Assume bundle not found
-					// -> do NOT throw the exception to allow for checking parent message source.
-					return null;
-				}
+
+		// Cache forever: prefer local cache over repeated getBundle calls.
+		Map<Locale, ResourceBundle> localeMap = this.cachedResourceBundles.get(basename);
+		if (localeMap != null) {
+			ResourceBundle bundle = localeMap.get(locale);
+			if (bundle != null) {
+				return bundle;
 			}
+		}
+		try {
+			ResourceBundle bundle = doGetBundle(basename, locale);
+			if (localeMap == null) {
+				localeMap = this.cachedResourceBundles.computeIfAbsent(basename, bn -> new ConcurrentHashMap<>());
+			}
+			localeMap.put(locale, bundle);
+			return bundle;
+		}
+		catch (MissingResourceException ex) {
+			if (logger.isWarnEnabled()) {
+				logger.warn("ResourceBundle [" + basename + "] not found for MessageSource: " + ex.getMessage());
+			}
+			// Assume bundle not found
+			// -> do NOT throw the exception to allow for checking parent message source.
+			return null;
 		}
 	}
 
@@ -212,20 +219,71 @@ public class ResourceBundleMessageSource extends AbstractResourceBasedMessageSou
 	 * @see #getBundleClassLoader()
 	 */
 	protected ResourceBundle doGetBundle(String basename, Locale locale) throws MissingResourceException {
-		return ResourceBundle.getBundle(basename, locale, getBundleClassLoader(), new MessageSourceControl());
+		ClassLoader classLoader = getBundleClassLoader();
+		Assert.state(classLoader != null, "No bundle ClassLoader set");
+
+		MessageSourceControl control = this.control;
+		if (control != null) {
+			try {
+				return ResourceBundle.getBundle(basename, locale, classLoader, control);
+			}
+			catch (UnsupportedOperationException ex) {
+				// Probably in a Java Module System environment on JDK 9+
+				this.control = null;
+				Charset charset = getDefaultCharset();
+				if (charset != null && logger.isInfoEnabled()) {
+					logger.info("ResourceBundleMessageSource is configured to read resources with encoding '" +
+							charset + "' but ResourceBundle.Control is not supported in current system environment: " +
+							ex.getMessage() + " - falling back to plain ResourceBundle.getBundle retrieval with the " +
+							"platform default encoding. Consider setting the 'defaultCharset' property to 'null' " +
+							"for participating in the platform default and therefore avoiding this log message.");
+				}
+			}
+		}
+
+		// Fallback: plain getBundle lookup without Control handle
+		return ResourceBundle.getBundle(basename, locale, classLoader);
 	}
 
 	/**
 	 * Load a property-based resource bundle from the given reader.
+	 * <p>This will be called in case of a {@linkplain #setDefaultCharset "defaultCharset"},
+	 * including {@link ResourceBundleMessageSource}'s default ISO-8859-1 encoding.
+	 * Note that this method can only be called with a {@code ResourceBundle.Control}:
+	 * When running on the JDK 9+ module path where such control handles are not
+	 * supported, any overrides in custom subclasses will effectively get ignored.
 	 * <p>The default implementation returns a {@link PropertyResourceBundle}.
 	 * @param reader the reader for the target resource
 	 * @return the fully loaded bundle
 	 * @throws IOException in case of I/O failure
 	 * @since 4.2
+	 * @see #loadBundle(InputStream)
 	 * @see PropertyResourceBundle#PropertyResourceBundle(Reader)
 	 */
 	protected ResourceBundle loadBundle(Reader reader) throws IOException {
 		return new PropertyResourceBundle(reader);
+	}
+
+	/**
+	 * Load a property-based resource bundle from the given input stream,
+	 * picking up the default properties encoding on JDK 9+.
+	 * <p>This will only be called with {@linkplain #setDefaultCharset "defaultCharset"}
+	 * set to {@code null}, explicitly enforcing the platform default encoding
+	 * (which is UTF-8 with an ISO-8859-1 fallback on JDK 9+ but configurable
+	 * through the "java.util.PropertyResourceBundle.encoding" system property).
+	 * Note that this method can only be called with a {@code ResourceBundle.Control}:
+	 * When running on the JDK 9+ module path where such control handles are not
+	 * supported, any overrides in custom subclasses will effectively get ignored.
+	 * <p>The default implementation returns a {@link PropertyResourceBundle}.
+	 * @param inputStream the input stream for the target resource
+	 * @return the fully loaded bundle
+	 * @throws IOException in case of I/O failure
+	 * @since 5.1
+	 * @see #loadBundle(Reader)
+	 * @see PropertyResourceBundle#PropertyResourceBundle(InputStream)
+	 */
+	protected ResourceBundle loadBundle(InputStream inputStream) throws IOException {
+		return new PropertyResourceBundle(inputStream);
 	}
 
 	/**
@@ -238,39 +296,40 @@ public class ResourceBundleMessageSource extends AbstractResourceBasedMessageSou
 	 * defined for the given code
 	 * @throws MissingResourceException if thrown by the ResourceBundle
 	 */
-	protected MessageFormat getMessageFormat(ResourceBundle bundle, String code, Locale locale)
+	protected @Nullable MessageFormat getMessageFormat(ResourceBundle bundle, String code, Locale locale)
 			throws MissingResourceException {
 
-		synchronized (this.cachedBundleMessageFormats) {
-			Map<String, Map<Locale, MessageFormat>> codeMap = this.cachedBundleMessageFormats.get(bundle);
-			Map<Locale, MessageFormat> localeMap = null;
-			if (codeMap != null) {
-				localeMap = codeMap.get(code);
-				if (localeMap != null) {
-					MessageFormat result = localeMap.get(locale);
-					if (result != null) {
-						return result;
-					}
-				}
-			}
-
+		if (!JVM_LOCALES.contains(locale)) {
 			String msg = getStringOrNull(bundle, code);
-			if (msg != null) {
-				if (codeMap == null) {
-					codeMap = new HashMap<>();
-					this.cachedBundleMessageFormats.put(bundle, codeMap);
-				}
-				if (localeMap == null) {
-					localeMap = new HashMap<>();
-					codeMap.put(code, localeMap);
-				}
-				MessageFormat result = createMessageFormat(msg, locale);
-				localeMap.put(locale, result);
-				return result;
-			}
-
-			return null;
+			return (msg != null ? createMessageFormat(msg, locale) : null);
 		}
+
+		Map<String, Map<Locale, MessageFormat>> codeMap = this.cachedBundleMessageFormats.get(bundle);
+		Map<Locale, MessageFormat> localeMap = null;
+		if (codeMap != null) {
+			localeMap = codeMap.get(code);
+			if (localeMap != null) {
+				MessageFormat result = localeMap.get(locale);
+				if (result != null) {
+					return result;
+				}
+			}
+		}
+
+		String msg = getStringOrNull(bundle, code);
+		if (msg != null) {
+			if (codeMap == null) {
+				codeMap = this.cachedBundleMessageFormats.computeIfAbsent(bundle, b -> new ConcurrentHashMap<>());
+			}
+			if (localeMap == null) {
+				localeMap = codeMap.computeIfAbsent(code, c -> new ConcurrentHashMap<>());
+			}
+			MessageFormat result = createMessageFormat(msg, locale);
+			localeMap.put(locale, result);
+			return result;
+		}
+
+		return null;
 	}
 
 	/**
@@ -287,12 +346,12 @@ public class ResourceBundleMessageSource extends AbstractResourceBasedMessageSou
 	 * @see ResourceBundle#getString(String)
 	 * @see ResourceBundle#containsKey(String)
 	 */
-	protected String getStringOrNull(ResourceBundle bundle, String key) {
+	protected @Nullable String getStringOrNull(ResourceBundle bundle, String key) {
 		if (bundle.containsKey(key)) {
 			try {
 				return bundle.getString(key);
 			}
-			catch (MissingResourceException ex){
+			catch (MissingResourceException ex) {
 				// Assume key not found for some other reason
 				// -> do NOT throw the exception to allow for checking parent message source.
 			}
@@ -310,14 +369,14 @@ public class ResourceBundleMessageSource extends AbstractResourceBasedMessageSou
 
 
 	/**
-	 * Custom implementation of Java 6's {@code ResourceBundle.Control},
-	 * adding support for custom file encodings, deactivating the fallback to the
-	 * system locale and activating ResourceBundle's native cache, if desired.
+	 * Custom implementation of {@code ResourceBundle.Control}, adding support
+	 * for custom file encodings, deactivating the fallback to the system locale
+	 * and activating ResourceBundle's native cache, if desired.
 	 */
 	private class MessageSourceControl extends ResourceBundle.Control {
 
 		@Override
-		public ResourceBundle newBundle(String baseName, Locale locale, String format, ClassLoader loader, boolean reload)
+		public @Nullable ResourceBundle newBundle(String baseName, Locale locale, String format, ClassLoader loader, boolean reload)
 				throws IllegalAccessException, InstantiationException, IOException {
 
 			// Special handling of default encoding
@@ -326,43 +385,31 @@ public class ResourceBundleMessageSource extends AbstractResourceBasedMessageSou
 				final String resourceName = toResourceName(bundleName, "properties");
 				final ClassLoader classLoader = loader;
 				final boolean reloadFlag = reload;
-				InputStream stream;
-				try {
-					stream = AccessController.doPrivileged(
-							new PrivilegedExceptionAction<InputStream>() {
-								@Override
-								public InputStream run() throws IOException {
-									InputStream is = null;
-									if (reloadFlag) {
-										URL url = classLoader.getResource(resourceName);
-										if (url != null) {
-											URLConnection connection = url.openConnection();
-											if (connection != null) {
-												connection.setUseCaches(false);
-												is = connection.getInputStream();
-											}
-										}
-									}
-									else {
-										is = classLoader.getResourceAsStream(resourceName);
-									}
-									return is;
-								}
-							});
-				}
-				catch (PrivilegedActionException ex) {
-					throw (IOException) ex.getException();
-				}
-				if (stream != null) {
-					String encoding = getDefaultEncoding();
-					if (encoding == null) {
-						encoding = "ISO-8859-1";
+				InputStream inputStream = null;
+				if (reloadFlag) {
+					URL url = classLoader.getResource(resourceName);
+					if (url != null) {
+						URLConnection connection = url.openConnection();
+						if (connection != null) {
+							connection.setUseCaches(false);
+							inputStream = connection.getInputStream();
+						}
 					}
-					try {
-						return loadBundle(new InputStreamReader(stream, encoding));
+				}
+				else {
+					inputStream = classLoader.getResourceAsStream(resourceName);
+				}
+				if (inputStream != null) {
+					Charset charset = getDefaultCharset();
+					if (charset != null) {
+						try (InputStreamReader bundleReader = new InputStreamReader(inputStream, charset)) {
+							return loadBundle(bundleReader);
+						}
 					}
-					finally {
-						stream.close();
+					else {
+						try (InputStream bundleStream = inputStream) {
+							return loadBundle(bundleStream);
+						}
 					}
 				}
 				else {
@@ -376,8 +423,9 @@ public class ResourceBundleMessageSource extends AbstractResourceBasedMessageSou
 		}
 
 		@Override
-		public Locale getFallbackLocale(String baseName, Locale locale) {
-			return (isFallbackToSystemLocale() ? super.getFallbackLocale(baseName, locale) : null);
+		public @Nullable Locale getFallbackLocale(String baseName, Locale locale) {
+			Locale defaultLocale = getDefaultLocale();
+			return (defaultLocale != null && !defaultLocale.equals(locale) ? defaultLocale : null);
 		}
 
 		@Override
@@ -387,7 +435,9 @@ public class ResourceBundleMessageSource extends AbstractResourceBasedMessageSou
 		}
 
 		@Override
-		public boolean needsReload(String baseName, Locale locale, String format, ClassLoader loader, ResourceBundle bundle, long loadTime) {
+		public boolean needsReload(
+				String baseName, Locale locale, String format, ClassLoader loader, ResourceBundle bundle, long loadTime) {
+
 			if (super.needsReload(baseName, locale, format, loader, bundle, loadTime)) {
 				cachedBundleMessageFormats.remove(bundle);
 				return true;

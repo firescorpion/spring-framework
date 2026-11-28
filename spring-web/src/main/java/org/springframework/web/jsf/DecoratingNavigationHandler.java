@@ -1,23 +1,13 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.jsf;
 
-import javax.faces.application.NavigationHandler;
-import javax.faces.context.FacesContext;
+import jakarta.faces.application.NavigationHandler;
+import jakarta.faces.context.FacesContext;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Base class for JSF NavigationHandler implementations that want
@@ -32,12 +22,12 @@ import javax.faces.context.FacesContext;
  *
  * @author Juergen Hoeller
  * @since 1.2.7
- * @see #handleNavigation(javax.faces.context.FacesContext, String, String, NavigationHandler)
+ * @see #handleNavigation(jakarta.faces.context.FacesContext, String, String, NavigationHandler)
  * @see DelegatingNavigationHandlerProxy
  */
 public abstract class DecoratingNavigationHandler extends NavigationHandler {
 
-	private NavigationHandler decoratedNavigationHandler;
+	private @Nullable NavigationHandler decoratedNavigationHandler;
 
 
 	/**
@@ -58,7 +48,7 @@ public abstract class DecoratingNavigationHandler extends NavigationHandler {
 	 * Return the fixed original NavigationHandler decorated by this handler, if any
 	 * (that is, if passed in through the constructor).
 	 */
-	public final NavigationHandler getDecoratedNavigationHandler() {
+	public final @Nullable NavigationHandler getDecoratedNavigationHandler() {
 		return this.decoratedNavigationHandler;
 	}
 
@@ -67,7 +57,7 @@ public abstract class DecoratingNavigationHandler extends NavigationHandler {
 	 * This implementation of the standard JSF {@code handleNavigation} method
 	 * delegates to the overloaded variant, passing in constructor-injected
 	 * NavigationHandler as argument.
-	 * @see #handleNavigation(javax.faces.context.FacesContext, String, String, javax.faces.application.NavigationHandler)
+	 * @see #handleNavigation(jakarta.faces.context.FacesContext, String, String, jakarta.faces.application.NavigationHandler)
 	 */
 	@Override
 	public final void handleNavigation(FacesContext facesContext, String fromAction, String outcome) {
@@ -94,8 +84,8 @@ public abstract class DecoratingNavigationHandler extends NavigationHandler {
 	 * or {@code null} if none
 	 * @see #callNextHandlerInChain
 	 */
-	public abstract void handleNavigation(
-			FacesContext facesContext, String fromAction, String outcome, NavigationHandler originalNavigationHandler);
+	public abstract void handleNavigation(FacesContext facesContext, @Nullable String fromAction,
+			@Nullable String outcome, @Nullable NavigationHandler originalNavigationHandler);
 
 
 	/**
@@ -126,15 +116,14 @@ public abstract class DecoratingNavigationHandler extends NavigationHandler {
 	 * @param originalNavigationHandler the original NavigationHandler,
 	 * or {@code null} if none
 	 */
-	protected final void callNextHandlerInChain(
-			FacesContext facesContext, String fromAction, String outcome, NavigationHandler originalNavigationHandler) {
+	protected final void callNextHandlerInChain(FacesContext facesContext, @Nullable String fromAction,
+			@Nullable String outcome, @Nullable NavigationHandler originalNavigationHandler) {
 
 		NavigationHandler decoratedNavigationHandler = getDecoratedNavigationHandler();
 
-		if (decoratedNavigationHandler instanceof DecoratingNavigationHandler) {
+		if (decoratedNavigationHandler instanceof DecoratingNavigationHandler decHandler) {
 			// DecoratingNavigationHandler specified through constructor argument:
 			// Call it with original NavigationHandler passed in.
-			DecoratingNavigationHandler decHandler = (DecoratingNavigationHandler) decoratedNavigationHandler;
 			decHandler.handleNavigation(facesContext, fromAction, outcome, originalNavigationHandler);
 		}
 		else if (decoratedNavigationHandler != null) {

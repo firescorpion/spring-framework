@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.validation;
@@ -36,15 +25,28 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
-import org.junit.Test;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.ConfigurablePropertyAccessor;
 import org.springframework.beans.InvalidPropertyException;
+import org.springframework.beans.InvalidPropertyPathException;
+import org.springframework.beans.MethodInvocationException;
 import org.springframework.beans.MutablePropertyValues;
 import org.springframework.beans.NotWritablePropertyException;
 import org.springframework.beans.NullValueInNestedPathException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.propertyeditors.CustomCollectionEditor;
 import org.springframework.beans.propertyeditors.CustomNumberEditor;
 import org.springframework.beans.propertyeditors.StringTrimmerEditor;
+import org.springframework.beans.testfixture.beans.DerivedTestBean;
+import org.springframework.beans.testfixture.beans.ITestBean;
+import org.springframework.beans.testfixture.beans.IndexedTestBean;
+import org.springframework.beans.testfixture.beans.SerializablePerson;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.context.support.StaticMessageSource;
@@ -55,28 +57,42 @@ import org.springframework.format.number.NumberStyleFormatter;
 import org.springframework.format.support.DefaultFormattingConversionService;
 import org.springframework.format.support.FormattingConversionService;
 import org.springframework.tests.sample.beans.BeanWithObjectProperty;
-import org.springframework.tests.sample.beans.DerivedTestBean;
-import org.springframework.tests.sample.beans.ITestBean;
-import org.springframework.tests.sample.beans.IndexedTestBean;
-import org.springframework.tests.sample.beans.SerializablePerson;
-import org.springframework.tests.sample.beans.TestBean;
-import org.springframework.util.ObjectUtils;
+import org.springframework.util.AutoPopulatingList;
 import org.springframework.util.StringUtils;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.entry;
 
 /**
+ * Tests for {@link DataBinder}.
+ *
  * @author Rod Johnson
  * @author Juergen Hoeller
  * @author Rob Harrop
+ * @author Kazuki Shimizu
+ * @author Sam Brannen
+ * @author Arjen Poutsma
  */
-public class DataBinderTests {
+class DataBinderTests {
+
+	private final Validator spouseValidator = Validator.forInstanceOf(TestBean.class, (tb, errors) -> {
+				if (tb == null || "XXX".equals(tb.getName())) {
+					errors.rejectValue("", "SPOUSE_NOT_AVAILABLE");
+					return;
+				}
+				if (tb.getAge() < 32) {
+					errors.rejectValue("age", "TOO_YOUNG", "simply too young");
+				}
+			});
+
 
 	@Test
-	public void testBindingNoErrors() throws Exception {
+	void bindingNoErrors() throws BindException {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod, "person");
-		assertTrue(binder.isIgnoreUnknownFields());
+		assertThat(binder.isIgnoreUnknownFields()).isTrue();
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("name", "Rod");
 		pvs.add("age", "032");
@@ -85,32 +101,32 @@ public class DataBinderTests {
 		binder.bind(pvs);
 		binder.close();
 
-		assertTrue("changed name correctly", rod.getName().equals("Rod"));
-		assertTrue("changed age correctly", rod.getAge() == 32);
+		assertThat(rod.getName()).as("changed name correctly").isEqualTo("Rod");
+		assertThat(rod.getAge()).as("changed age correctly").isEqualTo(32);
 
 		Map<?, ?> map = binder.getBindingResult().getModel();
-		assertTrue("There is one element in map", map.size() == 2);
+		assertThat(map).as("There is one element in map").hasSize(2);
 		TestBean tb = (TestBean) map.get("person");
-		assertTrue("Same object", tb.equals(rod));
+		assertThat(tb).as("Same object").isEqualTo(rod);
 
-		BindingResult other = new BeanPropertyBindingResult(rod, "person");
-		assertEquals(other, binder.getBindingResult());
-		assertEquals(binder.getBindingResult(), other);
+		BindingResult other = new DataBinder(rod, "person").getBindingResult();
+		assertThat(binder.getBindingResult()).isEqualTo(other);
+		assertThat(other).isEqualTo(binder.getBindingResult());
 		BindException ex = new BindException(other);
-		assertEquals(ex, other);
-		assertEquals(other, ex);
-		assertEquals(ex, binder.getBindingResult());
-		assertEquals(binder.getBindingResult(), ex);
+		assertThat(other).isEqualTo(ex);
+		assertThat(ex).isEqualTo(other);
+		assertThat(binder.getBindingResult()).isEqualTo(ex);
+		assertThat(ex).isEqualTo(binder.getBindingResult());
 
 		other.reject("xxx");
-		assertTrue(!other.equals(binder.getBindingResult()));
+		assertThat(other).isNotEqualTo(binder.getBindingResult());
 	}
 
 	@Test
-	public void testBindingWithDefaultConversionNoErrors() throws Exception {
+	void bindingWithDefaultConversionNoErrors() throws BindException {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod, "person");
-		assertTrue(binder.isIgnoreUnknownFields());
+		assertThat(binder.isIgnoreUnknownFields()).isTrue();
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("name", "Rod");
 		pvs.add("jedi", "on");
@@ -118,15 +134,15 @@ public class DataBinderTests {
 		binder.bind(pvs);
 		binder.close();
 
-		assertEquals("Rod", rod.getName());
-		assertTrue(rod.isJedi());
+		assertThat(rod.getName()).isEqualTo("Rod");
+		assertThat(rod.isJedi()).isTrue();
 	}
 
 	@Test
-	public void testNestedBindingWithDefaultConversionNoErrors() throws Exception {
+	void nestedBindingWithDefaultConversionNoErrors() throws BindException {
 		TestBean rod = new TestBean(new TestBean());
 		DataBinder binder = new DataBinder(rod, "person");
-		assertTrue(binder.isIgnoreUnknownFields());
+		assertThat(binder.isIgnoreUnknownFields()).isTrue();
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("spouse.name", "Kerry");
 		pvs.add("spouse.jedi", "on");
@@ -134,12 +150,12 @@ public class DataBinderTests {
 		binder.bind(pvs);
 		binder.close();
 
-		assertEquals("Kerry", rod.getSpouse().getName());
-		assertTrue(((TestBean) rod.getSpouse()).isJedi());
+		assertThat(rod.getSpouse().getName()).isEqualTo("Kerry");
+		assertThat(((TestBean) rod.getSpouse()).isJedi()).isTrue();
 	}
 
 	@Test
-	public void testBindingNoErrorsNotIgnoreUnknown() throws Exception {
+	void bindingNoErrorsNotIgnoreUnknown() {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod, "person");
 		binder.setIgnoreUnknownFields(false);
@@ -148,34 +164,24 @@ public class DataBinderTests {
 		pvs.add("age", 32);
 		pvs.add("nonExisting", "someValue");
 
-		try {
-			binder.bind(pvs);
-			fail("Should have thrown NotWritablePropertyException");
-		}
-		catch (NotWritablePropertyException ex) {
-			// expected
-		}
+		assertThatExceptionOfType(NotWritablePropertyException.class)
+				.isThrownBy(() -> binder.bind(pvs));
 	}
 
 	@Test
-	public void testBindingNoErrorsWithInvalidField() throws Exception {
+	void bindingNoErrorsWithInvalidField() {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod, "person");
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("name", "Rod");
 		pvs.add("spouse.age", 32);
 
-		try {
-			binder.bind(pvs);
-			fail("Should have thrown NullValueInNestedPathException");
-		}
-		catch (NullValueInNestedPathException ex) {
-			// expected
-		}
+		assertThatExceptionOfType(NullValueInNestedPathException.class)
+				.isThrownBy(() -> binder.bind(pvs));
 	}
 
 	@Test
-	public void testBindingNoErrorsWithIgnoreInvalid() throws Exception {
+	void bindingNoErrorsWithIgnoreInvalid() throws BindException {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod, "person");
 		binder.setIgnoreInvalidFields(true);
@@ -184,10 +190,14 @@ public class DataBinderTests {
 		pvs.add("spouse.age", 32);
 
 		binder.bind(pvs);
+		binder.close();
+
+		assertThat(rod.getName()).isEqualTo("Rod");
+		assertThat(rod.getSpouse()).isNull();
 	}
 
 	@Test
-	public void testBindingWithErrors() throws Exception {
+	void bindingWithErrors() {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod, "person");
 		MutablePropertyValues pvs = new MutablePropertyValues();
@@ -196,81 +206,75 @@ public class DataBinderTests {
 		pvs.add("touchy", "m.y");
 		binder.bind(pvs);
 
-		try {
-			binder.close();
-			fail("Should have thrown BindException");
-		}
-		catch (BindException ex) {
-			assertTrue("changed name correctly", rod.getName().equals("Rod"));
-			//assertTrue("changed age correctly", rod.getAge() == 32);
-
+		assertThatExceptionOfType(BindException.class).isThrownBy(binder::close).satisfies(ex -> {
+			assertThat(rod.getName()).isEqualTo("Rod");
 			Map<?, ?> map = binder.getBindingResult().getModel();
-			//assertTrue("There are 3 element in map", m.size() == 1);
 			TestBean tb = (TestBean) map.get("person");
-			assertTrue("Same object", tb.equals(rod));
+			assertThat(tb).isSameAs(rod);
 
 			BindingResult br = (BindingResult) map.get(BindingResult.MODEL_KEY_PREFIX + "person");
-			assertSame(br, BindingResultUtils.getBindingResult(map, "person"));
-			assertSame(br, BindingResultUtils.getRequiredBindingResult(map, "person"));
+			assertThat(BindingResultUtils.getBindingResult(map, "person")).isEqualTo(br);
+			assertThat(BindingResultUtils.getRequiredBindingResult(map, "person")).isEqualTo(br);
 
-			assertNull(BindingResultUtils.getBindingResult(map, "someOtherName"));
-			try {
-				BindingResultUtils.getRequiredBindingResult(map, "someOtherName");
-				fail("Should have thrown IllegalStateException");
-			}
-			catch (IllegalStateException expected) {
-			}
+			assertThat(BindingResultUtils.getBindingResult(map, "someOtherName")).isNull();
+			assertThatIllegalStateException().isThrownBy(() ->
+					BindingResultUtils.getRequiredBindingResult(map, "someOtherName"));
 
-			assertTrue("Added itself to map", br == binder.getBindingResult());
-			assertTrue(br.hasErrors());
-			assertTrue("Correct number of errors", br.getErrorCount() == 2);
+			assertThat(binder.getBindingResult()).as("Added itself to map").isSameAs(br);
+			assertThat(br.hasErrors()).isTrue();
+			assertThat(br.getErrorCount()).isEqualTo(2);
 
-			assertTrue("Has age errors", br.hasFieldErrors("age"));
-			assertTrue("Correct number of age errors", br.getFieldErrorCount("age") == 1);
-			assertEquals("typeMismatch", binder.getBindingResult().getFieldError("age").getCode());
-			assertEquals("32x", binder.getBindingResult().getFieldValue("age"));
-			assertEquals("32x", binder.getBindingResult().getFieldError("age").getRejectedValue());
-			assertEquals(0, tb.getAge());
+			assertThat(br.hasFieldErrors("age")).isTrue();
+			assertThat(br.getFieldErrorCount("age")).isEqualTo(1);
+			assertThat(binder.getBindingResult().getFieldValue("age")).isEqualTo("32x");
+			FieldError ageError = binder.getBindingResult().getFieldError("age");
+			assertThat(ageError).isNotNull();
+			assertThat(ageError.getCode()).isEqualTo("typeMismatch");
+			assertThat(ageError.getRejectedValue()).isEqualTo("32x");
+			assertThat(ageError.contains(TypeMismatchException.class)).isTrue();
+			assertThat(ageError.contains(NumberFormatException.class)).isTrue();
+			assertThat(ageError.unwrap(NumberFormatException.class).getMessage()).contains("32x");
+			assertThat(tb.getAge()).isEqualTo(0);
 
-			assertTrue("Has touchy errors", br.hasFieldErrors("touchy"));
-			assertTrue("Correct number of touchy errors", br.getFieldErrorCount("touchy") == 1);
-			assertEquals("methodInvocation", binder.getBindingResult().getFieldError("touchy").getCode());
-			assertEquals("m.y", binder.getBindingResult().getFieldValue("touchy"));
-			assertEquals("m.y", binder.getBindingResult().getFieldError("touchy").getRejectedValue());
-			assertNull(tb.getTouchy());
+			assertThat(br.hasFieldErrors("touchy")).isTrue();
+			assertThat(br.getFieldErrorCount("touchy")).isEqualTo(1);
+			assertThat(binder.getBindingResult().getFieldValue("touchy")).isEqualTo("m.y");
+			FieldError touchyError = binder.getBindingResult().getFieldError("touchy");
+			assertThat(touchyError).isNotNull();
+			assertThat(touchyError.getCode()).isEqualTo("methodInvocation");
+			assertThat(touchyError.getRejectedValue()).isEqualTo("m.y");
+			assertThat(touchyError.contains(MethodInvocationException.class)).isTrue();
+			assertThat(touchyError.unwrap(MethodInvocationException.class).getCause().getMessage()).contains("a .");
+			assertThat(tb.getTouchy()).isNull();
 
-			rod = new TestBean();
-			binder = new DataBinder(rod, "person");
-			pvs = new MutablePropertyValues();
-			pvs.add("name", "Rod");
-			pvs.add("age", "32x");
-			pvs.add("touchy", "m.y");
-			binder.bind(pvs);
-			assertEquals(binder.getBindingResult(), ex.getBindingResult());
-		}
+			DataBinder binder2 = new DataBinder(new TestBean(), "person");
+			MutablePropertyValues pvs2 = new MutablePropertyValues();
+			pvs2.add("name", "Rod");
+			pvs2.add("age", "32x");
+			pvs2.add("touchy", "m.y");
+			binder2.bind(pvs2);
+			assertThat(ex.getBindingResult()).isEqualTo(binder2.getBindingResult());
+		});
 	}
 
 	@Test
-	public void testBindingWithSystemFieldError() throws Exception {
+	void bindingWithSystemFieldError() {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod, "person");
 		MutablePropertyValues pvs = new MutablePropertyValues();
-		pvs.add("class.classLoader.URLs[0]", "http://myserver");
+		pvs.add("class.classLoader.URLs[0]", "https://myserver");
 		binder.setIgnoreUnknownFields(false);
 
-		try {
-			binder.bind(pvs);
-			fail("Should have thrown NotWritablePropertyException");
-		}
-		catch (NotWritablePropertyException ex) {
-			assertTrue(ex.getMessage().contains("classLoader"));
-		}
+		assertThatExceptionOfType(NotWritablePropertyException.class)
+				.isThrownBy(() -> binder.bind(pvs))
+				.withMessageContaining("classLoader");
 	}
 
 	@Test
-	public void testBindingWithErrorsAndCustomEditors() throws Exception {
+	void bindingWithErrorsAndCustomEditors() {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod, "person");
+
 		binder.registerCustomEditor(String.class, "touchy", new PropertyEditorSupport() {
 			@Override
 			public void setAsText(String text) throws IllegalArgumentException {
@@ -291,6 +295,7 @@ public class DataBinderTests {
 				return ((TestBean) getValue()).getName();
 			}
 		});
+
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("name", "Rod");
 		pvs.add("age", "32x");
@@ -298,57 +303,54 @@ public class DataBinderTests {
 		pvs.add("spouse", "Kerry");
 		binder.bind(pvs);
 
-		try {
-			binder.close();
-			fail("Should have thrown BindException");
-		}
-		catch (BindException ex) {
-			assertTrue("changed name correctly", rod.getName().equals("Rod"));
-			//assertTrue("changed age correctly", rod.getAge() == 32);
-
+		assertThatExceptionOfType(BindException.class).isThrownBy(binder::close).satisfies(ex -> {
+			assertThat(rod.getName()).isEqualTo("Rod");
 			Map<?, ?> model = binder.getBindingResult().getModel();
-			//assertTrue("There are 3 element in map", m.size() == 1);
 			TestBean tb = (TestBean) model.get("person");
-			assertTrue("Same object", tb.equals(rod));
+			assertThat(tb).isEqualTo(rod);
 
 			BindingResult br = (BindingResult) model.get(BindingResult.MODEL_KEY_PREFIX + "person");
-			assertTrue("Added itself to map", br == binder.getBindingResult());
-			assertTrue(br.hasErrors());
-			assertTrue("Correct number of errors", br.getErrorCount() == 2);
+			assertThat(binder.getBindingResult()).isSameAs(br);
+			assertThat(br.hasErrors()).isTrue();
+			assertThat(br.getErrorCount()).isEqualTo(2);
 
-			assertTrue("Has age errors", br.hasFieldErrors("age"));
-			assertTrue("Correct number of age errors", br.getFieldErrorCount("age") == 1);
-			assertEquals("typeMismatch", binder.getBindingResult().getFieldError("age").getCode());
-			assertEquals("32x", binder.getBindingResult().getFieldValue("age"));
-			assertEquals("32x", binder.getBindingResult().getFieldError("age").getRejectedValue());
-			assertEquals(0, tb.getAge());
+			assertThat(br.hasFieldErrors("age")).isTrue();
+			assertThat(br.getFieldErrorCount("age")).isEqualTo(1);
+			assertThat(binder.getBindingResult().getFieldValue("age")).isEqualTo("32x");
+			FieldError ageError = binder.getBindingResult().getFieldError("age");
+			assertThat(ageError).isNotNull();
+			assertThat(ageError.getCode()).isEqualTo("typeMismatch");
+			assertThat(ageError.getRejectedValue()).isEqualTo("32x");
+			assertThat(tb.getAge()).isEqualTo(0);
 
-			assertTrue("Has touchy errors", br.hasFieldErrors("touchy"));
-			assertTrue("Correct number of touchy errors", br.getFieldErrorCount("touchy") == 1);
-			assertEquals("methodInvocation", binder.getBindingResult().getFieldError("touchy").getCode());
-			assertEquals("m.y", binder.getBindingResult().getFieldValue("touchy"));
-			assertEquals("m.y", binder.getBindingResult().getFieldError("touchy").getRejectedValue());
-			assertNull(tb.getTouchy());
+			assertThat(br.hasFieldErrors("touchy")).isTrue();
+			assertThat(br.getFieldErrorCount("touchy")).isEqualTo(1);
+			assertThat(binder.getBindingResult().getFieldValue("touchy")).isEqualTo("m.y");
+			FieldError touchyError = binder.getBindingResult().getFieldError("touchy");
+			assertThat(touchyError).isNotNull();
+			assertThat(touchyError.getCode()).isEqualTo("methodInvocation");
+			assertThat(touchyError.getRejectedValue()).isEqualTo("m.y");
+			assertThat(tb.getTouchy()).isNull();
 
-			assertTrue("Does not have spouse errors", !br.hasFieldErrors("spouse"));
-			assertEquals("Kerry", binder.getBindingResult().getFieldValue("spouse"));
-			assertNotNull(tb.getSpouse());
-		}
+			assertThat(br.hasFieldErrors("spouse")).isFalse();
+			assertThat(binder.getBindingResult().getFieldValue("spouse")).isEqualTo("Kerry");
+			assertThat(tb.getSpouse()).isNotNull();
+		});
 	}
 
 	@Test
-	public void testBindingWithCustomEditorOnObjectField() {
+	void bindingWithCustomEditorOnObjectField() {
 		BeanWithObjectProperty tb = new BeanWithObjectProperty();
 		DataBinder binder = new DataBinder(tb);
 		binder.registerCustomEditor(Integer.class, "object", new CustomNumberEditor(Integer.class, true));
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("object", "1");
 		binder.bind(pvs);
-		assertEquals(new Integer(1), tb.getObject());
+		assertThat(tb.getObject()).isEqualTo(1);
 	}
 
 	@Test
-	public void testBindingWithFormatter() {
+	void bindingWithFormatter() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb);
 		FormattingConversionService conversionService = new FormattingConversionService();
@@ -361,18 +363,18 @@ public class DataBinderTests {
 		LocaleContextHolder.setLocale(Locale.GERMAN);
 		try {
 			binder.bind(pvs);
-			assertEquals(new Float(1.2), tb.getMyFloat());
-			assertEquals("1,2", binder.getBindingResult().getFieldValue("myFloat"));
+			assertThat(tb.getMyFloat()).isEqualTo(Float.valueOf(1.2f));
+			assertThat(binder.getBindingResult().getFieldValue("myFloat")).isEqualTo("1,2");
 
 			PropertyEditor editor = binder.getBindingResult().findEditor("myFloat", Float.class);
-			assertNotNull(editor);
-			editor.setValue(new Float(1.4));
-			assertEquals("1,4", editor.getAsText());
+			assertThat(editor).isNotNull();
+			editor.setValue(1.4f);
+			assertThat(editor.getAsText()).isEqualTo("1,4");
 
 			editor = binder.getBindingResult().findEditor("myFloat", null);
-			assertNotNull(editor);
+			assertThat(editor).isNotNull();
 			editor.setAsText("1,6");
-			assertEquals(new Float(1.6), editor.getValue());
+			assertThat(editor.getValue()).isEqualTo(1.6f);
 		}
 		finally {
 			LocaleContextHolder.resetLocaleContext();
@@ -380,7 +382,7 @@ public class DataBinderTests {
 	}
 
 	@Test
-	public void testBindingErrorWithFormatter() {
+	void bindingErrorWithFormatter() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb);
 		FormattingConversionService conversionService = new FormattingConversionService();
@@ -393,9 +395,9 @@ public class DataBinderTests {
 		LocaleContextHolder.setLocale(Locale.GERMAN);
 		try {
 			binder.bind(pvs);
-			assertEquals(new Float(0.0), tb.getMyFloat());
-			assertEquals("1x2", binder.getBindingResult().getFieldValue("myFloat"));
-			assertTrue(binder.getBindingResult().hasFieldErrors("myFloat"));
+			assertThat(tb.getMyFloat()).isEqualTo(Float.valueOf(0.0f));
+			assertThat(binder.getBindingResult().getFieldValue("myFloat")).isEqualTo("1x2");
+			assertThat(binder.getBindingResult().hasFieldErrors("myFloat")).isTrue();
 		}
 		finally {
 			LocaleContextHolder.resetLocaleContext();
@@ -403,7 +405,7 @@ public class DataBinderTests {
 	}
 
 	@Test
-	public void testBindingErrorWithParseExceptionFromFormatter() {
+	void bindingErrorWithParseExceptionFromFormatter() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb);
 		FormattingConversionService conversionService = new FormattingConversionService();
@@ -425,13 +427,13 @@ public class DataBinderTests {
 		pvs.add("name", "test");
 
 		binder.bind(pvs);
-		assertTrue(binder.getBindingResult().hasFieldErrors("name"));
-		assertEquals("typeMismatch", binder.getBindingResult().getFieldError("name").getCode());
-		assertEquals("test", binder.getBindingResult().getFieldValue("name"));
+		assertThat(binder.getBindingResult().hasFieldErrors("name")).isTrue();
+		assertThat(binder.getBindingResult().getFieldError("name").getCode()).isEqualTo("typeMismatch");
+		assertThat(binder.getBindingResult().getFieldValue("name")).isEqualTo("test");
 	}
 
 	@Test
-	public void testBindingErrorWithRuntimeExceptionFromFormatter() {
+	void bindingErrorWithRuntimeExceptionFromFormatter() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb);
 		FormattingConversionService conversionService = new FormattingConversionService();
@@ -439,7 +441,7 @@ public class DataBinderTests {
 
 		conversionService.addFormatter(new Formatter<String>() {
 			@Override
-			public String parse(String text, Locale locale) throws ParseException {
+			public String parse(String text, Locale locale) {
 				throw new RuntimeException(text);
 			}
 			@Override
@@ -453,13 +455,13 @@ public class DataBinderTests {
 		pvs.add("name", "test");
 
 		binder.bind(pvs);
-		assertTrue(binder.getBindingResult().hasFieldErrors("name"));
-		assertEquals("typeMismatch", binder.getBindingResult().getFieldError("name").getCode());
-		assertEquals("test", binder.getBindingResult().getFieldValue("name"));
+		assertThat(binder.getBindingResult().hasFieldErrors("name")).isTrue();
+		assertThat(binder.getBindingResult().getFieldError("name").getCode()).isEqualTo("typeMismatch");
+		assertThat(binder.getBindingResult().getFieldValue("name")).isEqualTo("test");
 	}
 
 	@Test
-	public void testBindingWithFormatterAgainstList() {
+	void bindingWithFormatterAgainstList() {
 		BeanWithIntegerList tb = new BeanWithIntegerList();
 		DataBinder binder = new DataBinder(tb);
 		FormattingConversionService conversionService = new FormattingConversionService();
@@ -472,8 +474,8 @@ public class DataBinderTests {
 		LocaleContextHolder.setLocale(Locale.GERMAN);
 		try {
 			binder.bind(pvs);
-			assertEquals(new Integer(1), tb.getIntegerList().get(0));
-			assertEquals("1", binder.getBindingResult().getFieldValue("integerList[0]"));
+			assertThat(tb.getIntegerList()).containsExactly(1);
+			assertThat(binder.getBindingResult().getFieldValue("integerList[0]")).isEqualTo("1");
 		}
 		finally {
 			LocaleContextHolder.resetLocaleContext();
@@ -481,7 +483,7 @@ public class DataBinderTests {
 	}
 
 	@Test
-	public void testBindingErrorWithFormatterAgainstList() {
+	void bindingErrorWithFormatterAgainstList() {
 		BeanWithIntegerList tb = new BeanWithIntegerList();
 		DataBinder binder = new DataBinder(tb);
 		FormattingConversionService conversionService = new FormattingConversionService();
@@ -494,9 +496,9 @@ public class DataBinderTests {
 		LocaleContextHolder.setLocale(Locale.GERMAN);
 		try {
 			binder.bind(pvs);
-			assertTrue(tb.getIntegerList().isEmpty());
-			assertEquals("1x2", binder.getBindingResult().getFieldValue("integerList[0]"));
-			assertTrue(binder.getBindingResult().hasFieldErrors("integerList[0]"));
+			assertThat(tb.getIntegerList()).isEmpty();
+			assertThat(binder.getBindingResult().getFieldValue("integerList[0]")).isEqualTo("1x2");
+			assertThat(binder.getBindingResult().hasFieldErrors("integerList[0]")).isTrue();
 		}
 		finally {
 			LocaleContextHolder.resetLocaleContext();
@@ -504,7 +506,7 @@ public class DataBinderTests {
 	}
 
 	@Test
-	public void testBindingWithFormatterAgainstFields() {
+	void bindingWithFormatterAgainstFields() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb);
 		FormattingConversionService conversionService = new FormattingConversionService();
@@ -518,18 +520,18 @@ public class DataBinderTests {
 		LocaleContextHolder.setLocale(Locale.GERMAN);
 		try {
 			binder.bind(pvs);
-			assertEquals(new Float(1.2), tb.getMyFloat());
-			assertEquals("1,2", binder.getBindingResult().getFieldValue("myFloat"));
+			assertThat(tb.getMyFloat()).isEqualTo(Float.valueOf(1.2f));
+			assertThat(binder.getBindingResult().getFieldValue("myFloat")).isEqualTo("1,2");
 
 			PropertyEditor editor = binder.getBindingResult().findEditor("myFloat", Float.class);
-			assertNotNull(editor);
-			editor.setValue(new Float(1.4));
-			assertEquals("1,4", editor.getAsText());
+			assertThat(editor).isNotNull();
+			editor.setValue(1.4f);
+			assertThat(editor.getAsText()).isEqualTo("1,4");
 
 			editor = binder.getBindingResult().findEditor("myFloat", null);
-			assertNotNull(editor);
+			assertThat(editor).isNotNull();
 			editor.setAsText("1,6");
-			assertEquals(new Float(1.6), editor.getValue());
+			assertThat(editor.getValue()).isEqualTo(1.6f);
 		}
 		finally {
 			LocaleContextHolder.resetLocaleContext();
@@ -537,7 +539,7 @@ public class DataBinderTests {
 	}
 
 	@Test
-	public void testBindingErrorWithFormatterAgainstFields() {
+	void bindingErrorWithFormatterAgainstFields() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb);
 		binder.initDirectFieldAccess();
@@ -551,9 +553,9 @@ public class DataBinderTests {
 		LocaleContextHolder.setLocale(Locale.GERMAN);
 		try {
 			binder.bind(pvs);
-			assertEquals(new Float(0.0), tb.getMyFloat());
-			assertEquals("1x2", binder.getBindingResult().getFieldValue("myFloat"));
-			assertTrue(binder.getBindingResult().hasFieldErrors("myFloat"));
+			assertThat(tb.getMyFloat()).isEqualTo(Float.valueOf(0.0f));
+			assertThat(binder.getBindingResult().getFieldValue("myFloat")).isEqualTo("1x2");
+			assertThat(binder.getBindingResult().hasFieldErrors("myFloat")).isTrue();
 		}
 		finally {
 			LocaleContextHolder.resetLocaleContext();
@@ -561,7 +563,7 @@ public class DataBinderTests {
 	}
 
 	@Test
-	public void testBindingWithCustomFormatter() {
+	void bindingWithCustomFormatter() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb);
 		binder.addCustomFormatter(new NumberStyleFormatter(), Float.class);
@@ -571,18 +573,18 @@ public class DataBinderTests {
 		LocaleContextHolder.setLocale(Locale.GERMAN);
 		try {
 			binder.bind(pvs);
-			assertEquals(new Float(1.2), tb.getMyFloat());
-			assertEquals("1,2", binder.getBindingResult().getFieldValue("myFloat"));
+			assertThat(tb.getMyFloat()).isEqualTo(Float.valueOf(1.2f));
+			assertThat(binder.getBindingResult().getFieldValue("myFloat")).isEqualTo("1,2");
 
 			PropertyEditor editor = binder.getBindingResult().findEditor("myFloat", Float.class);
-			assertNotNull(editor);
-			editor.setValue(new Float(1.4));
-			assertEquals("1,4", editor.getAsText());
+			assertThat(editor).isNotNull();
+			editor.setValue(1.4f);
+			assertThat(editor.getAsText()).isEqualTo("1,4");
 
 			editor = binder.getBindingResult().findEditor("myFloat", null);
-			assertNotNull(editor);
+			assertThat(editor).isNotNull();
 			editor.setAsText("1,6");
-			assertTrue(((Number) editor.getValue()).floatValue() == 1.6f);
+			assertThat(((Number) editor.getValue()).floatValue()).isEqualTo(1.6f);
 		}
 		finally {
 			LocaleContextHolder.resetLocaleContext();
@@ -590,7 +592,7 @@ public class DataBinderTests {
 	}
 
 	@Test
-	public void testBindingErrorWithCustomFormatter() {
+	void bindingErrorWithCustomFormatter() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb);
 		binder.addCustomFormatter(new NumberStyleFormatter());
@@ -600,10 +602,10 @@ public class DataBinderTests {
 		LocaleContextHolder.setLocale(Locale.GERMAN);
 		try {
 			binder.bind(pvs);
-			assertEquals(new Float(0.0), tb.getMyFloat());
-			assertEquals("1x2", binder.getBindingResult().getFieldValue("myFloat"));
-			assertTrue(binder.getBindingResult().hasFieldErrors("myFloat"));
-			assertEquals("typeMismatch", binder.getBindingResult().getFieldError("myFloat").getCode());
+			assertThat(tb.getMyFloat()).isEqualTo(Float.valueOf(0.0f));
+			assertThat(binder.getBindingResult().getFieldValue("myFloat")).isEqualTo("1x2");
+			assertThat(binder.getBindingResult().hasFieldErrors("myFloat")).isTrue();
+			assertThat(binder.getBindingResult().getFieldError("myFloat").getCode()).isEqualTo("typeMismatch");
 		}
 		finally {
 			LocaleContextHolder.resetLocaleContext();
@@ -611,7 +613,7 @@ public class DataBinderTests {
 	}
 
 	@Test
-	public void testBindingErrorWithParseExceptionFromCustomFormatter() {
+	void bindingErrorWithParseExceptionFromCustomFormatter() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb);
 
@@ -630,19 +632,19 @@ public class DataBinderTests {
 		pvs.add("name", "test");
 
 		binder.bind(pvs);
-		assertTrue(binder.getBindingResult().hasFieldErrors("name"));
-		assertEquals("test", binder.getBindingResult().getFieldValue("name"));
-		assertEquals("typeMismatch", binder.getBindingResult().getFieldError("name").getCode());
+		assertThat(binder.getBindingResult().hasFieldErrors("name")).isTrue();
+		assertThat(binder.getBindingResult().getFieldValue("name")).isEqualTo("test");
+		assertThat(binder.getBindingResult().getFieldError("name").getCode()).isEqualTo("typeMismatch");
 	}
 
 	@Test
-	public void testBindingErrorWithRuntimeExceptionFromCustomFormatter() {
+	void bindingErrorWithRuntimeExceptionFromCustomFormatter() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb);
 
 		binder.addCustomFormatter(new Formatter<String>() {
 			@Override
-			public String parse(String text, Locale locale) throws ParseException {
+			public String parse(String text, Locale locale) {
 				throw new RuntimeException(text);
 			}
 			@Override
@@ -655,26 +657,43 @@ public class DataBinderTests {
 		pvs.add("name", "test");
 
 		binder.bind(pvs);
-		assertTrue(binder.getBindingResult().hasFieldErrors("name"));
-		assertEquals("test", binder.getBindingResult().getFieldValue("name"));
-		assertEquals("typeMismatch", binder.getBindingResult().getFieldError("name").getCode());
+		assertThat(binder.getBindingResult().hasFieldErrors("name")).isTrue();
+		assertThat(binder.getBindingResult().getFieldValue("name")).isEqualTo("test");
+		assertThat(binder.getBindingResult().getFieldError("name").getCode()).isEqualTo("typeMismatch");
 	}
 
 	@Test
-	public void testConversionWithInappropriateStringEditor() {
+	void conversionWithInappropriateStringEditor() {
 		DataBinder dataBinder = new DataBinder(null);
 		DefaultFormattingConversionService conversionService = new DefaultFormattingConversionService();
 		dataBinder.setConversionService(conversionService);
 		dataBinder.registerCustomEditor(String.class, new StringTrimmerEditor(true));
 
 		NameBean bean = new NameBean("Fred");
-		assertEquals("ConversionService should have invoked toString()", "Fred", dataBinder.convertIfNecessary(bean, String.class));
+		assertThat(dataBinder.convertIfNecessary(bean, String.class)).as("ConversionService should have invoked toString()").isEqualTo("Fred");
 		conversionService.addConverter(new NameBeanConverter());
-		assertEquals("Type converter should have been used", "[Fred]", dataBinder.convertIfNecessary(bean, String.class));
+		assertThat(dataBinder.convertIfNecessary(bean, String.class)).as("Type converter should have been used").isEqualTo("[Fred]");
 	}
 
 	@Test
-	public void testBindingWithAllowedFields() throws Exception {
+	void bindingInDeclarativeMode() throws BindException {
+		TestBean rod = new TestBean();
+		DataBinder binder = new DataBinder(rod);
+		binder.setDeclarativeBinding(true);
+
+		MutablePropertyValues pvs = new MutablePropertyValues();
+		pvs.add("name", "Rod");
+		pvs.add("age", "32x");
+
+		binder.bind(pvs);
+		binder.close();
+
+		assertThat(rod.getName()).isNull();
+		assertThat(rod.getAge()).isEqualTo(0);
+	}
+
+	@Test
+	void bindingWithAllowedFields() throws BindException {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod);
 		binder.setAllowedFields("name", "myparam");
@@ -684,30 +703,133 @@ public class DataBinderTests {
 
 		binder.bind(pvs);
 		binder.close();
-		assertTrue("changed name correctly", rod.getName().equals("Rod"));
-		assertTrue("did not change age", rod.getAge() == 0);
+
+		assertThat(rod.getName()).as("changed name correctly").isEqualTo("Rod");
+		assertThat(rod.getAge()).as("did not change age").isZero();
 	}
 
 	@Test
-	public void testBindingWithDisallowedFields() throws Exception {
+	@SuppressWarnings("removal")
+	void bindingWithDisallowedFields() throws BindException {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod);
-		binder.setDisallowedFields("age");
+		binder.setDisallowedFields(" ", "\t", "favoriteColor", null, "age");
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("name", "Rod");
 		pvs.add("age", "32x");
+		pvs.add("favoriteColor", "BLUE");
 
 		binder.bind(pvs);
 		binder.close();
-		assertTrue("changed name correctly", rod.getName().equals("Rod"));
-		assertTrue("did not change age", rod.getAge() == 0);
-		String[] disallowedFields = binder.getBindingResult().getSuppressedFields();
-		assertEquals(1, disallowedFields.length);
-		assertEquals("age", disallowedFields[0]);
+
+		assertThat(rod.getName()).as("changed name correctly").isEqualTo("Rod");
+		assertThat(rod.getAge()).as("did not change age").isZero();
+		assertThat(rod.getFavoriteColor()).as("did not change favorite color").isNull();
+		assertThat(binder.getBindingResult().getSuppressedFields()).containsExactlyInAnyOrder("age", "favoriteColor");
+	}
+
+	@Test  // gh-37641
+	void bindingWithMalformedFieldNameIgnoresFieldByDefault() throws BindException {
+		TestBean rod = new TestBean();
+		DataBinder binder = new DataBinder(rod, "rod");
+		MutablePropertyValues pvs = new MutablePropertyValues();
+		pvs.add("name", "Rod");
+		pvs.add("map[key1]other", "value");  // trailing garbage after a key: not a well-formed property path
+
+		binder.bind(pvs);
+
+		assertThat(rod.getName()).as("well-formed fields still bind").isEqualTo("Rod");
+		assertThat(binder.getBindingResult().hasErrors()).isFalse();
+		assertThat(binder.getBindingResult().getSuppressedFields()).isEmpty();
+		binder.close();
+	}
+
+	@Test  // gh-37641
+	void bindingWithMalformedFieldNameIgnoresFieldWithoutSuppressingItWhenAllowedFieldsAreConfigured()
+			throws BindException {
+
+		TestBean rod = new TestBean();
+		DataBinder binder = new DataBinder(rod, "rod");
+		binder.setAllowedFields("name");
+		MutablePropertyValues pvs = new MutablePropertyValues();
+		pvs.add("name", "Rod");
+		pvs.add("map[key1]other", "value");
+
+		binder.bind(pvs);
+
+		assertThat(rod.getName()).isEqualTo("Rod");
+		assertThat(binder.getBindingResult().hasErrors()).isFalse();
+		assertThat(binder.getBindingResult().getSuppressedFields()).isEmpty();
+		binder.close();
+	}
+
+	@Test  // gh-37641
+	void bindingWithMalformedFieldNameRejectsFieldWhenUnknownFieldsAreNotIgnored() {
+		TestBean rod = new TestBean();
+		DataBinder binder = new DataBinder(rod, "rod");
+		binder.setIgnoreUnknownFields(false);
+		MutablePropertyValues pvs = new MutablePropertyValues();
+		pvs.add("name", "Rod");
+		pvs.add("map[key1]other", "value");
+
+		assertThatExceptionOfType(NotWritablePropertyException.class)
+				.isThrownBy(() -> binder.bind(pvs))
+				.withCauseInstanceOf(InvalidPropertyPathException.class)
+				.satisfies(ex -> assertThat(ex.getPropertyName()).isEqualTo("map[key1]other"));
+		assertThat(binder.getBindingResult().hasErrors()).isFalse();
+	}
+
+	@Test  // gh-37641
+	void bindingWithMalformedFieldNameRejectsFieldWhenUnknownFieldsAreNotIgnoredAndAllowedFieldsAreConfigured() {
+		DataBinder binder = new DataBinder(new TestBean(), "rod");
+		binder.setIgnoreUnknownFields(false);
+		binder.setAllowedFields("name");
+		MutablePropertyValues pvs = new MutablePropertyValues();
+		pvs.add("name", "Rod");
+		pvs.add("map[key1]other", "value");
+
+		assertThatExceptionOfType(NotWritablePropertyException.class)
+				.isThrownBy(() -> binder.bind(pvs))
+				.withCauseInstanceOf(InvalidPropertyPathException.class);
+		assertThat(binder.getBindingResult().getSuppressedFields()).isEmpty();
+	}
+
+	@Test  // gh-37641
+	void bindingWithMalformedFieldNameWithManyKeysRecordsNoFieldError() {
+		String field = "name" + "[0]".repeat(1000) + "]";
+
+		DataBinder binder = new DataBinder(new TestBean(), "rod");
+		binder.bind(new MutablePropertyValues(Map.of(field, "value")));
+		assertThat(binder.getBindingResult().getErrorCount()).isZero();
+		assertThat(binder.getBindingResult().getSuppressedFields()).isEmpty();
+
+		DataBinder strictBinder = new DataBinder(new TestBean(), "rod");
+		strictBinder.setIgnoreUnknownFields(false);
+		assertThatExceptionOfType(NotWritablePropertyException.class)
+				.isThrownBy(() -> strictBinder.bind(new MutablePropertyValues(Map.of(field, "value"))));
+		assertThat(strictBinder.getBindingResult().getErrorCount()).isZero();
+	}
+
+	@Test  // gh-37275
+	void isAllowedNeverThrowsForMalformedField() {
+		class ExposingBinder extends DataBinder {
+			ExposingBinder(Object target) {
+				super(target, "target");
+			}
+			boolean callIsAllowed(String field) {
+				return isAllowed(field);
+			}
+		}
+
+		ExposingBinder binder = new ExposingBinder(new TestBean());
+		binder.setAllowedFields("name");
+
+		assertThat(binder.callIsAllowed("map[key1]other")).isFalse();
 	}
 
 	@Test
-	public void testBindingWithAllowedAndDisallowedFields() throws Exception {
+	@SuppressWarnings("removal")
+	void bindingWithAllowedAndDisallowedFields() throws BindException {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod);
 		binder.setAllowedFields("name", "myparam");
@@ -718,34 +840,33 @@ public class DataBinderTests {
 
 		binder.bind(pvs);
 		binder.close();
-		assertTrue("changed name correctly", rod.getName().equals("Rod"));
-		assertTrue("did not change age", rod.getAge() == 0);
-		String[] disallowedFields = binder.getBindingResult().getSuppressedFields();
-		assertEquals(1, disallowedFields.length);
-		assertEquals("age", disallowedFields[0]);
+
+		assertThat(rod.getName()).as("changed name correctly").isEqualTo("Rod");
+		assertThat(rod.getAge()).as("did not change age").isZero();
+		assertThat(binder.getBindingResult().getSuppressedFields()).containsExactly("age");
 	}
 
 	@Test
-	public void testBindingWithOverlappingAllowedAndDisallowedFields() throws Exception {
+	@SuppressWarnings("removal")
+	void bindingWithOverlappingAllowedAndDisallowedFields() throws BindException {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod);
 		binder.setAllowedFields("name", "age");
-		binder.setDisallowedFields("age");
+		binder.setDisallowedFields("AGE");
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("name", "Rod");
 		pvs.add("age", "32x");
 
 		binder.bind(pvs);
 		binder.close();
-		assertTrue("changed name correctly", rod.getName().equals("Rod"));
-		assertTrue("did not change age", rod.getAge() == 0);
-		String[] disallowedFields = binder.getBindingResult().getSuppressedFields();
-		assertEquals(1, disallowedFields.length);
-		assertEquals("age", disallowedFields[0]);
+
+		assertThat(rod.getName()).as("changed name correctly").isEqualTo("Rod");
+		assertThat(rod.getAge()).as("did not change age").isZero();
+		assertThat(binder.getBindingResult().getSuppressedFields()).containsExactly("age");
 	}
 
 	@Test
-	public void testBindingWithAllowedFieldsUsingAsterisks() throws Exception {
+	void bindingWithAllowedFieldsUsingAsterisks() throws BindException {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod, "person");
 		binder.setAllowedFields("nam*", "*ouchy");
@@ -758,25 +879,26 @@ public class DataBinderTests {
 		binder.bind(pvs);
 		binder.close();
 
-		assertTrue("changed name correctly", "Rod".equals(rod.getName()));
-		assertTrue("changed touchy correctly", "Rod".equals(rod.getTouchy()));
-		assertTrue("did not change age", rod.getAge() == 0);
+		assertThat(rod.getName()).as("changed name correctly").isEqualTo("Rod");
+		assertThat(rod.getTouchy()).as("changed touchy correctly").isEqualTo("Rod");
+		assertThat(rod.getAge()).as("did not change age").isEqualTo(0);
 		String[] disallowedFields = binder.getBindingResult().getSuppressedFields();
-		assertEquals(1, disallowedFields.length);
-		assertEquals("age", disallowedFields[0]);
+		assertThat(disallowedFields).hasSize(1);
+		assertThat(disallowedFields[0]).isEqualTo("age");
 
 		Map<?,?> m = binder.getBindingResult().getModel();
-		assertTrue("There is one element in map", m.size() == 2);
+		assertThat(m).as("There is one element in map").hasSize(2);
 		TestBean tb = (TestBean) m.get("person");
-		assertTrue("Same object", tb.equals(rod));
+		assertThat(tb).as("Same object").isEqualTo(rod);
 	}
 
 	@Test
-	public void testBindingWithAllowedAndDisallowedMapFields() throws Exception {
+	@SuppressWarnings("removal")
+	void bindingWithAllowedAndDisallowedMapFields() throws BindException {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod);
 		binder.setAllowedFields("someMap[key1]", "someMap[key2]");
-		binder.setDisallowedFields("someMap['key3']", "someMap[key4]");
+		binder.setDisallowedFields("someMap['KEY3']", "SomeMap[key4]");
 
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("someMap[key1]", "value1");
@@ -786,21 +908,18 @@ public class DataBinderTests {
 
 		binder.bind(pvs);
 		binder.close();
-		assertEquals("value1", rod.getSomeMap().get("key1"));
-		assertEquals("value2", rod.getSomeMap().get("key2"));
-		assertNull(rod.getSomeMap().get("key3"));
-		assertNull(rod.getSomeMap().get("key4"));
-		String[] disallowedFields = binder.getBindingResult().getSuppressedFields();
-		assertEquals(2, disallowedFields.length);
-		assertTrue(ObjectUtils.containsElement(disallowedFields, "someMap[key3]"));
-		assertTrue(ObjectUtils.containsElement(disallowedFields, "someMap[key4]"));
+
+		@SuppressWarnings("unchecked")
+		Map<String, String> someMap = (Map<String, String>) rod.getSomeMap();
+		assertThat(someMap).containsOnly(entry("key1", "value1"), entry("key2", "value2"));
+		assertThat(binder.getBindingResult().getSuppressedFields()).containsExactly("someMap[key3]", "someMap[key4]");
 	}
 
 	/**
 	 * Tests for required field, both null, non-existing and empty strings.
 	 */
 	@Test
-	public void testBindingWithRequiredFields() throws Exception {
+	void bindingWithRequiredFields() {
 		TestBean tb = new TestBean();
 		tb.setSpouse(new TestBean());
 
@@ -816,22 +935,22 @@ public class DataBinderTests {
 		binder.bind(pvs);
 
 		BindingResult br = binder.getBindingResult();
-		assertEquals("Wrong number of errors", 5, br.getErrorCount());
+		assertThat(br.getErrorCount()).as("Wrong number of errors").isEqualTo(5);
 
-		assertEquals("required", br.getFieldError("touchy").getCode());
-		assertEquals("", br.getFieldValue("touchy"));
-		assertEquals("required", br.getFieldError("name").getCode());
-		assertEquals("", br.getFieldValue("name"));
-		assertEquals("required", br.getFieldError("age").getCode());
-		assertEquals("", br.getFieldValue("age"));
-		assertEquals("required", br.getFieldError("date").getCode());
-		assertEquals("", br.getFieldValue("date"));
-		assertEquals("required", br.getFieldError("spouse.name").getCode());
-		assertEquals("", br.getFieldValue("spouse.name"));
+		assertThat(br.getFieldError("touchy").getCode()).isEqualTo("required");
+		assertThat(br.getFieldValue("touchy")).isEqualTo("");
+		assertThat(br.getFieldError("name").getCode()).isEqualTo("required");
+		assertThat(br.getFieldValue("name")).isEqualTo("");
+		assertThat(br.getFieldError("age").getCode()).isEqualTo("required");
+		assertThat(br.getFieldValue("age")).isEqualTo("");
+		assertThat(br.getFieldError("date").getCode()).isEqualTo("required");
+		assertThat(br.getFieldValue("date")).isEqualTo("");
+		assertThat(br.getFieldError("spouse.name").getCode()).isEqualTo("required");
+		assertThat(br.getFieldValue("spouse.name")).isEqualTo("");
 	}
 
 	@Test
-	public void testBindingWithRequiredMapFields() throws Exception {
+	void bindingWithRequiredMapFields() {
 		TestBean tb = new TestBean();
 		tb.setSpouse(new TestBean());
 
@@ -846,12 +965,12 @@ public class DataBinderTests {
 		binder.bind(pvs);
 
 		BindingResult br = binder.getBindingResult();
-		assertEquals("Wrong number of errors", 1, br.getErrorCount());
-		assertEquals("required", br.getFieldError("someMap[key4]").getCode());
+		assertThat(br.getErrorCount()).as("Wrong number of errors").isEqualTo(1);
+		assertThat(br.getFieldError("someMap[key4]").getCode()).isEqualTo("required");
 	}
 
 	@Test
-	public void testBindingWithNestedObjectCreation() throws Exception {
+	void bindingWithNestedObjectCreation() {
 		TestBean tb = new TestBean();
 
 		DataBinder binder = new DataBinder(tb, "person");
@@ -867,12 +986,12 @@ public class DataBinderTests {
 		pvs.add("spouse.name", "test");
 		binder.bind(pvs);
 
-		assertNotNull(tb.getSpouse());
-		assertEquals("test", tb.getSpouse().getName());
+		assertThat(tb.getSpouse()).isNotNull();
+		assertThat(tb.getSpouse().getName()).isEqualTo("test");
 	}
 
 	@Test
-	public void testCustomEditorWithOldValueAccess() {
+	void customEditorWithOldValueAccess() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 
@@ -888,16 +1007,16 @@ public class DataBinderTests {
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("name", "value");
 		binder.bind(pvs);
-		assertEquals("value", tb.getName());
+		assertThat(tb.getName()).isEqualTo("value");
 
 		pvs = new MutablePropertyValues();
 		pvs.add("name", "vaLue");
 		binder.bind(pvs);
-		assertEquals("value", tb.getName());
+		assertThat(tb.getName()).isEqualTo("value");
 	}
 
 	@Test
-	public void testCustomEditorForSingleProperty() {
+	void customEditorForSingleProperty() {
 		TestBean tb = new TestBean();
 		tb.setSpouse(new TestBean());
 		DataBinder binder = new DataBinder(tb, "tb");
@@ -923,28 +1042,28 @@ public class DataBinderTests {
 		binder.getBindingResult().rejectValue("touchy", "someCode", "someMessage");
 		binder.getBindingResult().rejectValue("spouse.name", "someCode", "someMessage");
 
-		assertEquals("", binder.getBindingResult().getNestedPath());
-		assertEquals("value", binder.getBindingResult().getFieldValue("name"));
-		assertEquals("prefixvalue", binder.getBindingResult().getFieldError("name").getRejectedValue());
-		assertEquals("prefixvalue", tb.getName());
-		assertEquals("value", binder.getBindingResult().getFieldValue("touchy"));
-		assertEquals("value", binder.getBindingResult().getFieldError("touchy").getRejectedValue());
-		assertEquals("value", tb.getTouchy());
+		assertThat(binder.getBindingResult().getNestedPath()).isEmpty();
+		assertThat(binder.getBindingResult().getFieldValue("name")).isEqualTo("value");
+		assertThat(binder.getBindingResult().getFieldError("name").getRejectedValue()).isEqualTo("prefixvalue");
+		assertThat(tb.getName()).isEqualTo("prefixvalue");
+		assertThat(binder.getBindingResult().getFieldValue("touchy")).isEqualTo("value");
+		assertThat(binder.getBindingResult().getFieldError("touchy").getRejectedValue()).isEqualTo("value");
+		assertThat(tb.getTouchy()).isEqualTo("value");
 
-		assertTrue(binder.getBindingResult().hasFieldErrors("spouse.*"));
-		assertEquals(1, binder.getBindingResult().getFieldErrorCount("spouse.*"));
-		assertEquals("spouse.name", binder.getBindingResult().getFieldError("spouse.*").getField());
+		assertThat(binder.getBindingResult().hasFieldErrors("spouse.*")).isTrue();
+		assertThat(binder.getBindingResult().getFieldErrorCount("spouse.*")).isEqualTo(1);
+		assertThat(binder.getBindingResult().getFieldError("spouse.*").getField()).isEqualTo("spouse.name");
 	}
 
 	@Test
-	public void testCustomEditorForPrimitiveProperty() {
+	void customEditorForPrimitiveProperty() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 
 		binder.registerCustomEditor(int.class, "age", new PropertyEditorSupport() {
 			@Override
 			public void setAsText(String text) throws IllegalArgumentException {
-				setValue(new Integer(99));
+				setValue(99);
 			}
 			@Override
 			public String getAsText() {
@@ -956,12 +1075,12 @@ public class DataBinderTests {
 		pvs.add("age", "");
 		binder.bind(pvs);
 
-		assertEquals("argh", binder.getBindingResult().getFieldValue("age"));
-		assertEquals(99, tb.getAge());
+		assertThat(binder.getBindingResult().getFieldValue("age")).isEqualTo("argh");
+		assertThat(tb.getAge()).isEqualTo(99);
 	}
 
 	@Test
-	public void testCustomEditorForAllStringProperties() {
+	void customEditorForAllStringProperties() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 
@@ -984,23 +1103,23 @@ public class DataBinderTests {
 		binder.getBindingResult().rejectValue("name", "someCode", "someMessage");
 		binder.getBindingResult().rejectValue("touchy", "someCode", "someMessage");
 
-		assertEquals("value", binder.getBindingResult().getFieldValue("name"));
-		assertEquals("prefixvalue", binder.getBindingResult().getFieldError("name").getRejectedValue());
-		assertEquals("prefixvalue", tb.getName());
-		assertEquals("value", binder.getBindingResult().getFieldValue("touchy"));
-		assertEquals("prefixvalue", binder.getBindingResult().getFieldError("touchy").getRejectedValue());
-		assertEquals("prefixvalue", tb.getTouchy());
+		assertThat(binder.getBindingResult().getFieldValue("name")).isEqualTo("value");
+		assertThat(binder.getBindingResult().getFieldError("name").getRejectedValue()).isEqualTo("prefixvalue");
+		assertThat(tb.getName()).isEqualTo("prefixvalue");
+		assertThat(binder.getBindingResult().getFieldValue("touchy")).isEqualTo("value");
+		assertThat(binder.getBindingResult().getFieldError("touchy").getRejectedValue()).isEqualTo("prefixvalue");
+		assertThat(tb.getTouchy()).isEqualTo("prefixvalue");
 	}
 
 	@Test
-	public void testCustomFormatterForSingleProperty() {
+	void customFormatterForSingleProperty() {
 		TestBean tb = new TestBean();
 		tb.setSpouse(new TestBean());
 		DataBinder binder = new DataBinder(tb, "tb");
 
 		binder.addCustomFormatter(new Formatter<String>() {
 			@Override
-			public String parse(String text, Locale locale) throws ParseException {
+			public String parse(String text, Locale locale) {
 				return "prefix" + text;
 			}
 			@Override
@@ -1019,27 +1138,27 @@ public class DataBinderTests {
 		binder.getBindingResult().rejectValue("touchy", "someCode", "someMessage");
 		binder.getBindingResult().rejectValue("spouse.name", "someCode", "someMessage");
 
-		assertEquals("", binder.getBindingResult().getNestedPath());
-		assertEquals("value", binder.getBindingResult().getFieldValue("name"));
-		assertEquals("prefixvalue", binder.getBindingResult().getFieldError("name").getRejectedValue());
-		assertEquals("prefixvalue", tb.getName());
-		assertEquals("value", binder.getBindingResult().getFieldValue("touchy"));
-		assertEquals("value", binder.getBindingResult().getFieldError("touchy").getRejectedValue());
-		assertEquals("value", tb.getTouchy());
+		assertThat(binder.getBindingResult().getNestedPath()).isEmpty();
+		assertThat(binder.getBindingResult().getFieldValue("name")).isEqualTo("value");
+		assertThat(binder.getBindingResult().getFieldError("name").getRejectedValue()).isEqualTo("prefixvalue");
+		assertThat(tb.getName()).isEqualTo("prefixvalue");
+		assertThat(binder.getBindingResult().getFieldValue("touchy")).isEqualTo("value");
+		assertThat(binder.getBindingResult().getFieldError("touchy").getRejectedValue()).isEqualTo("value");
+		assertThat(tb.getTouchy()).isEqualTo("value");
 
-		assertTrue(binder.getBindingResult().hasFieldErrors("spouse.*"));
-		assertEquals(1, binder.getBindingResult().getFieldErrorCount("spouse.*"));
-		assertEquals("spouse.name", binder.getBindingResult().getFieldError("spouse.*").getField());
+		assertThat(binder.getBindingResult().hasFieldErrors("spouse.*")).isTrue();
+		assertThat(binder.getBindingResult().getFieldErrorCount("spouse.*")).isEqualTo(1);
+		assertThat(binder.getBindingResult().getFieldError("spouse.*").getField()).isEqualTo("spouse.name");
 	}
 
 	@Test
-	public void testCustomFormatterForPrimitiveProperty() {
+	void customFormatterForPrimitiveProperty() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 
 		binder.addCustomFormatter(new Formatter<Integer>() {
 			@Override
-			public Integer parse(String text, Locale locale) throws ParseException {
+			public Integer parse(String text, Locale locale) {
 				return 99;
 			}
 			@Override
@@ -1052,18 +1171,18 @@ public class DataBinderTests {
 		pvs.add("age", "x");
 		binder.bind(pvs);
 
-		assertEquals("argh", binder.getBindingResult().getFieldValue("age"));
-		assertEquals(99, tb.getAge());
+		assertThat(binder.getBindingResult().getFieldValue("age")).isEqualTo("argh");
+		assertThat(tb.getAge()).isEqualTo(99);
 	}
 
 	@Test
-	public void testCustomFormatterForAllStringProperties() {
+	void customFormatterForAllStringProperties() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 
 		binder.addCustomFormatter(new Formatter<String>() {
 			@Override
-			public String parse(String text, Locale locale) throws ParseException {
+			public String parse(String text, Locale locale) {
 				return "prefix" + text;
 			}
 			@Override
@@ -1080,16 +1199,16 @@ public class DataBinderTests {
 		binder.getBindingResult().rejectValue("name", "someCode", "someMessage");
 		binder.getBindingResult().rejectValue("touchy", "someCode", "someMessage");
 
-		assertEquals("value", binder.getBindingResult().getFieldValue("name"));
-		assertEquals("prefixvalue", binder.getBindingResult().getFieldError("name").getRejectedValue());
-		assertEquals("prefixvalue", tb.getName());
-		assertEquals("value", binder.getBindingResult().getFieldValue("touchy"));
-		assertEquals("prefixvalue", binder.getBindingResult().getFieldError("touchy").getRejectedValue());
-		assertEquals("prefixvalue", tb.getTouchy());
+		assertThat(binder.getBindingResult().getFieldValue("name")).isEqualTo("value");
+		assertThat(binder.getBindingResult().getFieldError("name").getRejectedValue()).isEqualTo("prefixvalue");
+		assertThat(tb.getName()).isEqualTo("prefixvalue");
+		assertThat(binder.getBindingResult().getFieldValue("touchy")).isEqualTo("value");
+		assertThat(binder.getBindingResult().getFieldError("touchy").getRejectedValue()).isEqualTo("prefixvalue");
+		assertThat(tb.getTouchy()).isEqualTo("prefixvalue");
 	}
 
 	@Test
-	public void testJavaBeanPropertyConventions() {
+	void javaBeanPropertyConventions() {
 		Book book = new Book();
 		DataBinder binder = new DataBinder(book);
 
@@ -1098,22 +1217,22 @@ public class DataBinderTests {
 		pvs.add("ISBN", "1234");
 		pvs.add("NInStock", "5");
 		binder.bind(pvs);
-		assertEquals("my book", book.getTitle());
-		assertEquals("1234", book.getISBN());
-		assertEquals(5, book.getNInStock());
+		assertThat(book.getTitle()).isEqualTo("my book");
+		assertThat(book.getISBN()).isEqualTo("1234");
+		assertThat(book.getNInStock()).isEqualTo(5);
 
 		pvs = new MutablePropertyValues();
 		pvs.add("Title", "my other book");
 		pvs.add("iSBN", "6789");
 		pvs.add("nInStock", "0");
 		binder.bind(pvs);
-		assertEquals("my other book", book.getTitle());
-		assertEquals("6789", book.getISBN());
-		assertEquals(0, book.getNInStock());
+		assertThat(book.getTitle()).isEqualTo("my other book");
+		assertThat(book.getISBN()).isEqualTo("6789");
+		assertThat(book.getNInStock()).isEqualTo(0);
 	}
 
 	@Test
-	public void testOptionalProperty() {
+	void optionalProperty() {
 		OptionalHolder bean = new OptionalHolder();
 		DataBinder binder = new DataBinder(bean);
 		binder.setConversionService(new DefaultConversionService());
@@ -1122,55 +1241,48 @@ public class DataBinderTests {
 		pvs.add("id", "1");
 		pvs.add("name", null);
 		binder.bind(pvs);
-		assertEquals("1", bean.getId());
-		assertFalse(bean.getName().isPresent());
+		assertThat(bean.getId()).isEqualTo("1");
+		assertThat(bean.getName()).isEmpty();
 
 		pvs = new MutablePropertyValues();
 		pvs.add("id", "2");
 		pvs.add("name", "myName");
 		binder.bind(pvs);
-		assertEquals("2", bean.getId());
-		assertEquals("myName", bean.getName().get());
+		assertThat(bean.getId()).isEqualTo("2");
+		assertThat(bean.getName().get()).isEqualTo("myName");
 	}
 
 	@Test
-	public void testValidatorNoErrors() {
+	void validatorNoErrors() throws Exception {
 		TestBean tb = new TestBean();
 		tb.setAge(33);
 		tb.setName("Rod");
-		try {
-			tb.setTouchy("Rod");
-		}
-		catch (Exception e) {
-			fail("Should not throw any Exception");
-		}
+		tb.setTouchy("Rod"); // Should not throw
 		TestBean tb2 = new TestBean();
 		tb2.setAge(34);
 		tb.setSpouse(tb2);
 		DataBinder db = new DataBinder(tb, "tb");
+		db.setValidator(new TestBeanValidator());
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("spouse.age", "argh");
 		db.bind(pvs);
 		Errors errors = db.getBindingResult();
-		Validator testValidator = new TestBeanValidator();
-		testValidator.validate(tb, errors);
 
 		errors.setNestedPath("spouse");
-		assertEquals("spouse.", errors.getNestedPath());
-		assertEquals("argh", errors.getFieldValue("age"));
-		Validator spouseValidator = new SpouseValidator();
+		assertThat(errors.getNestedPath()).isEqualTo("spouse.");
+		assertThat(errors.getFieldValue("age")).isEqualTo("argh");
 		spouseValidator.validate(tb.getSpouse(), errors);
 
 		errors.setNestedPath("");
-		assertEquals("", errors.getNestedPath());
+		assertThat(errors.getNestedPath()).isEmpty();
 		errors.pushNestedPath("spouse");
-		assertEquals("spouse.", errors.getNestedPath());
+		assertThat(errors.getNestedPath()).isEqualTo("spouse.");
 		errors.pushNestedPath("spouse");
-		assertEquals("spouse.spouse.", errors.getNestedPath());
+		assertThat(errors.getNestedPath()).isEqualTo("spouse.spouse.");
 		errors.popNestedPath();
-		assertEquals("spouse.", errors.getNestedPath());
+		assertThat(errors.getNestedPath()).isEqualTo("spouse.");
 		errors.popNestedPath();
-		assertEquals("", errors.getNestedPath());
+		assertThat(errors.getNestedPath()).isEmpty();
 		try {
 			errors.popNestedPath();
 		}
@@ -1178,9 +1290,9 @@ public class DataBinderTests {
 			// expected, because stack was empty
 		}
 		errors.pushNestedPath("spouse");
-		assertEquals("spouse.", errors.getNestedPath());
+		assertThat(errors.getNestedPath()).isEqualTo("spouse.");
 		errors.setNestedPath("");
-		assertEquals("", errors.getNestedPath());
+		assertThat(errors.getNestedPath()).isEmpty();
 		try {
 			errors.popNestedPath();
 		}
@@ -1189,218 +1301,270 @@ public class DataBinderTests {
 		}
 
 		errors.pushNestedPath("spouse");
-		assertEquals("spouse.", errors.getNestedPath());
+		assertThat(errors.getNestedPath()).isEqualTo("spouse.");
 
-		assertEquals(1, errors.getErrorCount());
-		assertTrue(!errors.hasGlobalErrors());
-		assertEquals(1, errors.getFieldErrorCount("age"));
-		assertTrue(!errors.hasFieldErrors("name"));
+		assertThat(errors.getErrorCount()).isEqualTo(1);
+		assertThat(errors.hasGlobalErrors()).isFalse();
+		assertThat(errors.getFieldErrorCount("age")).isEqualTo(1);
+		assertThat(errors.hasFieldErrors("name")).isFalse();
 	}
 
 	@Test
-	public void testValidatorWithErrors() {
+	void validatorWithErrors() {
 		TestBean tb = new TestBean();
 		tb.setSpouse(new TestBean());
-
-		Errors errors = new BeanPropertyBindingResult(tb, "tb");
+		Errors errors = new DataBinder(tb, "tb").getBindingResult();
 
 		Validator testValidator = new TestBeanValidator();
 		testValidator.validate(tb, errors);
 
 		errors.setNestedPath("spouse.");
-		assertEquals("spouse.", errors.getNestedPath());
-		Validator spouseValidator = new SpouseValidator();
+		assertThat(errors.getNestedPath()).isEqualTo("spouse.");
 		spouseValidator.validate(tb.getSpouse(), errors);
 
 		errors.setNestedPath("");
-		assertTrue(errors.hasErrors());
-		assertEquals(6, errors.getErrorCount());
+		assertThat(errors.hasErrors()).isTrue();
+		assertThat(errors.getErrorCount()).isEqualTo(6);
+		assertThat(errors.getAllErrors())
+				.containsAll(errors.getGlobalErrors())
+				.containsAll(errors.getFieldErrors());
 
-		assertEquals(2, errors.getGlobalErrorCount());
-		assertEquals("NAME_TOUCHY_MISMATCH", errors.getGlobalError().getCode());
-		assertEquals("NAME_TOUCHY_MISMATCH", (errors.getGlobalErrors().get(0)).getCode());
-		assertEquals("NAME_TOUCHY_MISMATCH.tb", (errors.getGlobalErrors().get(0)).getCodes()[0]);
-		assertEquals("NAME_TOUCHY_MISMATCH", (errors.getGlobalErrors().get(0)).getCodes()[1]);
-		assertEquals("tb", (errors.getGlobalErrors().get(0)).getObjectName());
-		assertEquals("GENERAL_ERROR", (errors.getGlobalErrors().get(1)).getCode());
-		assertEquals("GENERAL_ERROR.tb", (errors.getGlobalErrors().get(1)).getCodes()[0]);
-		assertEquals("GENERAL_ERROR", (errors.getGlobalErrors().get(1)).getCodes()[1]);
-		assertEquals("msg", (errors.getGlobalErrors().get(1)).getDefaultMessage());
-		assertEquals("arg", (errors.getGlobalErrors().get(1)).getArguments()[0]);
+		assertThat(errors.hasGlobalErrors()).isTrue();
+		assertThat(errors.getGlobalErrorCount()).isEqualTo(2);
+		assertThat(errors.getGlobalError().getCode()).isEqualTo("NAME_TOUCHY_MISMATCH");
+		assertThat((errors.getGlobalErrors().get(0)).getCode()).isEqualTo("NAME_TOUCHY_MISMATCH");
+		assertThat((errors.getGlobalErrors().get(0)).getCodes()[0]).isEqualTo("NAME_TOUCHY_MISMATCH.tb");
+		assertThat((errors.getGlobalErrors().get(0)).getCodes()[1]).isEqualTo("NAME_TOUCHY_MISMATCH");
+		assertThat((errors.getGlobalErrors().get(0)).getObjectName()).isEqualTo("tb");
+		assertThat((errors.getGlobalErrors().get(1)).getCode()).isEqualTo("GENERAL_ERROR");
+		assertThat((errors.getGlobalErrors().get(1)).getCodes()[0]).isEqualTo("GENERAL_ERROR.tb");
+		assertThat((errors.getGlobalErrors().get(1)).getCodes()[1]).isEqualTo("GENERAL_ERROR");
+		assertThat((errors.getGlobalErrors().get(1)).getDefaultMessage()).isEqualTo("msg");
+		assertThat((errors.getGlobalErrors().get(1)).getArguments()[0]).isEqualTo("arg");
 
-		assertTrue(errors.hasFieldErrors());
-		assertEquals(4, errors.getFieldErrorCount());
-		assertEquals("TOO_YOUNG", errors.getFieldError().getCode());
-		assertEquals("TOO_YOUNG", (errors.getFieldErrors().get(0)).getCode());
-		assertEquals("age", (errors.getFieldErrors().get(0)).getField());
-		assertEquals("AGE_NOT_ODD", (errors.getFieldErrors().get(1)).getCode());
-		assertEquals("age", (errors.getFieldErrors().get(1)).getField());
-		assertEquals("NOT_ROD", (errors.getFieldErrors().get(2)).getCode());
-		assertEquals("name", (errors.getFieldErrors().get(2)).getField());
-		assertEquals("TOO_YOUNG", (errors.getFieldErrors().get(3)).getCode());
-		assertEquals("spouse.age", (errors.getFieldErrors().get(3)).getField());
+		assertThat(errors.hasFieldErrors()).isTrue();
+		assertThat(errors.getFieldErrorCount()).isEqualTo(4);
+		assertThat(errors.getFieldError().getCode()).isEqualTo("TOO_YOUNG");
+		assertThat((errors.getFieldErrors().get(0)).getCode()).isEqualTo("TOO_YOUNG");
+		assertThat((errors.getFieldErrors().get(0)).getField()).isEqualTo("age");
+		assertThat((errors.getFieldErrors().get(1)).getCode()).isEqualTo("AGE_NOT_ODD");
+		assertThat((errors.getFieldErrors().get(1)).getField()).isEqualTo("age");
+		assertThat((errors.getFieldErrors().get(2)).getCode()).isEqualTo("NOT_ROD");
+		assertThat((errors.getFieldErrors().get(2)).getField()).isEqualTo("name");
+		assertThat((errors.getFieldErrors().get(3)).getCode()).isEqualTo("TOO_YOUNG");
+		assertThat((errors.getFieldErrors().get(3)).getField()).isEqualTo("spouse.age");
 
-		assertTrue(errors.hasFieldErrors("age"));
-		assertEquals(2, errors.getFieldErrorCount("age"));
-		assertEquals("TOO_YOUNG", errors.getFieldError("age").getCode());
-		assertEquals("TOO_YOUNG", (errors.getFieldErrors("age").get(0)).getCode());
-		assertEquals("tb", (errors.getFieldErrors("age").get(0)).getObjectName());
-		assertEquals("age", (errors.getFieldErrors("age").get(0)).getField());
-		assertEquals(new Integer(0), (errors.getFieldErrors("age").get(0)).getRejectedValue());
-		assertEquals("AGE_NOT_ODD", (errors.getFieldErrors("age").get(1)).getCode());
+		assertThat(errors.hasFieldErrors("age")).isTrue();
+		assertThat(errors.getFieldErrorCount("age")).isEqualTo(2);
+		assertThat(errors.getFieldError("age").getCode()).isEqualTo("TOO_YOUNG");
+		assertThat((errors.getFieldErrors("age").get(0)).getCode()).isEqualTo("TOO_YOUNG");
+		assertThat((errors.getFieldErrors("age").get(0)).getObjectName()).isEqualTo("tb");
+		assertThat((errors.getFieldErrors("age").get(0)).getField()).isEqualTo("age");
+		assertThat((errors.getFieldErrors("age").get(0)).getRejectedValue()).isEqualTo(0);
+		assertThat((errors.getFieldErrors("age").get(1)).getCode()).isEqualTo("AGE_NOT_ODD");
 
-		assertTrue(errors.hasFieldErrors("name"));
-		assertEquals(1, errors.getFieldErrorCount("name"));
-		assertEquals("NOT_ROD", errors.getFieldError("name").getCode());
-		assertEquals("NOT_ROD.tb.name", errors.getFieldError("name").getCodes()[0]);
-		assertEquals("NOT_ROD.name", errors.getFieldError("name").getCodes()[1]);
-		assertEquals("NOT_ROD.java.lang.String", errors.getFieldError("name").getCodes()[2]);
-		assertEquals("NOT_ROD", errors.getFieldError("name").getCodes()[3]);
-		assertEquals("name", (errors.getFieldErrors("name").get(0)).getField());
-		assertEquals(null, (errors.getFieldErrors("name").get(0)).getRejectedValue());
+		assertThat(errors.hasFieldErrors("name")).isTrue();
+		assertThat(errors.getFieldErrorCount("name")).isEqualTo(1);
+		assertThat(errors.getFieldError("name").getCode()).isEqualTo("NOT_ROD");
+		assertThat(errors.getFieldError("name").getCodes()[0]).isEqualTo("NOT_ROD.tb.name");
+		assertThat(errors.getFieldError("name").getCodes()[1]).isEqualTo("NOT_ROD.name");
+		assertThat(errors.getFieldError("name").getCodes()[2]).isEqualTo("NOT_ROD.java.lang.String");
+		assertThat(errors.getFieldError("name").getCodes()[3]).isEqualTo("NOT_ROD");
+		assertThat((errors.getFieldErrors("name").get(0)).getField()).isEqualTo("name");
+		assertThat((errors.getFieldErrors("name").get(0)).getRejectedValue()).isNull();
 
-		assertTrue(errors.hasFieldErrors("spouse.age"));
-		assertEquals(1, errors.getFieldErrorCount("spouse.age"));
-		assertEquals("TOO_YOUNG", errors.getFieldError("spouse.age").getCode());
-		assertEquals("tb", (errors.getFieldErrors("spouse.age").get(0)).getObjectName());
-		assertEquals(new Integer(0), (errors.getFieldErrors("spouse.age").get(0)).getRejectedValue());
+		assertThat(errors.hasFieldErrors("spouse.age")).isTrue();
+		assertThat(errors.getFieldErrorCount("spouse.age")).isEqualTo(1);
+		assertThat(errors.getFieldError("spouse.age").getCode()).isEqualTo("TOO_YOUNG");
+		assertThat((errors.getFieldErrors("spouse.age").get(0)).getObjectName()).isEqualTo("tb");
+		assertThat((errors.getFieldErrors("spouse.age").get(0)).getRejectedValue()).isEqualTo(0);
 	}
 
 	@Test
-	public void testValidatorWithErrorsAndCodesPrefix() {
+	void validatorWithErrorsAndCodesPrefix() {
 		TestBean tb = new TestBean();
 		tb.setSpouse(new TestBean());
 
-		BeanPropertyBindingResult errors = new BeanPropertyBindingResult(tb, "tb");
+		DataBinder dataBinder = new DataBinder(tb, "tb");
 		DefaultMessageCodesResolver codesResolver = new DefaultMessageCodesResolver();
 		codesResolver.setPrefix("validation.");
-		errors.setMessageCodesResolver(codesResolver);
+		dataBinder.setMessageCodesResolver(codesResolver);
+		Errors errors = dataBinder.getBindingResult();
 
 		Validator testValidator = new TestBeanValidator();
 		testValidator.validate(tb, errors);
 
 		errors.setNestedPath("spouse.");
-		assertEquals("spouse.", errors.getNestedPath());
-		Validator spouseValidator = new SpouseValidator();
+		assertThat(errors.getNestedPath()).isEqualTo("spouse.");
 		spouseValidator.validate(tb.getSpouse(), errors);
 
 		errors.setNestedPath("");
-		assertTrue(errors.hasErrors());
-		assertEquals(6, errors.getErrorCount());
+		assertThat(errors.hasErrors()).isTrue();
+		assertThat(errors.getErrorCount()).isEqualTo(6);
+		assertThat(errors.getAllErrors())
+				.containsAll(errors.getGlobalErrors())
+				.containsAll(errors.getFieldErrors());
 
-		assertEquals(2, errors.getGlobalErrorCount());
-		assertEquals("validation.NAME_TOUCHY_MISMATCH", errors.getGlobalError().getCode());
-		assertEquals("validation.NAME_TOUCHY_MISMATCH", (errors.getGlobalErrors().get(0)).getCode());
-		assertEquals("validation.NAME_TOUCHY_MISMATCH.tb", (errors.getGlobalErrors().get(0)).getCodes()[0]);
-		assertEquals("validation.NAME_TOUCHY_MISMATCH", (errors.getGlobalErrors().get(0)).getCodes()[1]);
-		assertEquals("tb", (errors.getGlobalErrors().get(0)).getObjectName());
-		assertEquals("validation.GENERAL_ERROR", (errors.getGlobalErrors().get(1)).getCode());
-		assertEquals("validation.GENERAL_ERROR.tb", (errors.getGlobalErrors().get(1)).getCodes()[0]);
-		assertEquals("validation.GENERAL_ERROR", (errors.getGlobalErrors().get(1)).getCodes()[1]);
-		assertEquals("msg", (errors.getGlobalErrors().get(1)).getDefaultMessage());
-		assertEquals("arg", (errors.getGlobalErrors().get(1)).getArguments()[0]);
+		assertThat(errors.hasGlobalErrors()).isTrue();
+		assertThat(errors.getGlobalErrorCount()).isEqualTo(2);
+		assertThat(errors.getGlobalError().getCode()).isEqualTo("validation.NAME_TOUCHY_MISMATCH");
+		assertThat((errors.getGlobalErrors().get(0)).getCode()).isEqualTo("validation.NAME_TOUCHY_MISMATCH");
+		assertThat((errors.getGlobalErrors().get(0)).getCodes()[0]).isEqualTo("validation.NAME_TOUCHY_MISMATCH.tb");
+		assertThat((errors.getGlobalErrors().get(0)).getCodes()[1]).isEqualTo("validation.NAME_TOUCHY_MISMATCH");
+		assertThat((errors.getGlobalErrors().get(0)).getObjectName()).isEqualTo("tb");
+		assertThat((errors.getGlobalErrors().get(1)).getCode()).isEqualTo("validation.GENERAL_ERROR");
+		assertThat((errors.getGlobalErrors().get(1)).getCodes()[0]).isEqualTo("validation.GENERAL_ERROR.tb");
+		assertThat((errors.getGlobalErrors().get(1)).getCodes()[1]).isEqualTo("validation.GENERAL_ERROR");
+		assertThat((errors.getGlobalErrors().get(1)).getDefaultMessage()).isEqualTo("msg");
+		assertThat((errors.getGlobalErrors().get(1)).getArguments()[0]).isEqualTo("arg");
 
-		assertTrue(errors.hasFieldErrors());
-		assertEquals(4, errors.getFieldErrorCount());
-		assertEquals("validation.TOO_YOUNG", errors.getFieldError().getCode());
-		assertEquals("validation.TOO_YOUNG", (errors.getFieldErrors().get(0)).getCode());
-		assertEquals("age", (errors.getFieldErrors().get(0)).getField());
-		assertEquals("validation.AGE_NOT_ODD", (errors.getFieldErrors().get(1)).getCode());
-		assertEquals("age", (errors.getFieldErrors().get(1)).getField());
-		assertEquals("validation.NOT_ROD", (errors.getFieldErrors().get(2)).getCode());
-		assertEquals("name", (errors.getFieldErrors().get(2)).getField());
-		assertEquals("validation.TOO_YOUNG", (errors.getFieldErrors().get(3)).getCode());
-		assertEquals("spouse.age", (errors.getFieldErrors().get(3)).getField());
+		assertThat(errors.hasFieldErrors()).isTrue();
+		assertThat(errors.getFieldErrorCount()).isEqualTo(4);
+		assertThat(errors.getFieldError().getCode()).isEqualTo("validation.TOO_YOUNG");
+		assertThat((errors.getFieldErrors().get(0)).getCode()).isEqualTo("validation.TOO_YOUNG");
+		assertThat((errors.getFieldErrors().get(0)).getField()).isEqualTo("age");
+		assertThat((errors.getFieldErrors().get(1)).getCode()).isEqualTo("validation.AGE_NOT_ODD");
+		assertThat((errors.getFieldErrors().get(1)).getField()).isEqualTo("age");
+		assertThat((errors.getFieldErrors().get(2)).getCode()).isEqualTo("validation.NOT_ROD");
+		assertThat((errors.getFieldErrors().get(2)).getField()).isEqualTo("name");
+		assertThat((errors.getFieldErrors().get(3)).getCode()).isEqualTo("validation.TOO_YOUNG");
+		assertThat((errors.getFieldErrors().get(3)).getField()).isEqualTo("spouse.age");
 
-		assertTrue(errors.hasFieldErrors("age"));
-		assertEquals(2, errors.getFieldErrorCount("age"));
-		assertEquals("validation.TOO_YOUNG", errors.getFieldError("age").getCode());
-		assertEquals("validation.TOO_YOUNG", (errors.getFieldErrors("age").get(0)).getCode());
-		assertEquals("tb", (errors.getFieldErrors("age").get(0)).getObjectName());
-		assertEquals("age", (errors.getFieldErrors("age").get(0)).getField());
-		assertEquals(new Integer(0), (errors.getFieldErrors("age").get(0)).getRejectedValue());
-		assertEquals("validation.AGE_NOT_ODD", (errors.getFieldErrors("age").get(1)).getCode());
+		assertThat(errors.hasFieldErrors("age")).isTrue();
+		assertThat(errors.getFieldErrorCount("age")).isEqualTo(2);
+		assertThat(errors.getFieldError("age").getCode()).isEqualTo("validation.TOO_YOUNG");
+		assertThat((errors.getFieldErrors("age").get(0)).getCode()).isEqualTo("validation.TOO_YOUNG");
+		assertThat((errors.getFieldErrors("age").get(0)).getObjectName()).isEqualTo("tb");
+		assertThat((errors.getFieldErrors("age").get(0)).getField()).isEqualTo("age");
+		assertThat((errors.getFieldErrors("age").get(0)).getRejectedValue()).isEqualTo(0);
+		assertThat((errors.getFieldErrors("age").get(1)).getCode()).isEqualTo("validation.AGE_NOT_ODD");
 
-		assertTrue(errors.hasFieldErrors("name"));
-		assertEquals(1, errors.getFieldErrorCount("name"));
-		assertEquals("validation.NOT_ROD", errors.getFieldError("name").getCode());
-		assertEquals("validation.NOT_ROD.tb.name", errors.getFieldError("name").getCodes()[0]);
-		assertEquals("validation.NOT_ROD.name", errors.getFieldError("name").getCodes()[1]);
-		assertEquals("validation.NOT_ROD.java.lang.String", errors.getFieldError("name").getCodes()[2]);
-		assertEquals("validation.NOT_ROD", errors.getFieldError("name").getCodes()[3]);
-		assertEquals("name", (errors.getFieldErrors("name").get(0)).getField());
-		assertEquals(null, (errors.getFieldErrors("name").get(0)).getRejectedValue());
+		assertThat(errors.hasFieldErrors("name")).isTrue();
+		assertThat(errors.getFieldErrorCount("name")).isEqualTo(1);
+		assertThat(errors.getFieldError("name").getCode()).isEqualTo("validation.NOT_ROD");
+		assertThat(errors.getFieldError("name").getCodes()[0]).isEqualTo("validation.NOT_ROD.tb.name");
+		assertThat(errors.getFieldError("name").getCodes()[1]).isEqualTo("validation.NOT_ROD.name");
+		assertThat(errors.getFieldError("name").getCodes()[2]).isEqualTo("validation.NOT_ROD.java.lang.String");
+		assertThat(errors.getFieldError("name").getCodes()[3]).isEqualTo("validation.NOT_ROD");
+		assertThat((errors.getFieldErrors("name").get(0)).getField()).isEqualTo("name");
+		assertThat((errors.getFieldErrors("name").get(0)).getRejectedValue()).isNull();
 
-		assertTrue(errors.hasFieldErrors("spouse.age"));
-		assertEquals(1, errors.getFieldErrorCount("spouse.age"));
-		assertEquals("validation.TOO_YOUNG", errors.getFieldError("spouse.age").getCode());
-		assertEquals("tb", (errors.getFieldErrors("spouse.age").get(0)).getObjectName());
-		assertEquals(new Integer(0), (errors.getFieldErrors("spouse.age").get(0)).getRejectedValue());
+		assertThat(errors.hasFieldErrors("spouse.age")).isTrue();
+		assertThat(errors.getFieldErrorCount("spouse.age")).isEqualTo(1);
+		assertThat(errors.getFieldError("spouse.age").getCode()).isEqualTo("validation.TOO_YOUNG");
+		assertThat((errors.getFieldErrors("spouse.age").get(0)).getObjectName()).isEqualTo("tb");
+		assertThat((errors.getFieldErrors("spouse.age").get(0)).getRejectedValue()).isEqualTo(0);
 	}
 
 	@Test
-	public void testValidatorWithNestedObjectNull() {
+	void validateObjectWithErrors() {
 		TestBean tb = new TestBean();
-		Errors errors = new BeanPropertyBindingResult(tb, "tb");
+		Errors errors = new SimpleErrors(tb, "tb");
+
 		Validator testValidator = new TestBeanValidator();
 		testValidator.validate(tb, errors);
-		errors.setNestedPath("spouse.");
-		assertEquals("spouse.", errors.getNestedPath());
-		Validator spouseValidator = new SpouseValidator();
-		spouseValidator.validate(tb.getSpouse(), errors);
-		errors.setNestedPath("");
 
-		assertTrue(errors.hasFieldErrors("spouse"));
-		assertEquals(1, errors.getFieldErrorCount("spouse"));
-		assertEquals("SPOUSE_NOT_AVAILABLE", errors.getFieldError("spouse").getCode());
-		assertEquals("tb", (errors.getFieldErrors("spouse").get(0)).getObjectName());
-		assertEquals(null, (errors.getFieldErrors("spouse").get(0)).getRejectedValue());
+		assertThat(errors.hasErrors()).isTrue();
+		assertThat(errors.getErrorCount()).isEqualTo(5);
+		assertThat(errors.getAllErrors())
+				.containsAll(errors.getGlobalErrors())
+				.containsAll(errors.getFieldErrors());
+
+		assertThat(errors.hasGlobalErrors()).isTrue();
+		assertThat(errors.getGlobalErrorCount()).isEqualTo(2);
+		assertThat(errors.getGlobalError().getCode()).isEqualTo("NAME_TOUCHY_MISMATCH");
+		assertThat((errors.getGlobalErrors().get(0)).getCode()).isEqualTo("NAME_TOUCHY_MISMATCH");
+		assertThat((errors.getGlobalErrors().get(0)).getObjectName()).isEqualTo("tb");
+		assertThat((errors.getGlobalErrors().get(1)).getCode()).isEqualTo("GENERAL_ERROR");
+		assertThat((errors.getGlobalErrors().get(1)).getDefaultMessage()).isEqualTo("msg");
+		assertThat((errors.getGlobalErrors().get(1)).getArguments()[0]).isEqualTo("arg");
+
+		assertThat(errors.hasFieldErrors()).isTrue();
+		assertThat(errors.getFieldErrorCount()).isEqualTo(3);
+		assertThat(errors.getFieldError().getCode()).isEqualTo("TOO_YOUNG");
+		assertThat((errors.getFieldErrors().get(0)).getCode()).isEqualTo("TOO_YOUNG");
+		assertThat((errors.getFieldErrors().get(0)).getField()).isEqualTo("age");
+		assertThat((errors.getFieldErrors().get(1)).getCode()).isEqualTo("AGE_NOT_ODD");
+		assertThat((errors.getFieldErrors().get(1)).getField()).isEqualTo("age");
+		assertThat((errors.getFieldErrors().get(2)).getCode()).isEqualTo("NOT_ROD");
+		assertThat((errors.getFieldErrors().get(2)).getField()).isEqualTo("name");
+
+		assertThat(errors.hasFieldErrors("age")).isTrue();
+		assertThat(errors.getFieldErrorCount("age")).isEqualTo(2);
+		assertThat(errors.getFieldError("age").getCode()).isEqualTo("TOO_YOUNG");
+		assertThat((errors.getFieldErrors("age").get(0)).getCode()).isEqualTo("TOO_YOUNG");
+		assertThat((errors.getFieldErrors("age").get(0)).getObjectName()).isEqualTo("tb");
+		assertThat((errors.getFieldErrors("age").get(0)).getField()).isEqualTo("age");
+		assertThat((errors.getFieldErrors("age").get(0)).getRejectedValue()).isEqualTo(0);
+		assertThat((errors.getFieldErrors("age").get(1)).getCode()).isEqualTo("AGE_NOT_ODD");
+
+		assertThat(errors.hasFieldErrors("name")).isTrue();
+		assertThat(errors.getFieldErrorCount("name")).isEqualTo(1);
+		assertThat(errors.getFieldError("name").getCode()).isEqualTo("NOT_ROD");
+		assertThat((errors.getFieldErrors("name").get(0)).getField()).isEqualTo("name");
+		assertThat((errors.getFieldErrors("name").get(0)).getRejectedValue()).isNull();
 	}
 
 	@Test
-	public void testNestedValidatorWithoutNestedPath() {
+	void validatorWithNestedObjectNull() {
+		TestBean tb = new TestBean();
+		Errors errors = new DataBinder(tb, "tb").getBindingResult();
+
+		Validator testValidator = new TestBeanValidator();
+		testValidator.validate(tb, errors);
+
+		errors.setNestedPath("spouse.");
+		assertThat(errors.getNestedPath()).isEqualTo("spouse.");
+		spouseValidator.validate(tb.getSpouse(), errors);
+		errors.setNestedPath("");
+
+		assertThat(errors.hasFieldErrors("spouse")).isTrue();
+		assertThat(errors.getFieldErrorCount("spouse")).isEqualTo(1);
+		assertThat(errors.getFieldError("spouse").getCode()).isEqualTo("SPOUSE_NOT_AVAILABLE");
+		assertThat((errors.getFieldErrors("spouse").get(0)).getObjectName()).isEqualTo("tb");
+		assertThat((errors.getFieldErrors("spouse").get(0)).getRejectedValue()).isNull();
+	}
+
+	@Test
+	void nestedValidatorWithoutNestedPath() {
 		TestBean tb = new TestBean();
 		tb.setName("XXX");
-		Errors errors = new BeanPropertyBindingResult(tb, "tb");
-		Validator spouseValidator = new SpouseValidator();
-		spouseValidator.validate(tb, errors);
+		Errors errors = spouseValidator.validateObject(tb);
 
-		assertTrue(errors.hasGlobalErrors());
-		assertEquals(1, errors.getGlobalErrorCount());
-		assertEquals("SPOUSE_NOT_AVAILABLE", errors.getGlobalError().getCode());
-		assertEquals("tb", (errors.getGlobalErrors().get(0)).getObjectName());
+		assertThat(errors.hasGlobalErrors()).isTrue();
+		assertThat(errors.getGlobalErrorCount()).isEqualTo(1);
+		assertThat(errors.getGlobalError().getCode()).isEqualTo("SPOUSE_NOT_AVAILABLE");
+		assertThat((errors.getGlobalErrors().get(0)).getObjectName()).isEqualTo("TestBean");
 	}
 
 	@Test
-	public void testBindingStringArrayToIntegerSet() {
+	@SuppressWarnings("unchecked")
+	void bindingStringArrayToIntegerSet() {
 		IndexedTestBean tb = new IndexedTestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 		binder.registerCustomEditor(Set.class, new CustomCollectionEditor(TreeSet.class) {
 			@Override
 			protected Object convertElement(Object element) {
-				return new Integer(element.toString());
+				return Integer.valueOf(element.toString());
 			}
 		});
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("set", new String[] {"10", "20", "30"});
 		binder.bind(pvs);
 
-		assertEquals(tb.getSet(), binder.getBindingResult().getFieldValue("set"));
-		assertTrue(tb.getSet() instanceof TreeSet);
-		assertEquals(3, tb.getSet().size());
-		assertTrue(tb.getSet().contains(new Integer(10)));
-		assertTrue(tb.getSet().contains(new Integer(20)));
-		assertTrue(tb.getSet().contains(new Integer(30)));
+		assertThat(binder.getBindingResult().getFieldValue("set")).isEqualTo(tb.getSet());
+		assertThat(tb.getSet()).isInstanceOf(TreeSet.class);
+		assertThat((Set<Integer>) tb.getSet()).containsExactly(10, 20, 30);
 
 		pvs = new MutablePropertyValues();
 		pvs.add("set", null);
 		binder.bind(pvs);
 
-		assertNull(tb.getSet());
+		assertThat(tb.getSet()).isNull();
 	}
 
 	@Test
-	public void testBindingNullToEmptyCollection() {
+	void bindingNullToEmptyCollection() {
 		IndexedTestBean tb = new IndexedTestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 		binder.registerCustomEditor(Set.class, new CustomCollectionEditor(TreeSet.class, true));
@@ -1408,12 +1572,12 @@ public class DataBinderTests {
 		pvs.add("set", null);
 		binder.bind(pvs);
 
-		assertTrue(tb.getSet() instanceof TreeSet);
-		assertTrue(tb.getSet().isEmpty());
+		assertThat(tb.getSet()).isInstanceOf(TreeSet.class);
+		assertThat(tb.getSet()).isEmpty();
 	}
 
 	@Test
-	public void testBindingToIndexedField() {
+	void bindingToIndexedField() {
 		IndexedTestBean tb = new IndexedTestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 		binder.registerCustomEditor(String.class, "array.name", new PropertyEditorSupport() {
@@ -1429,30 +1593,30 @@ public class DataBinderTests {
 		errors.rejectValue("array[0].name", "NOT_ROD", "are you sure you're not Rod?");
 		errors.rejectValue("map[key1].name", "NOT_ROD", "are you sure you're not Rod?");
 
-		assertEquals(1, errors.getFieldErrorCount("array[0].name"));
-		assertEquals("NOT_ROD", errors.getFieldError("array[0].name").getCode());
-		assertEquals("NOT_ROD.tb.array[0].name", errors.getFieldError("array[0].name").getCodes()[0]);
-		assertEquals("NOT_ROD.tb.array.name", errors.getFieldError("array[0].name").getCodes()[1]);
-		assertEquals("NOT_ROD.array[0].name", errors.getFieldError("array[0].name").getCodes()[2]);
-		assertEquals("NOT_ROD.array.name", errors.getFieldError("array[0].name").getCodes()[3]);
-		assertEquals("NOT_ROD.name", errors.getFieldError("array[0].name").getCodes()[4]);
-		assertEquals("NOT_ROD.java.lang.String", errors.getFieldError("array[0].name").getCodes()[5]);
-		assertEquals("NOT_ROD", errors.getFieldError("array[0].name").getCodes()[6]);
-		assertEquals(1, errors.getFieldErrorCount("map[key1].name"));
-		assertEquals(1, errors.getFieldErrorCount("map['key1'].name"));
-		assertEquals(1, errors.getFieldErrorCount("map[\"key1\"].name"));
-		assertEquals("NOT_ROD", errors.getFieldError("map[key1].name").getCode());
-		assertEquals("NOT_ROD.tb.map[key1].name", errors.getFieldError("map[key1].name").getCodes()[0]);
-		assertEquals("NOT_ROD.tb.map.name", errors.getFieldError("map[key1].name").getCodes()[1]);
-		assertEquals("NOT_ROD.map[key1].name", errors.getFieldError("map[key1].name").getCodes()[2]);
-		assertEquals("NOT_ROD.map.name", errors.getFieldError("map[key1].name").getCodes()[3]);
-		assertEquals("NOT_ROD.name", errors.getFieldError("map[key1].name").getCodes()[4]);
-		assertEquals("NOT_ROD.java.lang.String", errors.getFieldError("map[key1].name").getCodes()[5]);
-		assertEquals("NOT_ROD", errors.getFieldError("map[key1].name").getCodes()[6]);
+		assertThat(errors.getFieldErrorCount("array[0].name")).isEqualTo(1);
+		assertThat(errors.getFieldError("array[0].name").getCode()).isEqualTo("NOT_ROD");
+		assertThat(errors.getFieldError("array[0].name").getCodes()[0]).isEqualTo("NOT_ROD.tb.array[0].name");
+		assertThat(errors.getFieldError("array[0].name").getCodes()[1]).isEqualTo("NOT_ROD.tb.array.name");
+		assertThat(errors.getFieldError("array[0].name").getCodes()[2]).isEqualTo("NOT_ROD.array[0].name");
+		assertThat(errors.getFieldError("array[0].name").getCodes()[3]).isEqualTo("NOT_ROD.array.name");
+		assertThat(errors.getFieldError("array[0].name").getCodes()[4]).isEqualTo("NOT_ROD.name");
+		assertThat(errors.getFieldError("array[0].name").getCodes()[5]).isEqualTo("NOT_ROD.java.lang.String");
+		assertThat(errors.getFieldError("array[0].name").getCodes()[6]).isEqualTo("NOT_ROD");
+		assertThat(errors.getFieldErrorCount("map[key1].name")).isEqualTo(1);
+		assertThat(errors.getFieldErrorCount("map['key1'].name")).isEqualTo(1);
+		assertThat(errors.getFieldErrorCount("map[\"key1\"].name")).isEqualTo(1);
+		assertThat(errors.getFieldError("map[key1].name").getCode()).isEqualTo("NOT_ROD");
+		assertThat(errors.getFieldError("map[key1].name").getCodes()[0]).isEqualTo("NOT_ROD.tb.map[key1].name");
+		assertThat(errors.getFieldError("map[key1].name").getCodes()[1]).isEqualTo("NOT_ROD.tb.map.name");
+		assertThat(errors.getFieldError("map[key1].name").getCodes()[2]).isEqualTo("NOT_ROD.map[key1].name");
+		assertThat(errors.getFieldError("map[key1].name").getCodes()[3]).isEqualTo("NOT_ROD.map.name");
+		assertThat(errors.getFieldError("map[key1].name").getCodes()[4]).isEqualTo("NOT_ROD.name");
+		assertThat(errors.getFieldError("map[key1].name").getCodes()[5]).isEqualTo("NOT_ROD.java.lang.String");
+		assertThat(errors.getFieldError("map[key1].name").getCodes()[6]).isEqualTo("NOT_ROD");
 	}
 
 	@Test
-	public void testBindingToNestedIndexedField() {
+	void bindingToNestedIndexedField() {
 		IndexedTestBean tb = new IndexedTestBean();
 		tb.getArray()[0].setNestedIndexedBean(new IndexedTestBean());
 		tb.getArray()[1].setNestedIndexedBean(new IndexedTestBean());
@@ -1469,28 +1633,21 @@ public class DataBinderTests {
 		Errors errors = binder.getBindingResult();
 		errors.rejectValue("array[0].nestedIndexedBean.list[0].name", "NOT_ROD", "are you sure you're not Rod?");
 
-		assertEquals(1, errors.getFieldErrorCount("array[0].nestedIndexedBean.list[0].name"));
-		assertEquals("NOT_ROD", errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCode());
-		assertEquals("NOT_ROD.tb.array[0].nestedIndexedBean.list[0].name",
-				errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[0]);
-		assertEquals("NOT_ROD.tb.array[0].nestedIndexedBean.list.name",
-				errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[1]);
-		assertEquals("NOT_ROD.tb.array.nestedIndexedBean.list.name",
-				errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[2]);
-		assertEquals("NOT_ROD.array[0].nestedIndexedBean.list[0].name",
-				errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[3]);
-		assertEquals("NOT_ROD.array[0].nestedIndexedBean.list.name",
-				errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[4]);
-		assertEquals("NOT_ROD.array.nestedIndexedBean.list.name",
-				errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[5]);
-		assertEquals("NOT_ROD.name", errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[6]);
-		assertEquals("NOT_ROD.java.lang.String",
-				errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[7]);
-		assertEquals("NOT_ROD", errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[8]);
+		assertThat(errors.getFieldErrorCount("array[0].nestedIndexedBean.list[0].name")).isEqualTo(1);
+		assertThat(errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCode()).isEqualTo("NOT_ROD");
+		assertThat(errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[0]).isEqualTo("NOT_ROD.tb.array[0].nestedIndexedBean.list[0].name");
+		assertThat(errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[1]).isEqualTo("NOT_ROD.tb.array[0].nestedIndexedBean.list.name");
+		assertThat(errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[2]).isEqualTo("NOT_ROD.tb.array.nestedIndexedBean.list.name");
+		assertThat(errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[3]).isEqualTo("NOT_ROD.array[0].nestedIndexedBean.list[0].name");
+		assertThat(errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[4]).isEqualTo("NOT_ROD.array[0].nestedIndexedBean.list.name");
+		assertThat(errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[5]).isEqualTo("NOT_ROD.array.nestedIndexedBean.list.name");
+		assertThat(errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[6]).isEqualTo("NOT_ROD.name");
+		assertThat(errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[7]).isEqualTo("NOT_ROD.java.lang.String");
+		assertThat(errors.getFieldError("array[0].nestedIndexedBean.list[0].name").getCodes()[8]).isEqualTo("NOT_ROD");
 	}
 
 	@Test
-	public void testEditorForNestedIndexedField() {
+	void editorForNestedIndexedField() {
 		IndexedTestBean tb = new IndexedTestBean();
 		tb.getArray()[0].setNestedIndexedBean(new IndexedTestBean());
 		tb.getArray()[1].setNestedIndexedBean(new IndexedTestBean());
@@ -1509,14 +1666,14 @@ public class DataBinderTests {
 		pvs.add("array[0].nestedIndexedBean.list[0].name", "test1");
 		pvs.add("array[1].nestedIndexedBean.list[1].name", "test2");
 		binder.bind(pvs);
-		assertEquals("listtest1", ((TestBean)tb.getArray()[0].getNestedIndexedBean().getList().get(0)).getName());
-		assertEquals("listtest2", ((TestBean)tb.getArray()[1].getNestedIndexedBean().getList().get(1)).getName());
-		assertEquals("test1", binder.getBindingResult().getFieldValue("array[0].nestedIndexedBean.list[0].name"));
-		assertEquals("test2", binder.getBindingResult().getFieldValue("array[1].nestedIndexedBean.list[1].name"));
+		assertThat(((TestBean) tb.getArray()[0].getNestedIndexedBean().getList().get(0)).getName()).isEqualTo("listtest1");
+		assertThat(((TestBean) tb.getArray()[1].getNestedIndexedBean().getList().get(1)).getName()).isEqualTo("listtest2");
+		assertThat(binder.getBindingResult().getFieldValue("array[0].nestedIndexedBean.list[0].name")).isEqualTo("test1");
+		assertThat(binder.getBindingResult().getFieldValue("array[1].nestedIndexedBean.list[1].name")).isEqualTo("test2");
 	}
 
 	@Test
-	public void testSpecificEditorForNestedIndexedField() {
+	void specificEditorForNestedIndexedField() {
 		IndexedTestBean tb = new IndexedTestBean();
 		tb.getArray()[0].setNestedIndexedBean(new IndexedTestBean());
 		tb.getArray()[1].setNestedIndexedBean(new IndexedTestBean());
@@ -1535,14 +1692,14 @@ public class DataBinderTests {
 		pvs.add("array[0].nestedIndexedBean.list[0].name", "test1");
 		pvs.add("array[1].nestedIndexedBean.list[1].name", "test2");
 		binder.bind(pvs);
-		assertEquals("listtest1", ((TestBean)tb.getArray()[0].getNestedIndexedBean().getList().get(0)).getName());
-		assertEquals("test2", ((TestBean)tb.getArray()[1].getNestedIndexedBean().getList().get(1)).getName());
-		assertEquals("test1", binder.getBindingResult().getFieldValue("array[0].nestedIndexedBean.list[0].name"));
-		assertEquals("test2", binder.getBindingResult().getFieldValue("array[1].nestedIndexedBean.list[1].name"));
+		assertThat(((TestBean) tb.getArray()[0].getNestedIndexedBean().getList().get(0)).getName()).isEqualTo("listtest1");
+		assertThat(((TestBean) tb.getArray()[1].getNestedIndexedBean().getList().get(1)).getName()).isEqualTo("test2");
+		assertThat(binder.getBindingResult().getFieldValue("array[0].nestedIndexedBean.list[0].name")).isEqualTo("test1");
+		assertThat(binder.getBindingResult().getFieldValue("array[1].nestedIndexedBean.list[1].name")).isEqualTo("test2");
 	}
 
 	@Test
-	public void testInnerSpecificEditorForNestedIndexedField() {
+	void innerSpecificEditorForNestedIndexedField() {
 		IndexedTestBean tb = new IndexedTestBean();
 		tb.getArray()[0].setNestedIndexedBean(new IndexedTestBean());
 		tb.getArray()[1].setNestedIndexedBean(new IndexedTestBean());
@@ -1561,14 +1718,14 @@ public class DataBinderTests {
 		pvs.add("array[0].nestedIndexedBean.list[0].name", "test1");
 		pvs.add("array[1].nestedIndexedBean.list[1].name", "test2");
 		binder.bind(pvs);
-		assertEquals("listtest1", ((TestBean)tb.getArray()[0].getNestedIndexedBean().getList().get(0)).getName());
-		assertEquals("test2", ((TestBean)tb.getArray()[1].getNestedIndexedBean().getList().get(1)).getName());
-		assertEquals("test1", binder.getBindingResult().getFieldValue("array[0].nestedIndexedBean.list[0].name"));
-		assertEquals("test2", binder.getBindingResult().getFieldValue("array[1].nestedIndexedBean.list[1].name"));
+		assertThat(((TestBean) tb.getArray()[0].getNestedIndexedBean().getList().get(0)).getName()).isEqualTo("listtest1");
+		assertThat(((TestBean) tb.getArray()[1].getNestedIndexedBean().getList().get(1)).getName()).isEqualTo("test2");
+		assertThat(binder.getBindingResult().getFieldValue("array[0].nestedIndexedBean.list[0].name")).isEqualTo("test1");
+		assertThat(binder.getBindingResult().getFieldValue("array[1].nestedIndexedBean.list[1].name")).isEqualTo("test2");
 	}
 
 	@Test
-	public void testDirectBindingToIndexedField() {
+	void directBindingToIndexedField() {
 		IndexedTestBean tb = new IndexedTestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 		binder.registerCustomEditor(TestBean.class, "array", new PropertyEditorSupport() {
@@ -1591,37 +1748,37 @@ public class DataBinderTests {
 		errors.rejectValue("map[key1]", "NOT_ROD", "are you sure you're not Rod?");
 		errors.rejectValue("map[key0]", "NOT_NULL", "should not be null");
 
-		assertEquals("arraya", errors.getFieldValue("array[0]"));
-		assertEquals(1, errors.getFieldErrorCount("array[0]"));
-		assertEquals("NOT_ROD", errors.getFieldError("array[0]").getCode());
-		assertEquals("NOT_ROD.tb.array[0]", errors.getFieldError("array[0]").getCodes()[0]);
-		assertEquals("NOT_ROD.tb.array", errors.getFieldError("array[0]").getCodes()[1]);
-		assertEquals("NOT_ROD.array[0]", errors.getFieldError("array[0]").getCodes()[2]);
-		assertEquals("NOT_ROD.array", errors.getFieldError("array[0]").getCodes()[3]);
-		assertEquals("NOT_ROD.org.springframework.tests.sample.beans.DerivedTestBean", errors.getFieldError("array[0]").getCodes()[4]);
-		assertEquals("NOT_ROD", errors.getFieldError("array[0]").getCodes()[5]);
-		assertEquals("arraya", errors.getFieldValue("array[0]"));
+		assertThat(errors.getFieldValue("array[0]")).isEqualTo("arraya");
+		assertThat(errors.getFieldErrorCount("array[0]")).isEqualTo(1);
+		assertThat(errors.getFieldError("array[0]").getCode()).isEqualTo("NOT_ROD");
+		assertThat(errors.getFieldError("array[0]").getCodes()[0]).isEqualTo("NOT_ROD.tb.array[0]");
+		assertThat(errors.getFieldError("array[0]").getCodes()[1]).isEqualTo("NOT_ROD.tb.array");
+		assertThat(errors.getFieldError("array[0]").getCodes()[2]).isEqualTo("NOT_ROD.array[0]");
+		assertThat(errors.getFieldError("array[0]").getCodes()[3]).isEqualTo("NOT_ROD.array");
+		assertThat(errors.getFieldError("array[0]").getCodes()[4]).isEqualTo("NOT_ROD.org.springframework.beans.testfixture.beans.DerivedTestBean");
+		assertThat(errors.getFieldError("array[0]").getCodes()[5]).isEqualTo("NOT_ROD");
+		assertThat(errors.getFieldValue("array[0]")).isEqualTo("arraya");
 
-		assertEquals(1, errors.getFieldErrorCount("map[key1]"));
-		assertEquals("NOT_ROD", errors.getFieldError("map[key1]").getCode());
-		assertEquals("NOT_ROD.tb.map[key1]", errors.getFieldError("map[key1]").getCodes()[0]);
-		assertEquals("NOT_ROD.tb.map", errors.getFieldError("map[key1]").getCodes()[1]);
-		assertEquals("NOT_ROD.map[key1]", errors.getFieldError("map[key1]").getCodes()[2]);
-		assertEquals("NOT_ROD.map", errors.getFieldError("map[key1]").getCodes()[3]);
-		assertEquals("NOT_ROD.org.springframework.tests.sample.beans.TestBean", errors.getFieldError("map[key1]").getCodes()[4]);
-		assertEquals("NOT_ROD", errors.getFieldError("map[key1]").getCodes()[5]);
+		assertThat(errors.getFieldErrorCount("map[key1]")).isEqualTo(1);
+		assertThat(errors.getFieldError("map[key1]").getCode()).isEqualTo("NOT_ROD");
+		assertThat(errors.getFieldError("map[key1]").getCodes()[0]).isEqualTo("NOT_ROD.tb.map[key1]");
+		assertThat(errors.getFieldError("map[key1]").getCodes()[1]).isEqualTo("NOT_ROD.tb.map");
+		assertThat(errors.getFieldError("map[key1]").getCodes()[2]).isEqualTo("NOT_ROD.map[key1]");
+		assertThat(errors.getFieldError("map[key1]").getCodes()[3]).isEqualTo("NOT_ROD.map");
+		assertThat(errors.getFieldError("map[key1]").getCodes()[4]).isEqualTo("NOT_ROD.org.springframework.beans.testfixture.beans.TestBean");
+		assertThat(errors.getFieldError("map[key1]").getCodes()[5]).isEqualTo("NOT_ROD");
 
-		assertEquals(1, errors.getFieldErrorCount("map[key0]"));
-		assertEquals("NOT_NULL", errors.getFieldError("map[key0]").getCode());
-		assertEquals("NOT_NULL.tb.map[key0]", errors.getFieldError("map[key0]").getCodes()[0]);
-		assertEquals("NOT_NULL.tb.map", errors.getFieldError("map[key0]").getCodes()[1]);
-		assertEquals("NOT_NULL.map[key0]", errors.getFieldError("map[key0]").getCodes()[2]);
-		assertEquals("NOT_NULL.map", errors.getFieldError("map[key0]").getCodes()[3]);
-		assertEquals("NOT_NULL", errors.getFieldError("map[key0]").getCodes()[4]);
+		assertThat(errors.getFieldErrorCount("map[key0]")).isEqualTo(1);
+		assertThat(errors.getFieldError("map[key0]").getCode()).isEqualTo("NOT_NULL");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[0]).isEqualTo("NOT_NULL.tb.map[key0]");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[1]).isEqualTo("NOT_NULL.tb.map");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[2]).isEqualTo("NOT_NULL.map[key0]");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[3]).isEqualTo("NOT_NULL.map");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[4]).isEqualTo("NOT_NULL");
 	}
 
 	@Test
-	public void testDirectBindingToEmptyIndexedFieldWithRegisteredSpecificEditor() {
+	void directBindingToEmptyIndexedFieldWithRegisteredSpecificEditor() {
 		IndexedTestBean tb = new IndexedTestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 		binder.registerCustomEditor(TestBean.class, "map[key0]", new PropertyEditorSupport() {
@@ -1639,20 +1796,20 @@ public class DataBinderTests {
 		Errors errors = binder.getBindingResult();
 		errors.rejectValue("map[key0]", "NOT_NULL", "should not be null");
 
-		assertEquals(1, errors.getFieldErrorCount("map[key0]"));
-		assertEquals("NOT_NULL", errors.getFieldError("map[key0]").getCode());
-		assertEquals("NOT_NULL.tb.map[key0]", errors.getFieldError("map[key0]").getCodes()[0]);
-		assertEquals("NOT_NULL.tb.map", errors.getFieldError("map[key0]").getCodes()[1]);
-		assertEquals("NOT_NULL.map[key0]", errors.getFieldError("map[key0]").getCodes()[2]);
-		assertEquals("NOT_NULL.map", errors.getFieldError("map[key0]").getCodes()[3]);
+		assertThat(errors.getFieldErrorCount("map[key0]")).isEqualTo(1);
+		assertThat(errors.getFieldError("map[key0]").getCode()).isEqualTo("NOT_NULL");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[0]).isEqualTo("NOT_NULL.tb.map[key0]");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[1]).isEqualTo("NOT_NULL.tb.map");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[2]).isEqualTo("NOT_NULL.map[key0]");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[3]).isEqualTo("NOT_NULL.map");
 		// This next code is only generated because of the registered editor, using the
 		// registered type of the editor as guess for the content type of the collection.
-		assertEquals("NOT_NULL.org.springframework.tests.sample.beans.TestBean", errors.getFieldError("map[key0]").getCodes()[4]);
-		assertEquals("NOT_NULL", errors.getFieldError("map[key0]").getCodes()[5]);
+		assertThat(errors.getFieldError("map[key0]").getCodes()[4]).isEqualTo("NOT_NULL.org.springframework.beans.testfixture.beans.TestBean");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[5]).isEqualTo("NOT_NULL");
 	}
 
 	@Test
-	public void testDirectBindingToEmptyIndexedFieldWithRegisteredGenericEditor() {
+	void directBindingToEmptyIndexedFieldWithRegisteredGenericEditor() {
 		IndexedTestBean tb = new IndexedTestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 		binder.registerCustomEditor(TestBean.class, "map", new PropertyEditorSupport() {
@@ -1670,20 +1827,20 @@ public class DataBinderTests {
 		Errors errors = binder.getBindingResult();
 		errors.rejectValue("map[key0]", "NOT_NULL", "should not be null");
 
-		assertEquals(1, errors.getFieldErrorCount("map[key0]"));
-		assertEquals("NOT_NULL", errors.getFieldError("map[key0]").getCode());
-		assertEquals("NOT_NULL.tb.map[key0]", errors.getFieldError("map[key0]").getCodes()[0]);
-		assertEquals("NOT_NULL.tb.map", errors.getFieldError("map[key0]").getCodes()[1]);
-		assertEquals("NOT_NULL.map[key0]", errors.getFieldError("map[key0]").getCodes()[2]);
-		assertEquals("NOT_NULL.map", errors.getFieldError("map[key0]").getCodes()[3]);
+		assertThat(errors.getFieldErrorCount("map[key0]")).isEqualTo(1);
+		assertThat(errors.getFieldError("map[key0]").getCode()).isEqualTo("NOT_NULL");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[0]).isEqualTo("NOT_NULL.tb.map[key0]");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[1]).isEqualTo("NOT_NULL.tb.map");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[2]).isEqualTo("NOT_NULL.map[key0]");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[3]).isEqualTo("NOT_NULL.map");
 		// This next code is only generated because of the registered editor, using the
 		// registered type of the editor as guess for the content type of the collection.
-		assertEquals("NOT_NULL.org.springframework.tests.sample.beans.TestBean", errors.getFieldError("map[key0]").getCodes()[4]);
-		assertEquals("NOT_NULL", errors.getFieldError("map[key0]").getCodes()[5]);
+		assertThat(errors.getFieldError("map[key0]").getCodes()[4]).isEqualTo("NOT_NULL.org.springframework.beans.testfixture.beans.TestBean");
+		assertThat(errors.getFieldError("map[key0]").getCodes()[5]).isEqualTo("NOT_NULL");
 	}
 
 	@Test
-	public void testCustomEditorWithSubclass() {
+	void customEditorWithSubclass() {
 		IndexedTestBean tb = new IndexedTestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 		binder.registerCustomEditor(TestBean.class, new PropertyEditorSupport() {
@@ -1704,20 +1861,20 @@ public class DataBinderTests {
 		Errors errors = binder.getBindingResult();
 		errors.rejectValue("array[0]", "NOT_ROD", "are you sure you're not Rod?");
 
-		assertEquals("arraya", errors.getFieldValue("array[0]"));
-		assertEquals(1, errors.getFieldErrorCount("array[0]"));
-		assertEquals("NOT_ROD", errors.getFieldError("array[0]").getCode());
-		assertEquals("NOT_ROD.tb.array[0]", errors.getFieldError("array[0]").getCodes()[0]);
-		assertEquals("NOT_ROD.tb.array", errors.getFieldError("array[0]").getCodes()[1]);
-		assertEquals("NOT_ROD.array[0]", errors.getFieldError("array[0]").getCodes()[2]);
-		assertEquals("NOT_ROD.array", errors.getFieldError("array[0]").getCodes()[3]);
-		assertEquals("NOT_ROD.org.springframework.tests.sample.beans.DerivedTestBean", errors.getFieldError("array[0]").getCodes()[4]);
-		assertEquals("NOT_ROD", errors.getFieldError("array[0]").getCodes()[5]);
-		assertEquals("arraya", errors.getFieldValue("array[0]"));
+		assertThat(errors.getFieldValue("array[0]")).isEqualTo("arraya");
+		assertThat(errors.getFieldErrorCount("array[0]")).isEqualTo(1);
+		assertThat(errors.getFieldError("array[0]").getCode()).isEqualTo("NOT_ROD");
+		assertThat(errors.getFieldError("array[0]").getCodes()[0]).isEqualTo("NOT_ROD.tb.array[0]");
+		assertThat(errors.getFieldError("array[0]").getCodes()[1]).isEqualTo("NOT_ROD.tb.array");
+		assertThat(errors.getFieldError("array[0]").getCodes()[2]).isEqualTo("NOT_ROD.array[0]");
+		assertThat(errors.getFieldError("array[0]").getCodes()[3]).isEqualTo("NOT_ROD.array");
+		assertThat(errors.getFieldError("array[0]").getCodes()[4]).isEqualTo("NOT_ROD.org.springframework.beans.testfixture.beans.DerivedTestBean");
+		assertThat(errors.getFieldError("array[0]").getCodes()[5]).isEqualTo("NOT_ROD");
+		assertThat(errors.getFieldValue("array[0]")).isEqualTo("arraya");
 	}
 
 	@Test
-	public void testBindToStringArrayWithArrayEditor() {
+	void bindToStringArrayWithArrayEditor() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 		binder.registerCustomEditor(String[].class, "stringArray", new PropertyEditorSupport() {
@@ -1729,14 +1886,12 @@ public class DataBinderTests {
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("stringArray", "a1-b2");
 		binder.bind(pvs);
-		assertTrue(!binder.getBindingResult().hasErrors());
-		assertEquals(2, tb.getStringArray().length);
-		assertEquals("a1", tb.getStringArray()[0]);
-		assertEquals("b2", tb.getStringArray()[1]);
+		assertThat(binder.getBindingResult().hasErrors()).isFalse();
+		assertThat(tb.getStringArray()).containsExactly("a1", "b2");
 	}
 
 	@Test
-	public void testBindToStringArrayWithComponentEditor() {
+	void bindToStringArrayWithComponentEditor() {
 		TestBean tb = new TestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 		binder.registerCustomEditor(String.class, "stringArray", new PropertyEditorSupport() {
@@ -1748,14 +1903,14 @@ public class DataBinderTests {
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("stringArray", new String[] {"a1", "b2"});
 		binder.bind(pvs);
-		assertTrue(!binder.getBindingResult().hasErrors());
-		assertEquals(2, tb.getStringArray().length);
-		assertEquals("Xa1", tb.getStringArray()[0]);
-		assertEquals("Xb2", tb.getStringArray()[1]);
+		assertThat(binder.getBindingResult().hasErrors()).isFalse();
+		assertThat(tb.getStringArray()).hasSize(2);
+		assertThat(tb.getStringArray()[0]).isEqualTo("Xa1");
+		assertThat(tb.getStringArray()[1]).isEqualTo("Xb2");
 	}
 
 	@Test
-	public void testBindingErrors() {
+	void bindingErrors() {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod, "person");
 		MutablePropertyValues pvs = new MutablePropertyValues();
@@ -1763,26 +1918,26 @@ public class DataBinderTests {
 		binder.bind(pvs);
 		Errors errors = binder.getBindingResult();
 		FieldError ageError = errors.getFieldError("age");
-		assertEquals("typeMismatch", ageError.getCode());
+		assertThat(ageError.getCode()).isEqualTo("typeMismatch");
 
 		ResourceBundleMessageSource messageSource = new ResourceBundleMessageSource();
 		messageSource.setBasename("org.springframework.validation.messages1");
 		String msg = messageSource.getMessage(ageError, Locale.getDefault());
-		assertEquals("Field age did not have correct type", msg);
+		assertThat(msg).isEqualTo("Field age did not have correct type");
 
 		messageSource = new ResourceBundleMessageSource();
 		messageSource.setBasename("org.springframework.validation.messages2");
 		msg = messageSource.getMessage(ageError, Locale.getDefault());
-		assertEquals("Field Age did not have correct type", msg);
+		assertThat(msg).isEqualTo("Field Age did not have correct type");
 
 		messageSource = new ResourceBundleMessageSource();
 		messageSource.setBasename("org.springframework.validation.messages3");
 		msg = messageSource.getMessage(ageError, Locale.getDefault());
-		assertEquals("Field Person Age did not have correct type", msg);
+		assertThat(msg).isEqualTo("Field Person Age did not have correct type");
 	}
 
 	@Test
-	public void testAddAllErrors() {
+	void addAllErrors() {
 		TestBean rod = new TestBean();
 		DataBinder binder = new DataBinder(rod, "person");
 		MutablePropertyValues pvs = new MutablePropertyValues();
@@ -1790,18 +1945,23 @@ public class DataBinderTests {
 		binder.bind(pvs);
 		Errors errors = binder.getBindingResult();
 
-		BeanPropertyBindingResult errors2 = new BeanPropertyBindingResult(rod, "person");
+		Errors errors2 = new SimpleErrors(rod, "person");
 		errors.rejectValue("name", "badName");
 		errors.addAllErrors(errors2);
 
 		FieldError ageError = errors.getFieldError("age");
-		assertEquals("typeMismatch", ageError.getCode());
+		assertThat(ageError.getCode()).isEqualTo("typeMismatch");
+		assertThat(ageError.isBindingFailure()).isTrue();
+		assertThat(ageError.shouldRenderDefaultMessage()).isFalse();
 		FieldError nameError = errors.getFieldError("name");
-		assertEquals("badName", nameError.getCode());
+		assertThat(nameError.getCode()).isEqualTo("badName");
+		assertThat(nameError.isBindingFailure()).isFalse();
+		assertThat(nameError.shouldRenderDefaultMessage()).isTrue();
 	}
 
 	@Test
-	public void testBindingWithResortedList() {
+	@SuppressWarnings("unchecked")
+	void bindingWithResortedList() {
 		IndexedTestBean tb = new IndexedTestBean();
 		DataBinder binder = new DataBinder(tb, "tb");
 		MutablePropertyValues pvs = new MutablePropertyValues();
@@ -1810,34 +1970,34 @@ public class DataBinderTests {
 		pvs.add("list[0]", tb1);
 		pvs.add("list[1]", tb2);
 		binder.bind(pvs);
-		assertEquals(tb1.getName(), binder.getBindingResult().getFieldValue("list[0].name"));
-		assertEquals(tb2.getName(), binder.getBindingResult().getFieldValue("list[1].name"));
+		assertThat(binder.getBindingResult().getFieldValue("list[0].name")).isEqualTo(tb1.getName());
+		assertThat(binder.getBindingResult().getFieldValue("list[1].name")).isEqualTo(tb2.getName());
 		tb.getList().set(0, tb2);
 		tb.getList().set(1, tb1);
-		assertEquals(tb2.getName(), binder.getBindingResult().getFieldValue("list[0].name"));
-		assertEquals(tb1.getName(), binder.getBindingResult().getFieldValue("list[1].name"));
+		assertThat(binder.getBindingResult().getFieldValue("list[0].name")).isEqualTo(tb2.getName());
+		assertThat(binder.getBindingResult().getFieldValue("list[1].name")).isEqualTo(tb1.getName());
 	}
 
 	@Test
-	public void testRejectWithoutDefaultMessage() throws Exception {
+	void rejectWithoutDefaultMessage() {
 		TestBean tb = new TestBean();
 		tb.setName("myName");
 		tb.setAge(99);
 
-		BeanPropertyBindingResult ex = new BeanPropertyBindingResult(tb, "tb");
-		ex.reject("invalid");
-		ex.rejectValue("age", "invalidField");
+		Errors errors = new SimpleErrors(tb, "tb");
+		errors.reject("invalid");
+		errors.rejectValue("age", "invalidField");
 
 		StaticMessageSource ms = new StaticMessageSource();
 		ms.addMessage("invalid", Locale.US, "general error");
 		ms.addMessage("invalidField", Locale.US, "invalid field");
 
-		assertEquals("general error", ms.getMessage(ex.getGlobalError(), Locale.US));
-		assertEquals("invalid field", ms.getMessage(ex.getFieldError("age"), Locale.US));
+		assertThat(ms.getMessage(errors.getGlobalError(), Locale.US)).isEqualTo("general error");
+		assertThat(ms.getMessage(errors.getFieldError("age"), Locale.US)).isEqualTo("invalid field");
 	}
 
 	@Test
-	public void testBindExceptionSerializable() throws Exception {
+	void bindExceptionSerializable() throws Exception {
 		SerializablePerson tb = new SerializablePerson();
 		tb.setName("myName");
 		tb.setAge(99);
@@ -1853,40 +2013,40 @@ public class DataBinderTests {
 		ObjectInputStream ois = new ObjectInputStream(bais);
 
 		BindException ex2 = (BindException) ois.readObject();
-		assertTrue(ex2.hasGlobalErrors());
-		assertEquals("invalid", ex2.getGlobalError().getCode());
-		assertTrue(ex2.hasFieldErrors("age"));
-		assertEquals("invalidField", ex2.getFieldError("age").getCode());
-		assertEquals(new Integer(99), ex2.getFieldValue("age"));
+		assertThat(ex2.hasGlobalErrors()).isTrue();
+		assertThat(ex2.getGlobalError().getCode()).isEqualTo("invalid");
+		assertThat(ex2.hasFieldErrors("age")).isTrue();
+		assertThat(ex2.getFieldError("age").getCode()).isEqualTo("invalidField");
+		assertThat(ex2.getFieldValue("age")).isEqualTo(99);
 
 		ex2.rejectValue("name", "invalidField", "someMessage");
-		assertTrue(ex2.hasFieldErrors("name"));
-		assertEquals("invalidField", ex2.getFieldError("name").getCode());
-		assertEquals("myName", ex2.getFieldValue("name"));
+		assertThat(ex2.hasFieldErrors("name")).isTrue();
+		assertThat(ex2.getFieldError("name").getCode()).isEqualTo("invalidField");
+		assertThat(ex2.getFieldValue("name")).isEqualTo("myName");
 	}
 
 	@Test
-	public void testTrackDisallowedFields() throws Exception {
+	void trackDisallowedFields() {
 		TestBean testBean = new TestBean();
 		DataBinder binder = new DataBinder(testBean, "testBean");
 		binder.setAllowedFields("name", "age");
 
 		String name = "Rob Harrop";
-		String beanName = "foobar";
+		int age = 42;
 
 		MutablePropertyValues mpvs = new MutablePropertyValues();
 		mpvs.add("name", name);
-		mpvs.add("beanName", beanName);
+		mpvs.add("age", age);
+		mpvs.add("beanName", "foobar");
 		binder.bind(mpvs);
 
-		assertEquals(name, testBean.getName());
-		String[] disallowedFields = binder.getBindingResult().getSuppressedFields();
-		assertEquals(1, disallowedFields.length);
-		assertEquals("beanName", disallowedFields[0]);
+		assertThat(testBean.getName()).isEqualTo(name);
+		assertThat(testBean.getAge()).isEqualTo(age);
+		assertThat(binder.getBindingResult().getSuppressedFields()).containsExactly("beanName");
 	}
 
 	@Test
-	public void testAutoGrowWithinDefaultLimit() throws Exception {
+	void autoGrowWithinDefaultLimit() {
 		TestBean testBean = new TestBean();
 		DataBinder binder = new DataBinder(testBean, "testBean");
 
@@ -1894,28 +2054,26 @@ public class DataBinderTests {
 		mpvs.add("friends[4]", "");
 		binder.bind(mpvs);
 
-		assertEquals(5, testBean.getFriends().size());
+		assertThat(testBean.getFriends()).hasSize(5);
 	}
 
 	@Test
-	public void testAutoGrowBeyondDefaultLimit() throws Exception {
+	void autoGrowBeyondDefaultLimit() {
 		TestBean testBean = new TestBean();
 		DataBinder binder = new DataBinder(testBean, "testBean");
-
 		MutablePropertyValues mpvs = new MutablePropertyValues();
 		mpvs.add("friends[256]", "");
-		try {
-			binder.bind(mpvs);
-			fail("Should have thrown InvalidPropertyException");
-		}
-		catch (InvalidPropertyException ex) {
-			// expected
-			assertTrue(ex.getRootCause() instanceof IndexOutOfBoundsException);
-		}
+
+		assertThatExceptionOfType(InvalidPropertyException.class)
+				.isThrownBy(() -> binder.bind(mpvs))
+				.withMessageContaining("Invalid list index in property path 'friends[256]'")
+				.havingCause()
+				.isExactlyInstanceOf(IndexOutOfBoundsException.class)
+				.withMessage("Index 256 out of bounds for auto-grow collection limit of 256");
 	}
 
 	@Test
-	public void testAutoGrowWithinCustomLimit() throws Exception {
+	void autoGrowWithinCustomLimit() {
 		TestBean testBean = new TestBean();
 		DataBinder binder = new DataBinder(testBean, "testBean");
 		binder.setAutoGrowCollectionLimit(10);
@@ -1924,62 +2082,252 @@ public class DataBinderTests {
 		mpvs.add("friends[4]", "");
 		binder.bind(mpvs);
 
-		assertEquals(5, testBean.getFriends().size());
+		assertThat(testBean.getFriends()).hasSize(5);
 	}
 
 	@Test
-	public void testAutoGrowBeyondCustomLimit() throws Exception {
+	void autoGrowBeyondCustomLimit() {
 		TestBean testBean = new TestBean();
 		DataBinder binder = new DataBinder(testBean, "testBean");
 		binder.setAutoGrowCollectionLimit(10);
-
 		MutablePropertyValues mpvs = new MutablePropertyValues();
 		mpvs.add("friends[16]", "");
-		try {
-			binder.bind(mpvs);
-			fail("Should have thrown InvalidPropertyException");
+
+		assertThatExceptionOfType(InvalidPropertyException.class)
+				.isThrownBy(() -> binder.bind(mpvs))
+				.withMessageContaining("Invalid list index in property path 'friends[16]'")
+				.havingCause()
+				.isExactlyInstanceOf(IndexOutOfBoundsException.class)
+				.withMessage("Index 16 out of bounds for auto-grow collection limit of 10");
+	}
+
+	@ParameterizedTest(name = "directFieldAccess = {0}")  // gh-37634
+	@ValueSource(booleans = {false, true})
+	void autoGrowSelfPopulatingRawListWithinDefaultLimit(boolean directFieldAccess) {
+		RawListForm form = new RawListForm();
+		DataBinder binder = new DataBinder(form, "form");
+		if (directFieldAccess) {
+			binder.initDirectFieldAccess();
 		}
-		catch (InvalidPropertyException ex) {
-			// expected
-			assertTrue(ex.getRootCause() instanceof IndexOutOfBoundsException);
+		MutablePropertyValues mpvs = new MutablePropertyValues();
+		mpvs.add("items[255].name", "test");
+		binder.bind(mpvs);
+
+		List<?> items = form.getItems();
+		assertThat(items).hasSize(256).element(255)
+				.isInstanceOfSatisfying(TestBean.class, bean -> assertThat(bean.getName()).isEqualTo("test"));
+	}
+
+	@ParameterizedTest(name = "directFieldAccess = {0}")  // gh-37634
+	@ValueSource(booleans = {false, true})
+	void autoGrowSelfPopulatingRawListBeyondDefaultLimit(boolean directFieldAccess) {
+		RawListForm form = new RawListForm();
+		DataBinder binder = new DataBinder(form, "form");
+		if (directFieldAccess) {
+			binder.initDirectFieldAccess();
 		}
+		MutablePropertyValues mpvs = new MutablePropertyValues();
+		mpvs.add("items[256].name", "test");
+
+		assertThatExceptionOfType(InvalidPropertyException.class)
+				.isThrownBy(() -> binder.bind(mpvs))
+				.withMessageContaining("Invalid list index in property path 'items[256]'")
+				.havingCause()
+				.isExactlyInstanceOf(IndexOutOfBoundsException.class)
+				.withMessage("Index 256 out of bounds for auto-grow collection limit of 256");
+		List<?> items = form.getItems();
+		assertThat(items).isEmpty();
 	}
 
 	@Test
-	public void testNestedGrowingList() {
+	void nestedGrowingList() {
 		Form form = new Form();
 		DataBinder binder = new DataBinder(form, "form");
 		MutablePropertyValues mpv = new MutablePropertyValues();
 		mpv.add("f[list][0]", "firstValue");
 		mpv.add("f[list][1]", "secondValue");
 		binder.bind(mpv);
-		assertFalse(binder.getBindingResult().hasErrors());
+		assertThat(binder.getBindingResult().hasErrors()).isFalse();
 		@SuppressWarnings("unchecked")
 		List<Object> list = (List<Object>) form.getF().get("list");
-		assertEquals("firstValue", list.get(0));
-		assertEquals("secondValue", list.get(1));
-		assertEquals(2, list.size());
+		assertThat(list).containsExactly("firstValue", "secondValue");
 	}
 
 	@Test
-	public void testFieldErrorAccessVariations() throws Exception {
+	void fieldErrorAccessVariations() {
 		TestBean testBean = new TestBean();
 		DataBinder binder = new DataBinder(testBean, "testBean");
-		assertNull(binder.getBindingResult().getGlobalError());
-		assertNull(binder.getBindingResult().getFieldError());
-		assertNull(binder.getBindingResult().getFieldError(""));
+		assertThat(binder.getBindingResult().getGlobalError()).isNull();
+		assertThat(binder.getBindingResult().getFieldError()).isNull();
+		assertThat(binder.getBindingResult().getFieldError("")).isNull();
 
 		MutablePropertyValues mpv = new MutablePropertyValues();
 		mpv.add("age", "invalid");
 		binder.bind(mpv);
-		assertNull(binder.getBindingResult().getGlobalError());
-		assertNull(binder.getBindingResult().getFieldError(""));
-		assertNull(binder.getBindingResult().getFieldError("b*"));
-		assertEquals("age", binder.getBindingResult().getFieldError().getField());
-		assertEquals("age", binder.getBindingResult().getFieldError("*").getField());
-		assertEquals("age", binder.getBindingResult().getFieldError("a*").getField());
-		assertEquals("age", binder.getBindingResult().getFieldError("ag*").getField());
-		assertEquals("age", binder.getBindingResult().getFieldError("age").getField());
+		assertThat(binder.getBindingResult().getGlobalError()).isNull();
+		assertThat(binder.getBindingResult().getFieldError("")).isNull();
+		assertThat(binder.getBindingResult().getFieldError("b*")).isNull();
+		assertThat(binder.getBindingResult().getFieldError().getField()).isEqualTo("age");
+		assertThat(binder.getBindingResult().getFieldError("*").getField()).isEqualTo("age");
+		assertThat(binder.getBindingResult().getFieldError("a*").getField()).isEqualTo("age");
+		assertThat(binder.getBindingResult().getFieldError("ag*").getField()).isEqualTo("age");
+		assertThat(binder.getBindingResult().getFieldError("age").getField()).isEqualTo("age");
+	}
+
+	@Test  // SPR-14888
+	void setAutoGrowCollectionLimit() {
+		BeanWithIntegerList tb = new BeanWithIntegerList();
+		DataBinder binder = new DataBinder(tb);
+		binder.setAutoGrowCollectionLimit(257);
+		MutablePropertyValues pvs = new MutablePropertyValues();
+		pvs.add("integerList[256]", "1");
+
+		binder.bind(pvs);
+		assertThat(tb.getIntegerList()).hasSize(257);
+		assertThat(tb.getIntegerList()).element(256).isEqualTo(1);
+		assertThat(binder.getBindingResult().getFieldValue("integerList[256]")).isEqualTo(1);
+	}
+
+	@Test  // SPR-14888
+	void setAutoGrowCollectionLimitAfterInitialization() {
+		DataBinder binder = new DataBinder(new BeanWithIntegerList());
+		binder.registerCustomEditor(String.class, new StringTrimmerEditor(true));
+		assertThatIllegalStateException().isThrownBy(() ->
+				binder.setAutoGrowCollectionLimit(257))
+			.withMessageContaining("DataBinder is already initialized - call setAutoGrowCollectionLimit before other configuration methods");
+	}
+
+	@Test  // gh-37252
+	void defaultMaxNestedPathDepthIsAppliedToPropertyAccessor() {
+		DataBinder binder = new DataBinder(new TestBean(), "testBean");
+
+		assertThat(binder.getMaxNestedPathDepth())
+				.isEqualTo(ConfigurablePropertyAccessor.DEFAULT_MAX_NESTED_PATH_DEPTH);
+		assertThat(binder.getInternalBindingResult().getPropertyAccessor().getMaxNestedPathDepth())
+				.isEqualTo(ConfigurablePropertyAccessor.DEFAULT_MAX_NESTED_PATH_DEPTH);
+	}
+
+	@Test  // gh-37252
+	void setMaxNestedPathDepth() {
+		TestBean rod = new TestBean("rod", 31);
+		TestBean kerry = new TestBean("kerry", 35);
+		rod.setSpouse(kerry);
+		kerry.setSpouse(rod);
+
+		DataBinder binder = new DataBinder(rod, "rod");
+		binder.setMaxNestedPathDepth(2);
+
+		MutablePropertyValues pvs = new MutablePropertyValues();
+		pvs.add("spouse.spouse.name", "Jane");
+		binder.bind(pvs);
+		assertThat(rod.getName()).isEqualTo("Jane");
+
+		MutablePropertyValues tooDeep = new MutablePropertyValues();
+		tooDeep.add("spouse.spouse.spouse.name", "Joe");
+		binder.bind(tooDeep);
+		assertThat(kerry.getName()).isEqualTo("kerry");
+		assertThat(binder.getBindingResult().hasErrors()).isFalse();
+
+		binder.setIgnoreUnknownFields(false);
+		MutablePropertyValues tooDeepAgain = new MutablePropertyValues();
+		tooDeepAgain.add("spouse.spouse.spouse.name", "Joe");
+		assertThatExceptionOfType(NotWritablePropertyException.class)
+				.isThrownBy(() -> binder.bind(tooDeepAgain))
+				.withCauseInstanceOf(InvalidPropertyPathException.class);
+		assertThat(kerry.getName()).isEqualTo("kerry");
+	}
+
+	@Test  // gh-37252
+	void setMaxNestedPathDepthAfterInitialization() {
+		DataBinder binder = new DataBinder(new TestBean());
+		binder.registerCustomEditor(String.class, new StringTrimmerEditor(true));
+
+		assertThatIllegalStateException()
+				.isThrownBy(() -> binder.setMaxNestedPathDepth(2))
+				.withMessageContaining("""
+					DataBinder is already initialized - \
+					call setMaxNestedPathDepth before other configuration methods\
+					""");
+	}
+
+	@Test  // SPR-15009
+	void setCustomMessageCodesResolverBeforeInitializeBindingResultForBeanPropertyAccess() {
+		TestBean testBean = new TestBean();
+		DataBinder binder = new DataBinder(testBean, "testBean");
+		DefaultMessageCodesResolver messageCodesResolver = new DefaultMessageCodesResolver();
+		messageCodesResolver.setPrefix("errors.");
+		binder.setMessageCodesResolver(messageCodesResolver);
+		binder.setAutoGrowCollectionLimit(512); // allow configuration after set a MessageCodesResolver
+		binder.initBeanPropertyAccess();
+
+		MutablePropertyValues mpv = new MutablePropertyValues();
+		mpv.add("age", "invalid");
+		binder.bind(mpv);
+		assertThat(binder.getBindingResult().getFieldError("age").getCode()).isEqualTo("errors.typeMismatch");
+		assertThat(((BeanWrapper) binder.getInternalBindingResult().getPropertyAccessor()).getAutoGrowCollectionLimit()).isEqualTo(512);
+	}
+
+	@Test  // SPR-15009
+	void setCustomMessageCodesResolverBeforeInitializeBindingResultForDirectFieldAccess() {
+		TestBean testBean = new TestBean();
+		DataBinder binder = new DataBinder(testBean, "testBean");
+		DefaultMessageCodesResolver messageCodesResolver = new DefaultMessageCodesResolver();
+		messageCodesResolver.setPrefix("errors.");
+		binder.setMessageCodesResolver(messageCodesResolver);
+		binder.initDirectFieldAccess();
+
+		MutablePropertyValues mpv = new MutablePropertyValues();
+		mpv.add("age", "invalid");
+		binder.bind(mpv);
+		assertThat(binder.getBindingResult().getFieldError("age").getCode()).isEqualTo("errors.typeMismatch");
+	}
+
+	@Test  // SPR-15009
+	void setCustomMessageCodesResolverAfterInitializeBindingResult() {
+		TestBean testBean = new TestBean();
+		DataBinder binder = new DataBinder(testBean, "testBean");
+		binder.initBeanPropertyAccess();
+		DefaultMessageCodesResolver messageCodesResolver = new DefaultMessageCodesResolver();
+		messageCodesResolver.setPrefix("errors.");
+		binder.setMessageCodesResolver(messageCodesResolver);
+
+		MutablePropertyValues mpv = new MutablePropertyValues();
+		mpv.add("age", "invalid");
+		binder.bind(mpv);
+		assertThat(binder.getBindingResult().getFieldError("age").getCode()).isEqualTo("errors.typeMismatch");
+	}
+
+	@Test  // SPR-15009
+	void setMessageCodesResolverIsNullAfterInitializeBindingResult() {
+		TestBean testBean = new TestBean();
+		DataBinder binder = new DataBinder(testBean, "testBean");
+		binder.initBeanPropertyAccess();
+		binder.setMessageCodesResolver(null);
+
+		MutablePropertyValues mpv = new MutablePropertyValues();
+		mpv.add("age", "invalid");
+		binder.bind(mpv);
+		// Keep a default MessageCodesResolver
+		assertThat(binder.getBindingResult().getFieldError("age").getCode()).isEqualTo("typeMismatch");
+	}
+
+	@Test  // SPR-15009
+	void callSetMessageCodesResolverTwice() {
+		TestBean testBean = new TestBean();
+		DataBinder binder = new DataBinder(testBean, "testBean");
+		binder.setMessageCodesResolver(new DefaultMessageCodesResolver());
+		assertThatIllegalStateException().isThrownBy(() ->
+				binder.setMessageCodesResolver(new DefaultMessageCodesResolver()))
+			.withMessageContaining("DataBinder is already initialized with MessageCodesResolver");
+	}
+
+	@Test  // gh-24347
+	void overrideBindingResultType() {
+		TestBean testBean = new TestBean();
+		DataBinder binder = new DataBinder(testBean, "testBean");
+		binder.initDirectFieldAccess();
+		binder.initBeanPropertyAccess();
+		assertThat(binder.getBindingResult()).isInstanceOf(BeanPropertyBindingResult.class);
 	}
 
 
@@ -2010,6 +2358,7 @@ public class DataBinderTests {
 			return Title;
 		}
 
+		@SuppressWarnings("unused")
 		public void setTitle(String title) {
 			Title = title;
 		}
@@ -2018,6 +2367,7 @@ public class DataBinderTests {
 			return ISBN;
 		}
 
+		@SuppressWarnings("unused")
 		public void setISBN(String ISBN) {
 			this.ISBN = ISBN;
 		}
@@ -2026,6 +2376,7 @@ public class DataBinderTests {
 			return nInStock;
 		}
 
+		@SuppressWarnings("unused")
 		public void setNInStock(int nInStock) {
 			this.nInStock = nInStock;
 		}
@@ -2042,6 +2393,7 @@ public class DataBinderTests {
 			return id;
 		}
 
+		@SuppressWarnings("unused")
 		public void setId(String id) {
 			this.id = id;
 		}
@@ -2050,6 +2402,7 @@ public class DataBinderTests {
 			return name;
 		}
 
+		@SuppressWarnings("unused")
 		public void setName(Optional<String> name) {
 			this.name = name;
 		}
@@ -2064,7 +2417,7 @@ public class DataBinderTests {
 		}
 
 		@Override
-		public void validate(Object obj, Errors errors) {
+		public void validate(@Nullable Object obj, Errors errors) {
 			TestBean tb = (TestBean) obj;
 			if (tb.getAge() < 32) {
 				errors.rejectValue("age", "TOO_YOUNG", "simply too young");
@@ -2080,27 +2433,6 @@ public class DataBinderTests {
 			}
 			if (tb.getAge() == 0) {
 				errors.reject("GENERAL_ERROR", new String[] {"arg"}, "msg");
-			}
-		}
-	}
-
-
-	private static class SpouseValidator implements Validator {
-
-		@Override
-		public boolean supports(Class<?> clazz) {
-			return TestBean.class.isAssignableFrom(clazz);
-		}
-
-		@Override
-		public void validate(Object obj, Errors errors) {
-			TestBean tb = (TestBean) obj;
-			if (tb == null || "XXX".equals(tb.getName())) {
-				errors.rejectValue("", "SPOUSE_NOT_AVAILABLE");
-				return;
-			}
-			if (tb.getAge() < 32) {
-				errors.rejectValue("age", "TOO_YOUNG", "simply too young");
 			}
 		}
 	}
@@ -2206,6 +2538,21 @@ public class DataBinderTests {
 
 		public Map<String, Object> getF() {
 			return f;
+		}
+	}
+
+
+	@SuppressWarnings({"deprecation", "removal", "rawtypes", "unused"})
+	private static class RawListForm {
+
+		private List items = new AutoPopulatingList<>(TestBean.class);
+
+		public List getItems() {
+			return this.items;
+		}
+
+		public void setItems(List items) {
+			this.items = items;
 		}
 	}
 

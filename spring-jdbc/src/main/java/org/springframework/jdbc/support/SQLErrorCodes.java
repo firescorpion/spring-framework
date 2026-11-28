@@ -1,20 +1,11 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.support;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.ReflectionUtils;
 import org.springframework.util.StringUtils;
@@ -34,7 +25,7 @@ import org.springframework.util.StringUtils;
  */
 public class SQLErrorCodes {
 
-	private String[] databaseProductNames;
+	private String @Nullable [] databaseProductNames;
 
 	private boolean useSqlStateForTranslation = false;
 
@@ -58,20 +49,20 @@ public class SQLErrorCodes {
 
 	private String[] cannotSerializeTransactionCodes = new String[0];
 
-	private CustomSQLErrorCodesTranslation[] customTranslations;
+	private CustomSQLErrorCodesTranslation @Nullable [] customTranslations;
 
-	private SQLExceptionTranslator customSqlExceptionTranslator;
+	private @Nullable SQLExceptionTranslator customSqlExceptionTranslator;
 
 
 	/**
 	 * Set this property if the database name contains spaces,
 	 * in which case we can not use the bean name for lookup.
 	 */
-	public void setDatabaseProductName(String databaseProductName) {
+	public void setDatabaseProductName(@Nullable String databaseProductName) {
 		this.databaseProductNames = new String[] {databaseProductName};
 	}
 
-	public String getDatabaseProductName() {
+	public @Nullable String getDatabaseProductName() {
 		return (this.databaseProductNames != null && this.databaseProductNames.length > 0 ?
 				this.databaseProductNames[0] : null);
 	}
@@ -80,11 +71,11 @@ public class SQLErrorCodes {
 	 * Set this property to specify multiple database names that contains spaces,
 	 * in which case we can not use bean names for lookup.
 	 */
-	public void setDatabaseProductNames(String... databaseProductNames) {
+	public void setDatabaseProductNames(String @Nullable ... databaseProductNames) {
 		this.databaseProductNames = databaseProductNames;
 	}
 
-	public String[] getDatabaseProductNames() {
+	public String @Nullable [] getDatabaseProductNames() {
 		return this.databaseProductNames;
 	}
 
@@ -117,11 +108,11 @@ public class SQLErrorCodes {
 	}
 
 	public String[] getDuplicateKeyCodes() {
-		return duplicateKeyCodes;
+		return this.duplicateKeyCodes;
 	}
 
 	public void setDuplicateKeyCodes(String... duplicateKeyCodes) {
-		this.duplicateKeyCodes = duplicateKeyCodes;
+		this.duplicateKeyCodes = StringUtils.sortStringArray(duplicateKeyCodes);
 	}
 
 	public void setDataIntegrityViolationCodes(String... dataIntegrityViolationCodes) {
@@ -184,11 +175,11 @@ public class SQLErrorCodes {
 		this.customTranslations = customTranslations;
 	}
 
-	public CustomSQLErrorCodesTranslation[] getCustomTranslations() {
+	public CustomSQLErrorCodesTranslation @Nullable [] getCustomTranslations() {
 		return this.customTranslations;
 	}
 
-	public void setCustomSqlExceptionTranslatorClass(Class<? extends SQLExceptionTranslator> customTranslatorClass) {
+	public void setCustomSqlExceptionTranslatorClass(@Nullable Class<? extends SQLExceptionTranslator> customTranslatorClass) {
 		if (customTranslatorClass != null) {
 			try {
 				this.customSqlExceptionTranslator =
@@ -203,11 +194,11 @@ public class SQLErrorCodes {
 		}
 	}
 
-	public void setCustomSqlExceptionTranslator(SQLExceptionTranslator customSqlExceptionTranslator) {
+	public void setCustomSqlExceptionTranslator(@Nullable SQLExceptionTranslator customSqlExceptionTranslator) {
 		this.customSqlExceptionTranslator = customSqlExceptionTranslator;
 	}
 
-	public SQLExceptionTranslator getCustomSqlExceptionTranslator() {
+	public @Nullable SQLExceptionTranslator getCustomSqlExceptionTranslator() {
 		return this.customSqlExceptionTranslator;
 	}
 

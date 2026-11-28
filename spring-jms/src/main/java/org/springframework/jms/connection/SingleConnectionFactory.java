@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.connection;
@@ -24,29 +13,35 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import javax.jms.Connection;
-import javax.jms.ConnectionFactory;
-import javax.jms.ExceptionListener;
-import javax.jms.JMSContext;
-import javax.jms.JMSException;
-import javax.jms.QueueConnection;
-import javax.jms.QueueConnectionFactory;
-import javax.jms.Session;
-import javax.jms.TopicConnection;
-import javax.jms.TopicConnectionFactory;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 
+import jakarta.jms.Connection;
+import jakarta.jms.ConnectionFactory;
+import jakarta.jms.ExceptionListener;
+import jakarta.jms.JMSContext;
+import jakarta.jms.JMSException;
+import jakarta.jms.QueueConnection;
+import jakarta.jms.QueueConnectionFactory;
+import jakarta.jms.Session;
+import jakarta.jms.TopicConnection;
+import jakarta.jms.TopicConnectionFactory;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.context.Lifecycle;
 import org.springframework.util.Assert;
+import org.springframework.util.ClassUtils;
+import org.springframework.util.ObjectUtils;
 
 /**
  * A JMS ConnectionFactory adapter that returns the same Connection
  * from all {@link #createConnection()} calls, and ignores calls to
- * {@link javax.jms.Connection#close()}. According to the JMS Connection
- * model, this is perfectly thread-safe (in contrast to e.g. JDBC). The
+ * {@link jakarta.jms.Connection#close()}. According to the JMS Connection
+ * model, this is perfectly thread-safe (in contrast to, for example, JDBC). The
  * shared Connection can be automatically recovered in case of an Exception.
  *
  * <p>You can either pass in a specific JMS Connection directly or let this
@@ -58,6 +53,11 @@ import org.springframework.util.Assert;
  * {@code createQueueConnection} and {@code createTopicConnection} will
  * lead to queue/topic mode, respectively; generic {@code createConnection}
  * calls will lead to a JMS 1.1 connection which is able to serve both modes.
+ *
+ * <p>As of Spring Framework 5, this class supports JMS 2.0 {@code JMSContext}
+ * calls and therefore requires the JMS 2.0 API to be present at runtime.
+ * It may nevertheless run against a JMS 1.1 driver (bound to the JMS 2.0 API)
+ * as long as no actual JMS 2.0 calls are triggered by the application's setup.
  *
  * <p>Useful for testing and standalone environments in order to keep using the
  * same Connection for multiple {@link org.springframework.jms.core.JmsTemplate}
@@ -77,32 +77,32 @@ import org.springframework.util.Assert;
  * @see org.springframework.jms.listener.DefaultMessageListenerContainer#setCacheLevel
  */
 public class SingleConnectionFactory implements ConnectionFactory, QueueConnectionFactory,
-		TopicConnectionFactory, ExceptionListener, InitializingBean, DisposableBean {
+		TopicConnectionFactory, ExceptionListener, InitializingBean, DisposableBean, Lifecycle {
 
 	protected final Log logger = LogFactory.getLog(getClass());
 
-	private ConnectionFactory targetConnectionFactory;
+	private @Nullable ConnectionFactory targetConnectionFactory;
 
-	private String clientId;
+	private @Nullable String clientId;
 
-	private ExceptionListener exceptionListener;
+	private @Nullable ExceptionListener exceptionListener;
 
 	private boolean reconnectOnException = false;
 
-	/** The target Connection */
-	private Connection connection;
+	/** The target Connection. */
+	private @Nullable Connection connection;
 
-	/** A hint whether to create a queue or topic connection */
-	private Boolean pubSubMode;
+	/** A hint whether to create a queue or topic connection. */
+	private @Nullable Boolean pubSubMode;
 
-	/** An internal aggregator allowing for per-connection ExceptionListeners */
-	private AggregatedExceptionListener aggregatedExceptionListener;
+	/** An internal aggregator allowing for per-connection ExceptionListeners. */
+	private @Nullable AggregatedExceptionListener aggregatedExceptionListener;
 
-	/** Whether the shared Connection has been started */
+	/** Whether the shared Connection has been started. */
 	private int startedCount = 0;
 
-	/** Synchronization monitor for the shared Connection */
-	private final Object connectionMonitor = new Object();
+	/** Lifecycle lock for the shared Connection. */
+	private final Lock connectionLock = new ReentrantLock();
 
 
 	/**
@@ -136,7 +136,7 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 	 * Set the target ConnectionFactory which will be used to lazily
 	 * create a single Connection.
 	 */
-	public void setTargetConnectionFactory(ConnectionFactory targetConnectionFactory) {
+	public void setTargetConnectionFactory(@Nullable ConnectionFactory targetConnectionFactory) {
 		this.targetConnectionFactory = targetConnectionFactory;
 	}
 
@@ -144,7 +144,7 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 	 * Return the target ConnectionFactory which will be used to lazily
 	 * create a single Connection, if any.
 	 */
-	public ConnectionFactory getTargetConnectionFactory() {
+	public @Nullable ConnectionFactory getTargetConnectionFactory() {
 		return this.targetConnectionFactory;
 	}
 
@@ -154,10 +154,10 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 	 * <p>Note that client IDs need to be unique among all active Connections
 	 * of the underlying JMS provider. Furthermore, a client ID can only be
 	 * assigned if the original ConnectionFactory hasn't already assigned one.
-	 * @see javax.jms.Connection#setClientID
+	 * @see jakarta.jms.Connection#setClientID
 	 * @see #setTargetConnectionFactory
 	 */
-	public void setClientId(String clientId) {
+	public void setClientId(@Nullable String clientId) {
 		this.clientId = clientId;
 	}
 
@@ -165,7 +165,7 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 	 * Return a JMS client ID for the single Connection created and exposed
 	 * by this ConnectionFactory, if any.
 	 */
-	protected String getClientId() {
+	protected @Nullable String getClientId() {
 		return this.clientId;
 	}
 
@@ -174,7 +174,7 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 	 * registered with the single Connection created by this factory.
 	 * @see #setReconnectOnException
 	 */
-	public void setExceptionListener(ExceptionListener exceptionListener) {
+	public void setExceptionListener(@Nullable ExceptionListener exceptionListener) {
 		this.exceptionListener = exceptionListener;
 	}
 
@@ -182,7 +182,7 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 	 * Return the JMS ExceptionListener implementation that should be registered
 	 * with the single Connection created by this factory, if any.
 	 */
-	protected ExceptionListener getExceptionListener() {
+	protected @Nullable ExceptionListener getExceptionListener() {
 		return this.exceptionListener;
 	}
 
@@ -227,47 +227,55 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 
 	@Override
 	public Connection createConnection(String username, String password) throws JMSException {
-		throw new javax.jms.IllegalStateException(
+		throw new jakarta.jms.IllegalStateException(
 				"SingleConnectionFactory does not support custom username and password");
 	}
 
 	@Override
 	public QueueConnection createQueueConnection() throws JMSException {
 		Connection con;
-		synchronized (this.connectionMonitor) {
+		this.connectionLock.lock();
+		try {
 			this.pubSubMode = Boolean.FALSE;
 			con = createConnection();
 		}
-		if (!(con instanceof QueueConnection)) {
-			throw new javax.jms.IllegalStateException(
+		finally {
+			this.connectionLock.unlock();
+		}
+		if (!(con instanceof QueueConnection queueConnection)) {
+			throw new jakarta.jms.IllegalStateException(
 					"This SingleConnectionFactory does not hold a QueueConnection but rather: " + con);
 		}
-		return ((QueueConnection) con);
+		return queueConnection;
 	}
 
 	@Override
 	public QueueConnection createQueueConnection(String username, String password) throws JMSException {
-		throw new javax.jms.IllegalStateException(
+		throw new jakarta.jms.IllegalStateException(
 				"SingleConnectionFactory does not support custom username and password");
 	}
 
 	@Override
 	public TopicConnection createTopicConnection() throws JMSException {
 		Connection con;
-		synchronized (this.connectionMonitor) {
+		this.connectionLock.lock();
+		try {
 			this.pubSubMode = Boolean.TRUE;
 			con = createConnection();
 		}
-		if (!(con instanceof TopicConnection)) {
-			throw new javax.jms.IllegalStateException(
+		finally {
+			this.connectionLock.unlock();
+		}
+		if (!(con instanceof TopicConnection topicConnection)) {
+			throw new jakarta.jms.IllegalStateException(
 					"This SingleConnectionFactory does not hold a TopicConnection but rather: " + con);
 		}
-		return ((TopicConnection) con);
+		return topicConnection;
 	}
 
 	@Override
 	public TopicConnection createTopicConnection(String username, String password) throws JMSException {
-		throw new javax.jms.IllegalStateException(
+		throw new jakarta.jms.IllegalStateException(
 				"SingleConnectionFactory does not support custom username and password");
 	}
 
@@ -301,42 +309,20 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 	/**
 	 * Obtain an initialized shared Connection.
 	 * @return the Connection (never {@code null})
-	 * @throws javax.jms.JMSException if thrown by JMS API methods
+	 * @throws jakarta.jms.JMSException if thrown by JMS API methods
 	 * @see #initConnection()
 	 */
+	@SuppressWarnings("NullAway") // Dataflow analysis limitation
 	protected Connection getConnection() throws JMSException {
-		synchronized (this.connectionMonitor) {
+		this.connectionLock.lock();
+		try {
 			if (this.connection == null) {
 				initConnection();
 			}
 			return this.connection;
 		}
-	}
-
-	/**
-	 * Initialize the underlying shared Connection.
-	 * <p>Closes and reinitializes the Connection if an underlying
-	 * Connection is present already.
-	 * @throws javax.jms.JMSException if thrown by JMS API methods
-	 * @see #prepareConnection
-	 */
-	public void initConnection() throws JMSException {
-		if (getTargetConnectionFactory() == null) {
-			throw new IllegalStateException(
-					"'targetConnectionFactory' is required for lazily initializing a Connection");
-		}
-		synchronized (this.connectionMonitor) {
-			if (this.connection != null) {
-				closeConnection(this.connection);
-			}
-			this.connection = doCreateConnection();
-			prepareConnection(this.connection);
-			if (this.startedCount > 0) {
-				this.connection.start();
-			}
-			if (logger.isInfoEnabled()) {
-				logger.info("Established shared JMS Connection: " + this.connection);
-			}
+		finally {
+			this.connectionLock.unlock();
 		}
 	}
 
@@ -346,7 +332,7 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 	 */
 	@Override
 	public void onException(JMSException ex) {
-		logger.warn("Encountered a JMSException - resetting the underlying JMS Connection", ex);
+		logger.info("Encountered a JMSException - resetting the underlying JMS Connection", ex);
 		resetConnection();
 	}
 
@@ -363,33 +349,110 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 	}
 
 	/**
-	 * Reset the underlying shared Connection, to be reinitialized on next access.
-	 * @see #closeConnection
+	 * Initialize the underlying shared connection on start.
+	 * @since 6.1
+	 * @see #initConnection()
 	 */
-	public void resetConnection() {
-		synchronized (this.connectionMonitor) {
+	@Override
+	public void start() {
+		try {
+			initConnection();
+		}
+		catch (JMSException ex) {
+			logger.info("Start attempt failed for shared JMS Connection", ex);
+		}
+	}
+
+	/**
+	 * Reset the underlying shared connection on stop.
+	 * @since 6.1
+	 * @see #resetConnection()
+	 */
+	@Override
+	public void stop() {
+		resetConnection();
+	}
+
+	/**
+	 * Check whether there is currently an underlying connection.
+	 * @since 6.1
+	 * @see #start()
+	 * @see #stop()
+	 */
+	@Override
+	public boolean isRunning() {
+		this.connectionLock.lock();
+		try {
+			return (this.connection != null);
+		}
+		finally {
+			this.connectionLock.unlock();
+		}
+	}
+
+
+	/**
+	 * Initialize the underlying shared Connection.
+	 * <p>Closes and reinitializes the Connection if an underlying
+	 * Connection is present already.
+	 * @throws jakarta.jms.JMSException if thrown by JMS API methods
+	 * @see #prepareConnection
+	 */
+	public void initConnection() throws JMSException {
+		if (getTargetConnectionFactory() == null) {
+			throw new IllegalStateException(
+					"'targetConnectionFactory' is required for lazily initializing a Connection");
+		}
+		this.connectionLock.lock();
+		try {
 			if (this.connection != null) {
 				closeConnection(this.connection);
 			}
-			this.connection = null;
+			// Create new (method local) connection, which is later assigned to instance connection
+			//  - prevention to hold instance connection without exception listener, in case when
+			//    some subsequent methods (after creation of connection) throw JMSException
+			Connection con = doCreateConnection();
+			try {
+				prepareConnection(con);
+				this.connection = con;
+			}
+			catch (JMSException ex) {
+				// Attempt to close new (not used) connection to release possible resources
+				try {
+					con.close();
+				}
+				catch(Throwable th) {
+					logger.debug("Could not close newly obtained JMS Connection that failed to prepare", th);
+				}
+				throw ex;
+			}
+			if (this.startedCount > 0) {
+				this.connection.start();
+			}
+			if (logger.isDebugEnabled()) {
+				logger.debug("Established shared JMS Connection: " + this.connection);
+			}
+		}
+		finally {
+			this.connectionLock.unlock();
 		}
 	}
 
 	/**
 	 * Create a JMS Connection via this template's ConnectionFactory.
 	 * @return the new JMS Connection
-	 * @throws javax.jms.JMSException if thrown by JMS API methods
+	 * @throws jakarta.jms.JMSException if thrown by JMS API methods
 	 */
 	protected Connection doCreateConnection() throws JMSException {
 		ConnectionFactory cf = getTargetConnectionFactory();
-		if (Boolean.FALSE.equals(this.pubSubMode) && cf instanceof QueueConnectionFactory) {
-			return ((QueueConnectionFactory) cf).createQueueConnection();
+		if (Boolean.FALSE.equals(this.pubSubMode) && cf instanceof QueueConnectionFactory queueFactory) {
+			return queueFactory.createQueueConnection();
 		}
-		else if (Boolean.TRUE.equals(this.pubSubMode) && cf instanceof TopicConnectionFactory) {
-			return ((TopicConnectionFactory) cf).createTopicConnection();
+		else if (Boolean.TRUE.equals(this.pubSubMode) && cf instanceof TopicConnectionFactory topicFactory) {
+			return topicFactory.createTopicConnection();
 		}
 		else {
-			return getTargetConnectionFactory().createConnection();
+			return obtainTargetConnectionFactory().createConnection();
 		}
 	}
 
@@ -436,7 +499,7 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 	 * creation of a raw standard Session
 	 * @throws JMSException if thrown by the JMS API
 	 */
-	protected Session getSession(Connection con, Integer mode) throws JMSException {
+	protected @Nullable Session getSession(Connection con, Integer mode) throws JMSException {
 		return null;
 	}
 
@@ -454,14 +517,31 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 		boolean transacted = (mode == Session.SESSION_TRANSACTED);
 		int ackMode = (transacted ? Session.AUTO_ACKNOWLEDGE : mode);
 		// Now actually call the appropriate JMS factory method...
-		if (Boolean.FALSE.equals(this.pubSubMode) && con instanceof QueueConnection) {
-			return ((QueueConnection) con).createQueueSession(transacted, ackMode);
+		if (Boolean.FALSE.equals(this.pubSubMode) && con instanceof QueueConnection queueConnection) {
+			return queueConnection.createQueueSession(transacted, ackMode);
 		}
-		else if (Boolean.TRUE.equals(this.pubSubMode) && con instanceof TopicConnection) {
-			return ((TopicConnection) con).createTopicSession(transacted, ackMode);
+		else if (Boolean.TRUE.equals(this.pubSubMode) && con instanceof TopicConnection topicConnection) {
+			return topicConnection.createTopicSession(transacted, ackMode);
 		}
 		else {
 			return con.createSession(transacted, ackMode);
+		}
+	}
+
+	/**
+	 * Reset the underlying shared Connection, to be reinitialized on next access.
+	 * @see #closeConnection
+	 */
+	public void resetConnection() {
+		this.connectionLock.lock();
+		try {
+			if (this.connection != null) {
+				closeConnection(this.connection);
+			}
+			this.connection = null;
+		}
+		finally {
+			this.connectionLock.unlock();
 		}
 	}
 
@@ -474,20 +554,17 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 			logger.debug("Closing shared JMS Connection: " + con);
 		}
 		try {
-			try {
+			try (con) {
 				if (this.startedCount > 0) {
 					con.stop();
 				}
 			}
-			finally {
-				con.close();
-			}
 		}
-		catch (javax.jms.IllegalStateException ex) {
+		catch (jakarta.jms.IllegalStateException ex) {
 			logger.debug("Ignoring Connection state exception - assuming already closed: " + ex);
 		}
 		catch (Throwable ex) {
-			logger.debug("Could not close shared JMS Connection", ex);
+			logger.warn("Could not close shared JMS Connection", ex);
 		}
 	}
 
@@ -508,10 +585,8 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 		if (target instanceof TopicConnection) {
 			classes.add(TopicConnection.class);
 		}
-		return (Connection) Proxy.newProxyInstance(
-				Connection.class.getClassLoader(),
-				classes.toArray(new Class<?>[classes.size()]),
-				new SharedConnectionInvocationHandler());
+		return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
+				ClassUtils.toClassArray(classes), new SharedConnectionInvocationHandler());
 	}
 
 
@@ -520,127 +595,140 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 	 */
 	private class SharedConnectionInvocationHandler implements InvocationHandler {
 
-		private ExceptionListener localExceptionListener;
+		private @Nullable ExceptionListener localExceptionListener;
 
 		private boolean locallyStarted = false;
 
 		@Override
-		public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-			if (method.getName().equals("equals")) {
-				Object other = args[0];
-				if (proxy == other) {
-					return true;
+		public @Nullable Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+			switch (method.getName()) {
+				case "equals" -> {
+					Object other = args[0];
+					if (proxy == other) {
+						return true;
+					}
+					if (other == null || !Proxy.isProxyClass(other.getClass())) {
+						return false;
+					}
+					InvocationHandler otherHandler = Proxy.getInvocationHandler(other);
+					return (otherHandler instanceof SharedConnectionInvocationHandler sharedHandler &&
+							factory() == sharedHandler.factory());
 				}
-				if (other == null || !Proxy.isProxyClass(other.getClass())) {
-					return false;
+				case "hashCode" -> {
+					// Use hashCode of containing SingleConnectionFactory.
+					return System.identityHashCode(factory());
 				}
-				InvocationHandler otherHandler = Proxy.getInvocationHandler(other);
-				return (otherHandler instanceof SharedConnectionInvocationHandler &&
-						factory() == ((SharedConnectionInvocationHandler) otherHandler).factory());
-			}
-			else if (method.getName().equals("hashCode")) {
-				// Use hashCode of containing SingleConnectionFactory.
-				return System.identityHashCode(factory());
-			}
-			else if (method.getName().equals("toString")) {
-				return "Shared JMS Connection: " + getConnection();
-			}
-			else if (method.getName().equals("setClientID")) {
-				// Handle setClientID method: throw exception if not compatible.
-				String currentClientId = getConnection().getClientID();
-				if (currentClientId != null && currentClientId.equals(args[0])) {
-					return null;
+				case "toString" -> {
+					return "Shared JMS Connection: " + getConnection();
 				}
-				else {
-					throw new javax.jms.IllegalStateException(
-							"setClientID call not supported on proxy for shared Connection. " +
-							"Set the 'clientId' property on the SingleConnectionFactory instead.");
-				}
-			}
-			else if (method.getName().equals("setExceptionListener")) {
-				// Handle setExceptionListener method: add to the chain.
-				synchronized (connectionMonitor) {
-					if (aggregatedExceptionListener != null) {
-						ExceptionListener listener = (ExceptionListener) args[0];
-						if (listener != this.localExceptionListener) {
-							if (this.localExceptionListener != null) {
-								aggregatedExceptionListener.delegates.remove(this.localExceptionListener);
-							}
-							if (listener != null) {
-								aggregatedExceptionListener.delegates.add(listener);
-							}
-							this.localExceptionListener = listener;
-						}
+				case "setClientID" -> {
+					// Handle setClientID method: throw exception if not compatible.
+					String currentClientId = getConnection().getClientID();
+					if (currentClientId != null && currentClientId.equals(args[0])) {
 						return null;
 					}
 					else {
-						throw new javax.jms.IllegalStateException(
-								"setExceptionListener call not supported on proxy for shared Connection. " +
-								"Set the 'exceptionListener' property on the SingleConnectionFactory instead. " +
-								"Alternatively, activate SingleConnectionFactory's 'reconnectOnException' feature, " +
-								"which will allow for registering further ExceptionListeners to the recovery chain.");
+						throw new jakarta.jms.IllegalStateException(
+								"setClientID call not supported on proxy for shared Connection. " +
+								"Set the 'clientId' property on the SingleConnectionFactory instead.");
 					}
 				}
-			}
-			else if (method.getName().equals("getExceptionListener")) {
-				synchronized (connectionMonitor) {
-					if (this.localExceptionListener != null) {
-						return this.localExceptionListener;
-					}
-					else {
-						return getExceptionListener();
-					}
-				}
-			}
-			else if (method.getName().equals("start")) {
-				localStart();
-				return null;
-			}
-			else if (method.getName().equals("stop")) {
-				localStop();
-				return null;
-			}
-			else if (method.getName().equals("close")) {
-				localStop();
-				synchronized (connectionMonitor) {
-					if (this.localExceptionListener != null) {
+				case "setExceptionListener" -> {
+					// Handle setExceptionListener method: add to the chain.
+					connectionLock.lock();
+					try {
 						if (aggregatedExceptionListener != null) {
-							aggregatedExceptionListener.delegates.remove(this.localExceptionListener);
+							ExceptionListener listener = (ExceptionListener) args[0];
+							if (listener != this.localExceptionListener) {
+								if (this.localExceptionListener != null) {
+									aggregatedExceptionListener.delegates.remove(this.localExceptionListener);
+								}
+								if (listener != null) {
+									aggregatedExceptionListener.delegates.add(listener);
+								}
+								this.localExceptionListener = listener;
+							}
+							return null;
 						}
-						this.localExceptionListener = null;
+						else {
+							throw new jakarta.jms.IllegalStateException(
+									"setExceptionListener call not supported on proxy for shared Connection. " +
+									"Set the 'exceptionListener' property on the SingleConnectionFactory instead. " +
+									"Alternatively, activate SingleConnectionFactory's 'reconnectOnException' feature, " +
+									"which will allow for registering further ExceptionListeners to the recovery chain.");
+						}
+					}
+					finally {
+						connectionLock.unlock();
 					}
 				}
-				return null;
-			}
-			else if (method.getName().equals("createSession") || method.getName().equals("createQueueSession") ||
-					method.getName().equals("createTopicSession")) {
-				// Default: JMS 2.0 createSession() method
-				Integer mode = Session.AUTO_ACKNOWLEDGE;
-				if (args != null) {
-					if (args.length == 1) {
-						// JMS 2.0 createSession(int) method
-						mode = (Integer) args[0];
+				case "getExceptionListener" -> {
+					connectionLock.lock();
+					try {
+						if (this.localExceptionListener != null) {
+							return this.localExceptionListener;
+						}
+						else {
+							return getExceptionListener();
+						}
 					}
-					else if (args.length == 2) {
-						// JMS 1.1 createSession(boolean, int) method
-						boolean transacted = (Boolean) args[0];
-						Integer ackMode = (Integer) args[1];
-						mode = (transacted ? Session.SESSION_TRANSACTED : ackMode);
+					finally {
+						connectionLock.unlock();
 					}
 				}
-				Session session = getSession(getConnection(), mode);
-				if (session != null) {
-					if (!method.getReturnType().isInstance(session)) {
-						String msg = "JMS Session does not implement specific domain: " + session;
-						try {
-							session.close();
+				case "start" -> {
+					localStart();
+					return null;
+				}
+				case "stop" -> {
+					localStop();
+					return null;
+				}
+				case "close" -> {
+					localStop();
+					connectionLock.lock();
+					try {
+						if (this.localExceptionListener != null) {
+							if (aggregatedExceptionListener != null) {
+								aggregatedExceptionListener.delegates.remove(this.localExceptionListener);
+							}
+							this.localExceptionListener = null;
 						}
-						catch (Throwable ex) {
-							logger.trace("Failed to close newly obtained JMS Session", ex);
-						}
-						throw new javax.jms.IllegalStateException(msg);
 					}
-					return session;
+					finally {
+						connectionLock.unlock();
+					}
+					return null;
+				}
+				case "createSession", "createQueueSession", "createTopicSession" -> {
+					// Default: JMS 2.0 createSession() method
+					Integer mode = Session.AUTO_ACKNOWLEDGE;
+					if (!ObjectUtils.isEmpty(args)) {
+						if (args.length == 1) {
+							// JMS 2.0 createSession(int) method
+							mode = (Integer) args[0];
+						}
+						else if (args.length == 2) {
+							// JMS 1.1 createSession(boolean, int) method
+							boolean transacted = (Boolean) args[0];
+							Integer ackMode = (Integer) args[1];
+							mode = (transacted ? Session.SESSION_TRANSACTED : ackMode);
+						}
+					}
+					Session session = getSession(getConnection(), mode);
+					if (session != null) {
+						if (!method.getReturnType().isInstance(session)) {
+							String msg = "JMS Session does not implement specific domain: " + session;
+							try {
+								session.close();
+							}
+							catch (Throwable ex) {
+								logger.trace("Failed to close newly obtained JMS Session", ex);
+							}
+							throw new jakarta.jms.IllegalStateException(msg);
+						}
+						return session;
+					}
 				}
 			}
 			try {
@@ -652,19 +740,25 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 		}
 
 		private void localStart() throws JMSException {
-			synchronized (connectionMonitor) {
+			connectionLock.lock();
+			try {
 				if (!this.locallyStarted) {
-					this.locallyStarted = true;
 					if (startedCount == 0 && connection != null) {
 						connection.start();
 					}
+					// only once started: a failed start may be retried
+					this.locallyStarted = true;
 					startedCount++;
 				}
+			}
+			finally {
+				connectionLock.unlock();
 			}
 		}
 
 		private void localStop() throws JMSException {
-			synchronized (connectionMonitor) {
+			connectionLock.lock();
+			try {
 				if (this.locallyStarted) {
 					this.locallyStarted = false;
 					if (startedCount == 1 && connection != null) {
@@ -674,6 +768,9 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 						startedCount--;
 					}
 				}
+			}
+			finally {
+				connectionLock.unlock();
 			}
 		}
 
@@ -693,12 +790,18 @@ public class SingleConnectionFactory implements ConnectionFactory, QueueConnecti
 
 		@Override
 		public void onException(JMSException ex) {
-			synchronized (connectionMonitor) {
-				// Iterate over temporary copy in order to avoid ConcurrentModificationException,
-				// since listener invocations may in turn trigger registration of listeners...
-				for (ExceptionListener listener : new LinkedHashSet<>(this.delegates)) {
-					listener.onException(ex);
-				}
+			// Iterate over temporary copy in order to avoid ConcurrentModificationException,
+			// since listener invocations may in turn trigger registration of listeners...
+			Set<ExceptionListener> copy;
+			connectionLock.lock();
+			try {
+				copy = new LinkedHashSet<>(this.delegates);
+			}
+			finally {
+				connectionLock.unlock();
+			}
+			for (ExceptionListener listener : copy) {
+				listener.onException(ex);
 			}
 		}
 	}

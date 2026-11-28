@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.mail;
@@ -19,12 +8,15 @@ package org.springframework.mail;
 import java.io.Serializable;
 import java.util.Date;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.util.Assert;
 import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 
 /**
- * Models a simple mail message, including data such as the from, to, cc, subject, and text fields.
+ * Models a simple mail message, including data such as the from, to, cc, subject,
+ * and text fields.
  *
  * <p>Consider {@code JavaMailSender} and JavaMail {@code MimeMessages} for creating
  * more sophisticated messages, for example messages with attachments, special
@@ -42,21 +34,21 @@ import org.springframework.util.StringUtils;
 @SuppressWarnings("serial")
 public class SimpleMailMessage implements MailMessage, Serializable {
 
-	private String from;
+	private @Nullable String from;
 
-	private String replyTo;
+	private @Nullable String replyTo;
 
-	private String[] to;
+	private String @Nullable [] to;
 
-	private String[] cc;
+	private String @Nullable [] cc;
 
-	private String[] bcc;
+	private String @Nullable [] bcc;
 
-	private Date sentDate;
+	private @Nullable Date sentDate;
 
-	private String subject;
+	private @Nullable String subject;
 
-	private String text;
+	private @Nullable String text;
 
 
 	/**
@@ -68,111 +60,104 @@ public class SimpleMailMessage implements MailMessage, Serializable {
 	/**
 	 * Copy constructor for creating a new {@code SimpleMailMessage} from the state
 	 * of an existing {@code SimpleMailMessage} instance.
-	 * @throws IllegalArgumentException if the supplied message is {@code null}
 	 */
 	public SimpleMailMessage(SimpleMailMessage original) {
-		Assert.notNull(original, "The 'original' message argument cannot be null");
+		Assert.notNull(original, "'original' message argument must not be null");
 		this.from = original.getFrom();
 		this.replyTo = original.getReplyTo();
-		if (original.getTo() != null) {
-			this.to = copy(original.getTo());
-		}
-		if (original.getCc() != null) {
-			this.cc = copy(original.getCc());
-		}
-		if (original.getBcc() != null) {
-			this.bcc = copy(original.getBcc());
-		}
-		this.sentDate = original.getSentDate();
+		this.to = copyOrNull(original.getTo());
+		this.cc = copyOrNull(original.getCc());
+		this.bcc = copyOrNull(original.getBcc());
+		this.sentDate = copyOrNull(original.sentDate);
 		this.subject = original.getSubject();
 		this.text = original.getText();
 	}
 
 
 	@Override
-	public void setFrom(String from) {
+	public void setFrom(@Nullable String from) {
 		this.from = from;
 	}
 
-	public String getFrom() {
+	public @Nullable String getFrom() {
 		return this.from;
 	}
 
 	@Override
-	public void setReplyTo(String replyTo) {
+	public void setReplyTo(@Nullable String replyTo) {
 		this.replyTo = replyTo;
 	}
 
-	public String getReplyTo() {
-		return replyTo;
+	public @Nullable String getReplyTo() {
+		return this.replyTo;
 	}
 
 	@Override
-	public void setTo(String to) {
+	public void setTo(@Nullable String to) {
 		this.to = new String[] {to};
 	}
 
 	@Override
-	public void setTo(String[] to) {
+	public void setTo(String... to) {
 		this.to = to;
 	}
 
-	public String[] getTo() {
+	public String @Nullable [] getTo() {
 		return this.to;
 	}
 
 	@Override
-	public void setCc(String cc) {
+	public void setCc(@Nullable String cc) {
 		this.cc = new String[] {cc};
 	}
 
 	@Override
-	public void setCc(String[] cc) {
+	public void setCc(String @Nullable ... cc) {
 		this.cc = cc;
 	}
 
-	public String[] getCc() {
-		return cc;
+	public String @Nullable [] getCc() {
+		return this.cc;
 	}
 
 	@Override
-	public void setBcc(String bcc) {
+	public void setBcc(@Nullable String bcc) {
 		this.bcc = new String[] {bcc};
 	}
 
 	@Override
-	public void setBcc(String[] bcc) {
+	public void setBcc(String @Nullable ... bcc) {
 		this.bcc = bcc;
 	}
 
-	public String[] getBcc() {
-		return bcc;
+	public String @Nullable [] getBcc() {
+		return this.bcc;
 	}
 
 	@Override
-	public void setSentDate(Date sentDate) {
-		this.sentDate = sentDate;
+	public void setSentDate(@Nullable Date sentDate) {
+		this.sentDate = copyOrNull(sentDate);
 	}
 
-	public Date getSentDate() {
-		return sentDate;
+	public @Nullable Date getSentDate() {
+		return copyOrNull(this.sentDate);
 	}
 
 	@Override
-	public void setSubject(String subject) {
+	public void setSubject(@Nullable String subject) {
 		this.subject = subject;
 	}
 
-	public String getSubject() {
+	public @Nullable String getSubject() {
 		return this.subject;
 	}
 
 	@Override
-	public void setText(String text) {
+	public void setText(@Nullable String text) {
 		this.text = text;
 	}
 
-	public String getText() {
+	public @Nullable String getText() {
 		return this.text;
 	}
 
@@ -180,10 +165,9 @@ public class SimpleMailMessage implements MailMessage, Serializable {
 	/**
 	 * Copy the contents of this message to the given target message.
 	 * @param target the {@code MailMessage} to copy to
-	 * @throws IllegalArgumentException if the supplied {@code target} is {@code null}
 	 */
 	public void copyTo(MailMessage target) {
-		Assert.notNull(target, "The 'target' message argument cannot be null");
+		Assert.notNull(target, "'target' MailMessage must not be null");
 		if (getFrom() != null) {
 			target.setFrom(getFrom());
 		}
@@ -191,16 +175,16 @@ public class SimpleMailMessage implements MailMessage, Serializable {
 			target.setReplyTo(getReplyTo());
 		}
 		if (getTo() != null) {
-			target.setTo(getTo());
+			target.setTo(copy(getTo()));
 		}
 		if (getCc() != null) {
-			target.setCc(getCc());
+			target.setCc(copy(getCc()));
 		}
 		if (getBcc() != null) {
-			target.setBcc(getBcc());
+			target.setBcc(copy(getBcc()));
 		}
-		if (getSentDate() != null) {
-			target.setSentDate(getSentDate());
+		if (this.sentDate != null) {
+			target.setSentDate((Date) this.sentDate.clone());
 		}
 		if (getSubject() != null) {
 			target.setSubject(getSubject());
@@ -210,6 +194,25 @@ public class SimpleMailMessage implements MailMessage, Serializable {
 		}
 	}
 
+
+	@Override
+	public boolean equals(@Nullable Object other) {
+		return (this == other || (other instanceof SimpleMailMessage that &&
+				ObjectUtils.nullSafeEquals(this.from, that.from) &&
+				ObjectUtils.nullSafeEquals(this.replyTo, that.replyTo) &&
+				ObjectUtils.nullSafeEquals(this.to, that.to) &&
+				ObjectUtils.nullSafeEquals(this.cc, that.cc) &&
+				ObjectUtils.nullSafeEquals(this.bcc, that.bcc) &&
+				ObjectUtils.nullSafeEquals(this.sentDate, that.sentDate) &&
+				ObjectUtils.nullSafeEquals(this.subject, that.subject) &&
+				ObjectUtils.nullSafeEquals(this.text, that.text)));
+	}
+
+	@Override
+	public int hashCode() {
+		return ObjectUtils.nullSafeHash(this.from, this.replyTo, this.to, this.cc,
+				this.bcc, this.sentDate, this.subject);
+	}
 
 	@Override
 	public String toString() {
@@ -225,49 +228,20 @@ public class SimpleMailMessage implements MailMessage, Serializable {
 		return sb.toString();
 	}
 
-	@Override
-	public boolean equals(Object other) {
-		if (this == other) {
-			return true;
+
+	private static String @Nullable [] copyOrNull(String @Nullable [] state) {
+		if (state == null) {
+			return null;
 		}
-		if (!(other instanceof SimpleMailMessage)) {
-			return false;
-		}
-		SimpleMailMessage otherMessage = (SimpleMailMessage) other;
-		return (ObjectUtils.nullSafeEquals(this.from, otherMessage.from) &&
-				ObjectUtils.nullSafeEquals(this.replyTo, otherMessage.replyTo) &&
-				java.util.Arrays.equals(this.to, otherMessage.to) &&
-				java.util.Arrays.equals(this.cc, otherMessage.cc) &&
-				java.util.Arrays.equals(this.bcc, otherMessage.bcc) &&
-				ObjectUtils.nullSafeEquals(this.sentDate, otherMessage.sentDate) &&
-				ObjectUtils.nullSafeEquals(this.subject, otherMessage.subject) &&
-				ObjectUtils.nullSafeEquals(this.text, otherMessage.text));
+		return copy(state);
 	}
 
-	@Override
-	public int hashCode() {
-		int hashCode = (this.from == null ? 0 : this.from.hashCode());
-		hashCode = 29 * hashCode + (this.replyTo == null ? 0 : this.replyTo.hashCode());
-		for (int i = 0; this.to != null && i < this.to.length; i++) {
-			hashCode = 29 * hashCode + (this.to == null ? 0 : this.to[i].hashCode());
-		}
-		for (int i = 0; this.cc != null && i < this.cc.length; i++) {
-			hashCode = 29 * hashCode + (this.cc == null ? 0 : this.cc[i].hashCode());
-		}
-		for (int i = 0; this.bcc != null && i < this.bcc.length; i++) {
-			hashCode = 29 * hashCode + (this.bcc == null ? 0 : this.bcc[i].hashCode());
-		}
-		hashCode = 29 * hashCode + (this.sentDate == null ? 0 : this.sentDate.hashCode());
-		hashCode = 29 * hashCode + (this.subject == null ? 0 : this.subject.hashCode());
-		hashCode = 29 * hashCode + (this.text == null ? 0 : this.text.hashCode());
-		return hashCode;
+	private static @Nullable Date copyOrNull(@Nullable Date date) {
+		return (date != null ? (Date) date.clone() : null);
 	}
-
 
 	private static String[] copy(String[] state) {
-		String[] copy = new String[state.length];
-		System.arraycopy(state, 0, copy, 0, state.length);
-		return copy;
+		return state.clone();
 	}
 
 }

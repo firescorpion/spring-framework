@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.propertyeditors;
@@ -19,73 +8,76 @@ package org.springframework.beans.propertyeditors;
 import java.beans.PropertyEditor;
 import java.net.URL;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.util.ClassUtils;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /**
  * @author Rick Evans
  * @author Chris Beams
  */
-public class URLEditorTests {
+class URLEditorTests {
 
-	@Test(expected = IllegalArgumentException.class)
-	public void testCtorWithNullResourceEditor() throws Exception {
-		new URLEditor(null);
+	@Test
+	void ctorWithNullResourceEditor() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				new URLEditor(null));
 	}
 
 	@Test
-	public void testStandardURI() throws Exception {
+	void standardURI() {
 		PropertyEditor urlEditor = new URLEditor();
 		urlEditor.setAsText("mailto:juergen.hoeller@interface21.com");
 		Object value = urlEditor.getValue();
-		assertTrue(value instanceof URL);
+		assertThat(value).isInstanceOf(URL.class);
 		URL url = (URL) value;
-		assertEquals(url.toExternalForm(), urlEditor.getAsText());
+		assertThat(urlEditor.getAsText()).isEqualTo(url.toExternalForm());
 	}
 
 	@Test
-	public void testStandardURL() throws Exception {
+	void standardURL() {
 		PropertyEditor urlEditor = new URLEditor();
-		urlEditor.setAsText("http://www.springframework.org");
+		urlEditor.setAsText("https://www.springframework.org");
 		Object value = urlEditor.getValue();
-		assertTrue(value instanceof URL);
+		assertThat(value).isInstanceOf(URL.class);
 		URL url = (URL) value;
-		assertEquals(url.toExternalForm(), urlEditor.getAsText());
+		assertThat(urlEditor.getAsText()).isEqualTo(url.toExternalForm());
 	}
 
 	@Test
-	public void testClasspathURL() throws Exception {
+	void classpathURL() {
 		PropertyEditor urlEditor = new URLEditor();
 		urlEditor.setAsText("classpath:" + ClassUtils.classPackageAsResourcePath(getClass()) +
 				"/" + ClassUtils.getShortName(getClass()) + ".class");
 		Object value = urlEditor.getValue();
-		assertTrue(value instanceof URL);
+		assertThat(value).isInstanceOf(URL.class);
 		URL url = (URL) value;
-		assertEquals(url.toExternalForm(), urlEditor.getAsText());
-		assertTrue(!url.getProtocol().startsWith("classpath"));
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void testWithNonExistentResource() throws Exception {
-		PropertyEditor urlEditor = new URLEditor();
-		urlEditor.setAsText("gonna:/freak/in/the/morning/freak/in/the.evening");
+		assertThat(urlEditor.getAsText()).isEqualTo(url.toExternalForm());
+		assertThat(url.getProtocol()).doesNotStartWith("classpath");
 	}
 
 	@Test
-	public void testSetAsTextWithNull() throws Exception {
+	void withNonExistentResource() {
+		PropertyEditor urlEditor = new URLEditor();
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				urlEditor.setAsText("gonna:/freak/in/the/morning/freak/in/the.evening"));
+	}
+
+	@Test
+	void setAsTextWithNull() {
 		PropertyEditor urlEditor = new URLEditor();
 		urlEditor.setAsText(null);
-		assertNull(urlEditor.getValue());
-		assertEquals("", urlEditor.getAsText());
+		assertThat(urlEditor.getValue()).isNull();
+		assertThat(urlEditor.getAsText()).isEmpty();
 	}
 
 	@Test
-	public void testGetAsTextReturnsEmptyStringIfValueNotSet() throws Exception {
+	void getAsTextReturnsEmptyStringIfValueNotSet() {
 		PropertyEditor urlEditor = new URLEditor();
-		assertEquals("", urlEditor.getAsText());
+		assertThat(urlEditor.getAsText()).isEmpty();
 	}
 
 }

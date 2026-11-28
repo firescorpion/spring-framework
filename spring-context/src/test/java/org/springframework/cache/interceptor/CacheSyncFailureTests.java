@@ -1,40 +1,29 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.cache.interceptor;
 
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.ExpectedException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.cache.CacheManager;
-import org.springframework.cache.CacheTestUtils;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
-import org.springframework.cache.annotation.CachingConfigurerSupport;
+import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.testfixture.cache.CacheTestUtils;
+
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 /**
  * Provides various failure scenario linked to the use of {@link Cacheable#sync()}.
@@ -42,61 +31,60 @@ import org.springframework.context.annotation.Configuration;
  * @author Stephane Nicoll
  * @since 4.3
  */
-public class CacheSyncFailureTests {
-
-	@Rule
-	public final ExpectedException thrown = ExpectedException.none();
+class CacheSyncFailureTests {
 
 	private ConfigurableApplicationContext context;
 
 	private SimpleService simpleService;
 
-	@Before
-	public void setUp() {
+
+	@BeforeEach
+	void setup() {
 		this.context = new AnnotationConfigApplicationContext(Config.class);
 		this.simpleService = this.context.getBean(SimpleService.class);
 	}
 
-	@After
-	public void closeContext() {
+	@AfterEach
+	void closeContext() {
 		if (this.context != null) {
 			this.context.close();
 		}
 	}
 
+
 	@Test
-	public void unlessSync() {
-		this.thrown.expect(IllegalStateException.class);
-		this.thrown.expectMessage("@Cacheable(sync=true) does not support unless attribute");
-		this.simpleService.unlessSync("key");
+	void unlessSync() {
+		assertThatIllegalStateException()
+				.isThrownBy(() -> this.simpleService.unlessSync("key"))
+				.withMessageContaining("A sync=true operation does not support the unless attribute");
 	}
 
 	@Test
-	public void severalCachesSync() {
-		this.thrown.expect(IllegalStateException.class);
-		this.thrown.expectMessage("@Cacheable(sync=true) only allows a single cache");
-		this.simpleService.severalCachesSync("key");
+	void severalCachesSync() {
+		assertThatIllegalStateException()
+				.isThrownBy(() -> this.simpleService.severalCachesSync("key"))
+				.withMessageContaining("A sync=true operation is restricted to a single cache");
 	}
 
 	@Test
-	public void severalCachesWithResolvedSync() {
-		this.thrown.expect(IllegalStateException.class);
-		this.thrown.expectMessage("@Cacheable(sync=true) only allows a single cache");
-		this.simpleService.severalCachesWithResolvedSync("key");
+	void severalCachesWithResolvedSync() {
+		assertThatIllegalStateException()
+				.isThrownBy(() -> this.simpleService.severalCachesWithResolvedSync("key"))
+				.withMessageContaining("A sync=true operation is restricted to a single cache");
 	}
 
 	@Test
-	public void syncWithAnotherOperation() {
-		this.thrown.expect(IllegalStateException.class);
-		this.thrown.expectMessage("@Cacheable(sync=true) cannot be combined with other cache operations");
-		this.simpleService.syncWithAnotherOperation("key");
+	void syncWithAnotherOperation() {
+		assertThatIllegalStateException()
+				.isThrownBy(() -> this.simpleService.syncWithAnotherOperation("key"))
+				.withMessageContaining("A sync=true operation cannot be combined with other cache operations");
 	}
 
 	@Test
-	public void syncWithTwoGetOperations() {
-		this.thrown.expect(IllegalStateException.class);
-		this.thrown.expectMessage("Only one @Cacheable(sync=true) entry is allowed");
-		this.simpleService.syncWithTwoGetOperations("key");
+	void syncWithTwoGetOperations() {
+		assertThatIllegalStateException()
+				.isThrownBy(() -> this.simpleService.syncWithTwoGetOperations("key"))
+				.withMessageContaining("Only one sync=true operation is allowed");
 	}
 
 
@@ -134,9 +122,10 @@ public class CacheSyncFailureTests {
 		}
 	}
 
+
 	@Configuration
 	@EnableCaching
-	static class Config extends CachingConfigurerSupport {
+	static class Config implements CachingConfigurer {
 
 		@Override
 		@Bean

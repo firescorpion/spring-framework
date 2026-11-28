@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.datasource;
@@ -23,15 +12,17 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+
 import javax.sql.DataSource;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.util.Assert;
 
 /**
  * Proxy for a target JDBC {@link javax.sql.DataSource}, adding awareness of
  * Spring-managed transactions. Similar to a transactional JNDI DataSource
- * as provided by a J2EE server.
+ * as provided by a Jakarta EE server.
  *
  * <p>Data access code that should remain unaware of Spring's data access support
  * can work with this proxy to seamlessly participate in Spring-managed transactions.
@@ -51,7 +42,7 @@ import org.springframework.util.Assert;
  * Connection. If not within a transaction, normal DataSource behavior applies.
  *
  * <p>This proxy allows data access code to work with the plain JDBC API and still
- * participate in Spring-managed transactions, similar to JDBC code in a J2EE/JTA
+ * participate in Spring-managed transactions, similar to JDBC code in a Jakarta EE/JTA
  * environment. However, if possible, use Spring's DataSourceUtils, JdbcTemplate or
  * JDBC operation objects to get transaction participation even without a proxy for
  * the target DataSource, avoiding the need to define such a proxy in the first place.
@@ -61,13 +52,9 @@ import org.springframework.util.Assert;
  * that all operations performed through standard JDBC will automatically participate
  * in Spring-managed transaction timeouts.
  *
- * <p><b>NOTE:</b> This DataSource proxy needs to return wrapped Connections
- * (which implement the {@link ConnectionProxy} interface) in order to handle
- * close calls properly. Therefore, the returned Connections cannot be cast
- * to a native JDBC Connection type such as OracleConnection or to a connection
- * pool implementation type. Use a corresponding
- * {@link org.springframework.jdbc.support.nativejdbc.NativeJdbcExtractor}
- * or JDBC 4's {@link Connection#unwrap} to retrieve the native JDBC Connection.
+ * <p><b>NOTE:</b> This DataSource proxy needs to return wrapped Connections (which
+ * implement the {@link ConnectionProxy} interface) in order to handle close calls
+ * properly. Use {@link Connection#unwrap} to retrieve the native JDBC Connection.
  *
  * @author Juergen Hoeller
  * @since 1.1
@@ -78,6 +65,8 @@ import org.springframework.util.Assert;
  * @see DataSourceUtils#doReleaseConnection
  */
 public class TransactionAwareDataSourceProxy extends DelegatingDataSource {
+
+	private boolean lazyTransactionalConnections = true;
 
 	private boolean reobtainTransactionalConnections = false;
 
@@ -95,6 +84,18 @@ public class TransactionAwareDataSourceProxy extends DelegatingDataSource {
 	 */
 	public TransactionAwareDataSourceProxy(DataSource targetDataSource) {
 		super(targetDataSource);
+	}
+
+
+	/**
+	 * Specify whether to obtain the transactional target Connection lazily on
+	 * actual data access.
+	 * <p>The default is "true". Specify "false" to immediately obtain a target
+	 * Connection when a transaction-aware Connection handle is retrieved.
+	 * @since 6.1.2
+	 */
+	public void setLazyTransactionalConnections(boolean lazyTransactionalConnections) {
+		this.lazyTransactionalConnections = lazyTransactionalConnections;
 	}
 
 	/**
@@ -122,15 +123,18 @@ public class TransactionAwareDataSourceProxy extends DelegatingDataSource {
 	 */
 	@Override
 	public Connection getConnection() throws SQLException {
-		DataSource ds = getTargetDataSource();
-		Assert.state(ds != null, "'targetDataSource' is required");
-		return getTransactionAwareConnectionProxy(ds);
+		DataSource ds = obtainTargetDataSource();
+		Connection con = getTransactionAwareConnectionProxy(ds);
+		if (!this.lazyTransactionalConnections && shouldObtainFixedConnection(ds)) {
+			((ConnectionProxy) con).getTargetConnection();
+		}
+		return con;
 	}
 
 	/**
 	 * Wraps the given Connection with a proxy that delegates every method call to it
 	 * but delegates {@code close()} calls to DataSourceUtils.
-	 * @param targetDataSource DataSource that the Connection came from
+	 * @param targetDataSource the DataSource that the Connection came from
 	 * @return the wrapped Connection
 	 * @see java.sql.Connection#close()
 	 * @see DataSourceUtils#doReleaseConnection
@@ -166,7 +170,7 @@ public class TransactionAwareDataSourceProxy extends DelegatingDataSource {
 
 		private final DataSource targetDataSource;
 
-		private Connection target;
+		private @Nullable Connection target;
 
 		private boolean closed = false;
 
@@ -175,49 +179,65 @@ public class TransactionAwareDataSourceProxy extends DelegatingDataSource {
 		}
 
 		@Override
-		public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+		public @Nullable Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
 			// Invocation on ConnectionProxy interface coming in...
 
-			if (method.getName().equals("equals")) {
-				// Only considered as equal when proxies are identical.
-				return (proxy == args[0]);
-			}
-			else if (method.getName().equals("hashCode")) {
-				// Use hashCode of Connection proxy.
-				return System.identityHashCode(proxy);
-			}
-			else if (method.getName().equals("toString")) {
-				// Allow for differentiating between the proxy and the raw Connection.
-				StringBuilder sb = new StringBuilder("Transaction-aware proxy for target Connection ");
-				if (this.target != null) {
-					sb.append("[").append(this.target.toString()).append("]");
+			switch (method.getName()) {
+				case "equals" -> {
+					// Only considered as equal when proxies are identical.
+					return (proxy == args[0]);
 				}
-				else {
-					sb.append(" from DataSource [").append(this.targetDataSource).append("]");
+				case "hashCode" -> {
+					// Use hashCode of Connection proxy.
+					return System.identityHashCode(proxy);
 				}
-				return sb.toString();
-			}
-			else if (method.getName().equals("unwrap")) {
-				if (((Class<?>) args[0]).isInstance(proxy)) {
-					return proxy;
+				case "toString" -> {
+					// Allow for differentiating between the proxy and the raw Connection.
+					StringBuilder sb = new StringBuilder("Transaction-aware proxy for target Connection ");
+					if (this.target != null) {
+						sb.append('[').append(this.target).append(']');
+					}
+					else {
+						sb.append("from DataSource [").append(this.targetDataSource).append(']');
+					}
+					return sb.toString();
 				}
-			}
-			else if (method.getName().equals("isWrapperFor")) {
-				if (((Class<?>) args[0]).isInstance(proxy)) {
-					return true;
+				case "close" -> {
+					// Handle close method: only close if not within a transaction.
+					if (this.target != null) {
+						ConnectionHolder conHolder = (ConnectionHolder)
+								TransactionSynchronizationManager.getResource(this.targetDataSource);
+						if (conHolder != null && conHolder.hasConnection() && conHolder.getConnection() == this.target) {
+							// It's the transactional Connection: Don't close it.
+							conHolder.released();
+						}
+						else {
+							DataSourceUtils.doCloseConnection(this.target, this.targetDataSource);
+						}
+					}
+					this.closed = true;
+					return null;
 				}
-			}
-			else if (method.getName().equals("close")) {
-				// Handle close method: only close if not within a transaction.
-				DataSourceUtils.doReleaseConnection(this.target, this.targetDataSource);
-				this.closed = true;
-				return null;
-			}
-			else if (method.getName().equals("isClosed")) {
-				return this.closed;
+				case "isClosed" -> {
+					return this.closed;
+				}
+				case "unwrap" -> {
+					if (((Class<?>) args[0]).isInstance(proxy)) {
+						return proxy;
+					}
+				}
+				case "isWrapperFor" -> {
+					if (((Class<?>) args[0]).isInstance(proxy)) {
+						return true;
+					}
+				}
 			}
 
 			if (this.target == null) {
+				if (method.getName().equals("getWarnings") || method.getName().equals("clearWarnings")) {
+					// Avoid creation of target Connection on pre-close cleanup (for example, Hibernate Session)
+					return null;
+				}
 				if (this.closed) {
 					throw new SQLException("Connection handle already closed");
 				}
@@ -241,8 +261,8 @@ public class TransactionAwareDataSourceProxy extends DelegatingDataSource {
 
 				// If return value is a Statement, apply transaction timeout.
 				// Applies to createStatement, prepareStatement, prepareCall.
-				if (retVal instanceof Statement) {
-					DataSourceUtils.applyTransactionTimeout((Statement) retVal, this.targetDataSource);
+				if (retVal instanceof Statement statement) {
+					DataSourceUtils.applyTransactionTimeout(statement, this.targetDataSource);
 				}
 
 				return retVal;

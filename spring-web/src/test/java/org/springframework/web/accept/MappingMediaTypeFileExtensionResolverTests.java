@@ -1,29 +1,20 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
+
 package org.springframework.web.accept;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.http.MediaType;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Test fixture for {@link MappingMediaTypeFileExtensionResolver}.
@@ -31,38 +22,52 @@ import static org.junit.Assert.*;
  * @author Rossen Stoyanchev
  * @author Melissa Hartsock
  */
-public class MappingMediaTypeFileExtensionResolverTests {
+class MappingMediaTypeFileExtensionResolverTests {
+
+	private static final Map<String, MediaType> DEFAULT_MAPPINGS =
+			Collections.singletonMap("json", MediaType.APPLICATION_JSON);
+
 
 	@Test
-	public void resolveExtensions() {
-		Map<String, MediaType> mapping = Collections.singletonMap("json", MediaType.APPLICATION_JSON);
-		MappingMediaTypeFileExtensionResolver resolver = new MappingMediaTypeFileExtensionResolver(mapping);
-		List<String> extensions = resolver.resolveFileExtensions(MediaType.APPLICATION_JSON);
+	void resolveExtensions() {
+		List<String> extensions = new MappingMediaTypeFileExtensionResolver(DEFAULT_MAPPINGS)
+				.resolveFileExtensions(MediaType.APPLICATION_JSON);
 
-		assertEquals(1, extensions.size());
-		assertEquals("json", extensions.get(0));
+		assertThat(extensions).containsExactly("json");
 	}
 
 	@Test
-	public void resolveExtensionsNoMatch() {
-		Map<String, MediaType> mapping = Collections.singletonMap("json", MediaType.APPLICATION_JSON);
-		MappingMediaTypeFileExtensionResolver resolver = new MappingMediaTypeFileExtensionResolver(mapping);
-		List<String> extensions = resolver.resolveFileExtensions(MediaType.TEXT_HTML);
-
-		assertTrue(extensions.isEmpty());
+	void resolveExtensionsNoMatch() {
+		assertThat(new MappingMediaTypeFileExtensionResolver(DEFAULT_MAPPINGS)
+				.resolveFileExtensions(MediaType.TEXT_HTML)).isEmpty();
 	}
 
-	/**
-	 * Unit test for SPR-13747 - ensures that reverse lookup of media type from media
-	 * type key is case-insensitive.
-	 */
 	@Test
-	public void lookupMediaTypeCaseInsensitive() {
-		Map<String, MediaType> mapping = Collections.singletonMap("json", MediaType.APPLICATION_JSON);
-		MappingMediaTypeFileExtensionResolver resolver = new MappingMediaTypeFileExtensionResolver(mapping);
-		MediaType mediaType = resolver.lookupMediaType("JSON");
+	void resolveExtensionsWithQualityParameter() {
+		List<String> extensions = new MappingMediaTypeFileExtensionResolver(DEFAULT_MAPPINGS)
+				.resolveFileExtensions(MediaType.parseMediaType("application/json;q=0.9"));
 
-		assertEquals(mediaType, MediaType.APPLICATION_JSON);
+		assertThat(extensions).containsExactly("json");
 	}
+
+	@Test // SPR-13747
+	void lookupMediaTypeCaseInsensitive() {
+		assertThat(new MappingMediaTypeFileExtensionResolver(DEFAULT_MAPPINGS).lookupMediaType("JSON"))
+				.isEqualTo(MediaType.APPLICATION_JSON);
+	}
+
+	@Test
+	void mappingsAreCaseInsensitive() {
+		Map<String, MediaType> map = new HashMap<>();
+		map.put("json", MediaType.APPLICATION_JSON);
+		map.put("JsOn", MediaType.APPLICATION_JSON);
+		map.put("jSoN", MediaType.APPLICATION_JSON);
+
+		MappingMediaTypeFileExtensionResolver resolver = new MappingMediaTypeFileExtensionResolver(map);
+		map.forEach(resolver::addMapping);
+
+		assertThat(resolver.getAllFileExtensions()).containsExactly("json");
+	}
+
 
 }

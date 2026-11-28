@@ -1,34 +1,24 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.connection;
 
 import java.lang.reflect.Method;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
-import java.util.LinkedList;
-import java.util.List;
 import java.util.Map;
-import javax.jms.Connection;
-import javax.jms.ConnectionFactory;
-import javax.jms.JMSException;
-import javax.jms.Session;
-import javax.jms.TransactionInProgressException;
 
+import jakarta.jms.Connection;
+import jakarta.jms.ConnectionFactory;
+import jakarta.jms.JMSException;
+import jakarta.jms.Session;
+import jakarta.jms.TransactionInProgressException;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.transaction.support.ResourceHolderSupport;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -37,9 +27,9 @@ import org.springframework.util.CollectionUtils;
 import org.springframework.util.ReflectionUtils;
 
 /**
- * JMS resource holder, wrapping a JMS Connection and a JMS Session.
- * JmsTransactionManager binds instances of this class to the thread,
- * for a given JMS ConnectionFactory.
+ * Resource holder wrapping a JMS {@link Connection} and a JMS {@link Session}.
+ * {@link JmsTransactionManager} binds instances of this class to the thread,
+ * for a given JMS {@link ConnectionFactory}.
  *
  * <p>Note: This is an SPI class, not intended to be used by applications.
  *
@@ -52,16 +42,15 @@ public class JmsResourceHolder extends ResourceHolderSupport {
 
 	private static final Log logger = LogFactory.getLog(JmsResourceHolder.class);
 
-	private ConnectionFactory connectionFactory;
+	private @Nullable ConnectionFactory connectionFactory;
 
 	private boolean frozen = false;
 
-	private final List<Connection> connections = new LinkedList<>();
+	private final Deque<Connection> connections = new ArrayDeque<>();
 
-	private final List<Session> sessions = new LinkedList<>();
+	private final Deque<Session> sessions = new ArrayDeque<>();
 
-	private final Map<Connection, List<Session>> sessionsPerConnection =
-			new HashMap<>();
+	private final Map<Connection, Deque<Session>> sessionsPerConnection = new HashMap<>();
 
 
 	/**
@@ -77,7 +66,7 @@ public class JmsResourceHolder extends ResourceHolderSupport {
 	 * @param connectionFactory the JMS ConnectionFactory that this
 	 * resource holder is associated with (may be {@code null})
 	 */
-	public JmsResourceHolder(ConnectionFactory connectionFactory) {
+	public JmsResourceHolder(@Nullable ConnectionFactory connectionFactory) {
 		this.connectionFactory = connectionFactory;
 	}
 
@@ -108,7 +97,7 @@ public class JmsResourceHolder extends ResourceHolderSupport {
 	 * @param connection the JMS Connection
 	 * @param session the JMS Session
 	 */
-	public JmsResourceHolder(ConnectionFactory connectionFactory, Connection connection, Session session) {
+	public JmsResourceHolder(@Nullable ConnectionFactory connectionFactory, Connection connection, Session session) {
 		this.connectionFactory = connectionFactory;
 		addConnection(connection);
 		addSession(session, connection);
@@ -116,10 +105,19 @@ public class JmsResourceHolder extends ResourceHolderSupport {
 	}
 
 
+	/**
+	 * Return whether this resource holder is frozen, i.e. does not
+	 * allow for adding further Connections and Sessions to it.
+	 * @see #addConnection
+	 * @see #addSession
+	 */
 	public final boolean isFrozen() {
 		return this.frozen;
 	}
 
+	/**
+	 * Add the given Connection to this resource holder.
+	 */
 	public final void addConnection(Connection connection) {
 		Assert.isTrue(!this.frozen, "Cannot add Connection because JmsResourceHolder is frozen");
 		Assert.notNull(connection, "Connection must not be null");
@@ -128,56 +126,96 @@ public class JmsResourceHolder extends ResourceHolderSupport {
 		}
 	}
 
+	/**
+	 * Add the given Session to this resource holder.
+	 */
 	public final void addSession(Session session) {
 		addSession(session, null);
 	}
 
-	public final void addSession(Session session, Connection connection) {
+	/**
+	 * Add the given Session to this resource holder,
+	 * registered for a specific Connection.
+	 */
+	public final void addSession(Session session, @Nullable Connection connection) {
 		Assert.isTrue(!this.frozen, "Cannot add Session because JmsResourceHolder is frozen");
 		Assert.notNull(session, "Session must not be null");
 		if (!this.sessions.contains(session)) {
 			this.sessions.add(session);
 			if (connection != null) {
-				List<Session> sessions = this.sessionsPerConnection.get(connection);
-				if (sessions == null) {
-					sessions = new LinkedList<>();
-					this.sessionsPerConnection.put(connection, sessions);
-				}
+				Deque<Session> sessions =
+						this.sessionsPerConnection.computeIfAbsent(connection, key -> new ArrayDeque<>());
 				sessions.add(session);
 			}
 		}
 	}
 
+	/**
+	 * Determine whether the given Session is registered
+	 * with this resource holder.
+	 */
 	public boolean containsSession(Session session) {
 		return this.sessions.contains(session);
 	}
 
 
-	public Connection getConnection() {
-		return (!this.connections.isEmpty() ? this.connections.get(0) : null);
+	/**
+	 * Return this resource holder's default Connection,
+	 * or {@code null} if none.
+	 */
+	public @Nullable Connection getConnection() {
+		return this.connections.peek();
 	}
 
-	public Connection getConnection(Class<? extends Connection> connectionType) {
+	/**
+	 * Return this resource holder's Connection of the given type,
+	 * or {@code null} if none.
+	 */
+	public <C extends Connection> @Nullable C getConnection(Class<C> connectionType) {
 		return CollectionUtils.findValueOfType(this.connections, connectionType);
 	}
 
-	public Session getSession() {
-		return (!this.sessions.isEmpty() ? this.sessions.get(0) : null);
+	/**
+	 * Return an existing original Session, if any.
+	 * <p>In contrast to {@link #getSession()}, this must not lazily initialize
+	 * a new Session, not even in {@link JmsResourceHolder} subclasses.
+	 */
+	@Nullable Session getOriginalSession() {
+		return this.sessions.peek();
 	}
 
-	public Session getSession(Class<? extends Session> sessionType) {
+	/**
+	 * Return this resource holder's default Session,
+	 * or {@code null} if none.
+	 */
+	public @Nullable Session getSession() {
+		return this.sessions.peek();
+	}
+
+	/**
+	 * Return this resource holder's Session of the given type,
+	 * or {@code null} if none.
+	 */
+	public <S extends Session> @Nullable S getSession(Class<S> sessionType) {
 		return getSession(sessionType, null);
 	}
 
-	public Session getSession(Class<? extends Session> sessionType, Connection connection) {
-		List<Session> sessions = this.sessions;
-		if (connection != null) {
-			sessions = this.sessionsPerConnection.get(connection);
-		}
+	/**
+	 * Return this resource holder's Session of the given type
+	 * for the given connection, or {@code null} if none.
+	 */
+	public <S extends Session> @Nullable S getSession(Class<S> sessionType, @Nullable Connection connection) {
+		Deque<Session> sessions =
+				(connection != null ? this.sessionsPerConnection.get(connection) : this.sessions);
 		return CollectionUtils.findValueOfType(sessions, sessionType);
 	}
 
 
+	/**
+	 * Commit all of this resource holder's Sessions.
+	 * @throws JMSException if thrown from a Session commit attempt
+	 * @see Session#commit()
+	 */
 	public void commitAll() throws JMSException {
 		for (Session session : this.sessions) {
 			try {
@@ -186,7 +224,7 @@ public class JmsResourceHolder extends ResourceHolderSupport {
 			catch (TransactionInProgressException ex) {
 				// Ignore -> can only happen in case of a JTA transaction.
 			}
-			catch (javax.jms.IllegalStateException ex) {
+			catch (jakarta.jms.IllegalStateException ex) {
 				if (this.connectionFactory != null) {
 					try {
 						Method getDataSourceMethod = this.connectionFactory.getClass().getMethod("getDataSource");
@@ -194,7 +232,7 @@ public class JmsResourceHolder extends ResourceHolderSupport {
 						while (ds != null) {
 							if (TransactionSynchronizationManager.hasResource(ds)) {
 								// IllegalStateException from sharing the underlying JDBC Connection
-								// which typically gets committed first, e.g. with Oracle AQ --> ignore
+								// which typically gets committed first, for example, with Oracle AQ --> ignore
 								return;
 							}
 							try {
@@ -219,6 +257,10 @@ public class JmsResourceHolder extends ResourceHolderSupport {
 		}
 	}
 
+	/**
+	 * Close all of this resource holder's Sessions and clear its state.
+	 * @see Session#close()
+	 */
 	public void closeAll() {
 		for (Session session : this.sessions) {
 			try {

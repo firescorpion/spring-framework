@@ -1,24 +1,15 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.scheduling.config;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,6 +17,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+
+import io.micrometer.observation.ObservationRegistry;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
@@ -40,32 +34,52 @@ import org.springframework.util.CollectionUtils;
  * Helper bean for registering tasks with a {@link TaskScheduler}, typically using cron
  * expressions.
  *
- * <p>As of Spring 3.1, {@code ScheduledTaskRegistrar} has a more prominent user-facing
- * role when used in conjunction with the @{@link
- * org.springframework.scheduling.annotation.EnableAsync EnableAsync} annotation and its
+ * <p>{@code ScheduledTaskRegistrar} has a more prominent user-facing role when used in
+ * conjunction with the {@link
+ * org.springframework.scheduling.annotation.EnableAsync @EnableAsync} annotation and its
  * {@link org.springframework.scheduling.annotation.SchedulingConfigurer
  * SchedulingConfigurer} callback interface.
  *
  * @author Juergen Hoeller
  * @author Chris Beams
  * @author Tobias Montagna-Hay
+ * @author Sam Brannen
+ * @author Arjen Poutsma
+ * @author Brian Clozel
+ * @author Vedran Pavic
  * @since 3.0
  * @see org.springframework.scheduling.annotation.EnableAsync
  * @see org.springframework.scheduling.annotation.SchedulingConfigurer
  */
-public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean {
+public class ScheduledTaskRegistrar implements ScheduledTaskHolder, InitializingBean, DisposableBean {
 
-	private TaskScheduler taskScheduler;
+	/**
+	 * A special cron expression value that indicates a disabled trigger: {@value}.
+	 * <p>This is primarily meant for use with {@link #addCronTask(Runnable, String)}
+	 * when the value for the supplied {@code expression} is retrieved from an
+	 * external source &mdash; for example, from a property in the
+	 * {@link org.springframework.core.env.Environment Environment}.
+	 * @since 5.2
+	 * @see org.springframework.scheduling.annotation.Scheduled#CRON_DISABLED
+	 */
+	public static final String CRON_DISABLED = "-";
 
-	private ScheduledExecutorService localExecutor;
 
-	private List<TriggerTask> triggerTasks;
+	private @Nullable TaskScheduler taskScheduler;
 
-	private List<CronTask> cronTasks;
+	private @Nullable ScheduledExecutorService localExecutor;
 
-	private List<IntervalTask> fixedRateTasks;
+	private @Nullable ObservationRegistry observationRegistry;
 
-	private List<IntervalTask> fixedDelayTasks;
+	private @Nullable List<TriggerTask> triggerTasks;
+
+	private @Nullable List<CronTask> cronTasks;
+
+	private @Nullable List<IntervalTask> fixedRateTasks;
+
+	private @Nullable List<IntervalTask> fixedDelayTasks;
+
+	private @Nullable List<DelayedTask> oneTimeTasks;
 
 	private final Map<Task, ScheduledTask> unresolvedTasks = new HashMap<>(16);
 
@@ -85,13 +99,15 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	 * {@link java.util.concurrent.ScheduledExecutorService} to be wrapped as a
 	 * {@code TaskScheduler}.
 	 */
-	public void setScheduler(Object scheduler) {
-		Assert.notNull(scheduler, "Scheduler object must not be null");
-		if (scheduler instanceof TaskScheduler) {
-			this.taskScheduler = (TaskScheduler) scheduler;
+	public void setScheduler(@Nullable Object scheduler) {
+		if (scheduler == null) {
+			this.taskScheduler = null;
 		}
-		else if (scheduler instanceof ScheduledExecutorService) {
-			this.taskScheduler = new ConcurrentTaskScheduler(((ScheduledExecutorService) scheduler));
+		else if (scheduler instanceof TaskScheduler ts) {
+			this.taskScheduler = ts;
+		}
+		else if (scheduler instanceof ScheduledExecutorService ses) {
+			this.taskScheduler = new ConcurrentTaskScheduler(ses);
 		}
 		else {
 			throw new IllegalArgumentException("Unsupported scheduler type: " + scheduler.getClass());
@@ -101,10 +117,25 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	/**
 	 * Return the {@link TaskScheduler} instance for this registrar (may be {@code null}).
 	 */
-	public TaskScheduler getScheduler() {
+	public @Nullable TaskScheduler getScheduler() {
 		return this.taskScheduler;
 	}
 
+	/**
+	 * Configure an {@link ObservationRegistry} to record observations for scheduled tasks.
+	 * @since 6.1
+	 */
+	public void setObservationRegistry(@Nullable ObservationRegistry observationRegistry) {
+		this.observationRegistry = observationRegistry;
+	}
+
+	/**
+	 * Return the {@link ObservationRegistry} for this registrar.
+	 * @since 6.1
+	 */
+	public @Nullable ObservationRegistry getObservationRegistry() {
+		return this.observationRegistry;
+	}
 
 	/**
 	 * Specify triggered tasks as a Map of Runnables (the tasks) and Trigger objects
@@ -112,9 +143,7 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	 */
 	public void setTriggerTasks(Map<Runnable, Trigger> triggerTasks) {
 		this.triggerTasks = new ArrayList<>();
-		for (Map.Entry<Runnable, Trigger> task : triggerTasks.entrySet()) {
-			addTriggerTask(new TriggerTask(task.getKey(), task.getValue()));
-		}
+		triggerTasks.forEach((task, trigger) -> addTriggerTask(new TriggerTask(task, trigger)));
 	}
 
 	/**
@@ -134,7 +163,7 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	 */
 	public List<TriggerTask> getTriggerTaskList() {
 		return (this.triggerTasks != null? Collections.unmodifiableList(this.triggerTasks) :
-				Collections.<TriggerTask>emptyList());
+				Collections.emptyList());
 	}
 
 	/**
@@ -143,9 +172,7 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	 */
 	public void setCronTasks(Map<Runnable, String> cronTasks) {
 		this.cronTasks = new ArrayList<>();
-		for (Map.Entry<Runnable, String> task : cronTasks.entrySet()) {
-			addCronTask(task.getKey(), task.getValue());
-		}
+		cronTasks.forEach(this::addCronTask);
 	}
 
 	/**
@@ -165,18 +192,16 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	 */
 	public List<CronTask> getCronTaskList() {
 		return (this.cronTasks != null ? Collections.unmodifiableList(this.cronTasks) :
-				Collections.<CronTask>emptyList());
+				Collections.emptyList());
 	}
 
 	/**
 	 * Specify triggered tasks as a Map of Runnables (the tasks) and fixed-rate values.
-	 * @see TaskScheduler#scheduleAtFixedRate(Runnable, long)
+	 * @see TaskScheduler#scheduleAtFixedRate(Runnable, Duration)
 	 */
 	public void setFixedRateTasks(Map<Runnable, Long> fixedRateTasks) {
 		this.fixedRateTasks = new ArrayList<>();
-		for (Map.Entry<Runnable, Long> task : fixedRateTasks.entrySet()) {
-			addFixedRateTask(task.getKey(), task.getValue());
-		}
+		fixedRateTasks.forEach((task, interval) -> addFixedRateTask(task, Duration.ofMillis(interval)));
 	}
 
 	/**
@@ -196,18 +221,16 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	 */
 	public List<IntervalTask> getFixedRateTaskList() {
 		return (this.fixedRateTasks != null ? Collections.unmodifiableList(this.fixedRateTasks) :
-				Collections.<IntervalTask>emptyList());
+				Collections.emptyList());
 	}
 
 	/**
 	 * Specify triggered tasks as a Map of Runnables (the tasks) and fixed-delay values.
-	 * @see TaskScheduler#scheduleWithFixedDelay(Runnable, long)
+	 * @see TaskScheduler#scheduleWithFixedDelay(Runnable, Duration)
 	 */
 	public void setFixedDelayTasks(Map<Runnable, Long> fixedDelayTasks) {
 		this.fixedDelayTasks = new ArrayList<>();
-		for (Map.Entry<Runnable, Long> task : fixedDelayTasks.entrySet()) {
-			addFixedDelayTask(task.getKey(), task.getValue());
-		}
+		fixedDelayTasks.forEach((task, delay) -> addFixedDelayTask(task, Duration.ofMillis(delay)));
 	}
 
 	/**
@@ -227,13 +250,13 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	 */
 	public List<IntervalTask> getFixedDelayTaskList() {
 		return (this.fixedDelayTasks != null ? Collections.unmodifiableList(this.fixedDelayTasks) :
-				Collections.<IntervalTask>emptyList());
+				Collections.emptyList());
 	}
 
 
 	/**
 	 * Add a Runnable task to be triggered per the given {@link Trigger}.
-	 * @see TaskScheduler#scheduleAtFixedRate(Runnable, long)
+	 * @see TaskScheduler#scheduleAtFixedRate(Runnable, Duration)
 	 */
 	public void addTriggerTask(Runnable task, Trigger trigger) {
 		addTriggerTask(new TriggerTask(task, trigger));
@@ -242,7 +265,7 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	/**
 	 * Add a {@code TriggerTask}.
 	 * @since 3.2
-	 * @see TaskScheduler#scheduleAtFixedRate(Runnable, long)
+	 * @see TaskScheduler#scheduleAtFixedRate(Runnable, Duration)
 	 */
 	public void addTriggerTask(TriggerTask task) {
 		if (this.triggerTasks == null) {
@@ -252,10 +275,30 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	}
 
 	/**
-	 * Add a Runnable task to be triggered per the given cron expression
+	 * Add a {@link Runnable} task to be triggered per the given cron {@code expression}
+	 * in the default time zone.
+	 * <p>This method will not register the task if the {@code expression} is
+	 * equal to {@link #CRON_DISABLED}.
+	 * @see CronTask
 	 */
 	public void addCronTask(Runnable task, String expression) {
-		addCronTask(new CronTask(task, expression));
+		if (!CRON_DISABLED.equals(expression)) {
+			addCronTask(new CronTask(task, expression));
+		}
+	}
+
+	/**
+	 * Add a {@link Runnable} task to be triggered per the given cron {@code expression}
+	 * and time zone.
+	 * <p>This method will not register the task if the {@code expression} is
+	 * equal to {@link #CRON_DISABLED}.
+	 * @since 7.1
+	 * @see CronTask
+	 */
+	public void addCronTask(Runnable task, String expression, ZoneId zoneId) {
+		if (!CRON_DISABLED.equals(expression)) {
+			addCronTask(new CronTask(task, new CronTrigger(expression, zoneId)));
+		}
 	}
 
 	/**
@@ -271,16 +314,27 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 
 	/**
 	 * Add a {@code Runnable} task to be triggered at the given fixed-rate interval.
-	 * @see TaskScheduler#scheduleAtFixedRate(Runnable, long)
+	 * @deprecated as of 6.0, in favor of {@link #addFixedRateTask(Runnable, Duration)}
 	 */
+	@Deprecated(since = "6.0")
 	public void addFixedRateTask(Runnable task, long interval) {
-		addFixedRateTask(new IntervalTask(task, interval, 0));
+		addFixedRateTask(new IntervalTask(task, interval));
+	}
+
+	/**
+	 * Add a {@code Runnable} task to be triggered at the given fixed-rate interval.
+	 * @since 6.0
+	 * @see TaskScheduler#scheduleAtFixedRate(Runnable, Duration)
+	 */
+	public void addFixedRateTask(Runnable task, Duration interval) {
+		addFixedRateTask(new IntervalTask(task, interval));
 	}
 
 	/**
 	 * Add a fixed-rate {@link IntervalTask}.
 	 * @since 3.2
-	 * @see TaskScheduler#scheduleAtFixedRate(Runnable, long)
+	 * @see TaskScheduler#scheduleAtFixedRate(Runnable, Duration)
+	 * @see FixedRateTask
 	 */
 	public void addFixedRateTask(IntervalTask task) {
 		if (this.fixedRateTasks == null) {
@@ -291,22 +345,55 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 
 	/**
 	 * Add a Runnable task to be triggered with the given fixed delay.
-	 * @see TaskScheduler#scheduleWithFixedDelay(Runnable, long)
+	 * @deprecated as of 6.0, in favor of {@link #addFixedDelayTask(Runnable, Duration)}
 	 */
-	public void addFixedDelayTask(Runnable task, long delay) {
-		addFixedDelayTask(new IntervalTask(task, delay, 0));
+	@Deprecated(since = "6.0")
+	public void addFixedDelayTask(Runnable task, long interval) {
+		addFixedDelayTask(new IntervalTask(task, interval));
+	}
+
+	/**
+	 * Add a Runnable task to be triggered with the given fixed delay.
+	 * @since 6.0
+	 * @see TaskScheduler#scheduleWithFixedDelay(Runnable, Duration)
+	 */
+	public void addFixedDelayTask(Runnable task, Duration interval) {
+		addFixedDelayTask(new IntervalTask(task, interval));
 	}
 
 	/**
 	 * Add a fixed-delay {@link IntervalTask}.
 	 * @since 3.2
-	 * @see TaskScheduler#scheduleWithFixedDelay(Runnable, long)
+	 * @see TaskScheduler#scheduleWithFixedDelay(Runnable, Duration)
+	 * @see FixedDelayTask
 	 */
 	public void addFixedDelayTask(IntervalTask task) {
 		if (this.fixedDelayTasks == null) {
 			this.fixedDelayTasks = new ArrayList<>();
 		}
 		this.fixedDelayTasks.add(task);
+	}
+
+	/**
+	 * Add a Runnable task to be triggered once after the given initial delay.
+	 * @since 6.1
+	 * @see TaskScheduler#schedule(Runnable, Instant)
+	 */
+	public void addOneTimeTask(Runnable task, Duration initialDelay) {
+		addOneTimeTask(new OneTimeTask(task, initialDelay));
+	}
+
+	/**
+	 * Add a one-time {@link DelayedTask}.
+	 * @since 6.1
+	 * @see TaskScheduler#schedule(Runnable, Instant)
+	 * @see OneTimeTask
+	 */
+	public void addOneTimeTask(DelayedTask task) {
+		if (this.oneTimeTasks == null) {
+			this.oneTimeTasks = new ArrayList<>();
+		}
+		this.oneTimeTasks.add(task);
 	}
 
 
@@ -318,7 +405,8 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 		return (!CollectionUtils.isEmpty(this.triggerTasks) ||
 				!CollectionUtils.isEmpty(this.cronTasks) ||
 				!CollectionUtils.isEmpty(this.fixedRateTasks) ||
-				!CollectionUtils.isEmpty(this.fixedDelayTasks));
+				!CollectionUtils.isEmpty(this.fixedDelayTasks) ||
+				!CollectionUtils.isEmpty(this.oneTimeTasks));
 	}
 
 
@@ -331,8 +419,8 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	}
 
 	/**
-	 * Schedule all registered tasks against the underlying {@linkplain
-	 * #setTaskScheduler(TaskScheduler) task scheduler}.
+	 * Schedule all registered tasks against the underlying
+	 * {@linkplain #setTaskScheduler(TaskScheduler) task scheduler}.
 	 */
 	protected void scheduleTasks() {
 		if (this.taskScheduler == null) {
@@ -351,17 +439,37 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 		}
 		if (this.fixedRateTasks != null) {
 			for (IntervalTask task : this.fixedRateTasks) {
-				addScheduledTask(scheduleFixedRateTask(task));
+				if (task instanceof FixedRateTask fixedRateTask) {
+					addScheduledTask(scheduleFixedRateTask(fixedRateTask));
+				}
+				else {
+					addScheduledTask(scheduleFixedRateTask(new FixedRateTask(task)));
+				}
 			}
 		}
 		if (this.fixedDelayTasks != null) {
 			for (IntervalTask task : this.fixedDelayTasks) {
-				addScheduledTask(scheduleFixedDelayTask(task));
+				if (task instanceof FixedDelayTask fixedDelayTask) {
+					addScheduledTask(scheduleFixedDelayTask(fixedDelayTask));
+				}
+				else {
+					addScheduledTask(scheduleFixedDelayTask(new FixedDelayTask(task)));
+				}
+			}
+		}
+		if (this.oneTimeTasks != null) {
+			for (DelayedTask task : this.oneTimeTasks) {
+				if (task instanceof OneTimeTask oneTimeTask) {
+					addScheduledTask(scheduleOneTimeTask(oneTimeTask));
+				}
+				else {
+					addScheduledTask(scheduleOneTimeTask(new OneTimeTask(task)));
+				}
 			}
 		}
 	}
 
-	private void addScheduledTask(ScheduledTask task) {
+	private void addScheduledTask(@Nullable ScheduledTask task) {
 		if (task != null) {
 			this.scheduledTasks.add(task);
 		}
@@ -374,11 +482,11 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	 * @return a handle to the scheduled task, allowing to cancel it
 	 * @since 4.3
 	 */
-	public ScheduledTask scheduleTriggerTask(TriggerTask task) {
+	public @Nullable ScheduledTask scheduleTriggerTask(TriggerTask task) {
 		ScheduledTask scheduledTask = this.unresolvedTasks.remove(task);
 		boolean newTask = false;
 		if (scheduledTask == null) {
-			scheduledTask = new ScheduledTask();
+			scheduledTask = new ScheduledTask(task);
 			newTask = true;
 		}
 		if (this.taskScheduler != null) {
@@ -398,11 +506,11 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	 * (or {@code null} if processing a previously registered task)
 	 * @since 4.3
 	 */
-	public ScheduledTask scheduleCronTask(CronTask task) {
+	public @Nullable ScheduledTask scheduleCronTask(CronTask task) {
 		ScheduledTask scheduledTask = this.unresolvedTasks.remove(task);
 		boolean newTask = false;
 		if (scheduledTask == null) {
-			scheduledTask = new ScheduledTask();
+			scheduledTask = new ScheduledTask(task);
 			newTask = true;
 		}
 		if (this.taskScheduler != null) {
@@ -420,24 +528,25 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	 * or on initialization of the scheduler.
 	 * @return a handle to the scheduled task, allowing to cancel it
 	 * (or {@code null} if processing a previously registered task)
-	 * @since 4.3
+	 * @since 5.0.2
 	 */
-	public ScheduledTask scheduleFixedRateTask(IntervalTask task) {
+	public @Nullable ScheduledTask scheduleFixedRateTask(FixedRateTask task) {
 		ScheduledTask scheduledTask = this.unresolvedTasks.remove(task);
 		boolean newTask = false;
 		if (scheduledTask == null) {
-			scheduledTask = new ScheduledTask();
+			scheduledTask = new ScheduledTask(task);
 			newTask = true;
 		}
 		if (this.taskScheduler != null) {
-			if (task.getInitialDelay() > 0) {
-				Date startTime = new Date(System.currentTimeMillis() + task.getInitialDelay());
+			Duration initialDelay = task.getInitialDelayDuration();
+			if (initialDelay.toNanos() > 0) {
+				Instant startTime = this.taskScheduler.getClock().instant().plus(initialDelay);
 				scheduledTask.future =
-						this.taskScheduler.scheduleAtFixedRate(task.getRunnable(), startTime, task.getInterval());
+						this.taskScheduler.scheduleAtFixedRate(task.getRunnable(), startTime, task.getIntervalDuration());
 			}
 			else {
 				scheduledTask.future =
-						this.taskScheduler.scheduleAtFixedRate(task.getRunnable(), task.getInterval());
+						this.taskScheduler.scheduleAtFixedRate(task.getRunnable(), task.getIntervalDuration());
 			}
 		}
 		else {
@@ -452,24 +561,25 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 	 * or on initialization of the scheduler.
 	 * @return a handle to the scheduled task, allowing to cancel it
 	 * (or {@code null} if processing a previously registered task)
-	 * @since 4.3
+	 * @since 5.0.2
 	 */
-	public ScheduledTask scheduleFixedDelayTask(IntervalTask task) {
+	public @Nullable ScheduledTask scheduleFixedDelayTask(FixedDelayTask task) {
 		ScheduledTask scheduledTask = this.unresolvedTasks.remove(task);
 		boolean newTask = false;
 		if (scheduledTask == null) {
-			scheduledTask = new ScheduledTask();
+			scheduledTask = new ScheduledTask(task);
 			newTask = true;
 		}
 		if (this.taskScheduler != null) {
-			if (task.getInitialDelay() > 0) {
-				Date startTime = new Date(System.currentTimeMillis() + task.getInitialDelay());
+			Duration initialDelay = task.getInitialDelayDuration();
+			if (!initialDelay.isNegative()) {
+				Instant startTime = this.taskScheduler.getClock().instant().plus(task.getInitialDelayDuration());
 				scheduledTask.future =
-						this.taskScheduler.scheduleWithFixedDelay(task.getRunnable(), startTime, task.getInterval());
+						this.taskScheduler.scheduleWithFixedDelay(task.getRunnable(), startTime, task.getIntervalDuration());
 			}
 			else {
 				scheduledTask.future =
-						this.taskScheduler.scheduleWithFixedDelay(task.getRunnable(), task.getInterval());
+						this.taskScheduler.scheduleWithFixedDelay(task.getRunnable(), task.getIntervalDuration());
 			}
 		}
 		else {
@@ -479,11 +589,49 @@ public class ScheduledTaskRegistrar implements InitializingBean, DisposableBean 
 		return (newTask ? scheduledTask : null);
 	}
 
+	/**
+	 * Schedule the specified one-time task, either right away if possible
+	 * or on initialization of the scheduler.
+	 * @return a handle to the scheduled task, allowing to cancel it
+	 * (or {@code null} if processing a previously registered task)
+	 * @since 6.1
+	 */
+	public @Nullable ScheduledTask scheduleOneTimeTask(OneTimeTask task) {
+		ScheduledTask scheduledTask = this.unresolvedTasks.remove(task);
+		boolean newTask = false;
+		if (scheduledTask == null) {
+			scheduledTask = new ScheduledTask(task);
+			newTask = true;
+		}
+		if (this.taskScheduler != null) {
+			Instant startTime = this.taskScheduler.getClock().instant().plus(task.getInitialDelayDuration());
+			scheduledTask.future = this.taskScheduler.schedule(task.getRunnable(), startTime);
+		}
+		else {
+			addOneTimeTask(task);
+			this.unresolvedTasks.put(task, scheduledTask);
+		}
+		return (newTask ? scheduledTask : null);
+	}
+
+
+	/**
+	 * Return all locally registered tasks that have been scheduled by this registrar.
+	 * @since 5.0.2
+	 * @see #addTriggerTask
+	 * @see #addCronTask
+	 * @see #addFixedRateTask
+	 * @see #addFixedDelayTask
+	 */
+	@Override
+	public Set<ScheduledTask> getScheduledTasks() {
+		return Collections.unmodifiableSet(this.scheduledTasks);
+	}
 
 	@Override
 	public void destroy() {
 		for (ScheduledTask task : this.scheduledTasks) {
-			task.cancel();
+			task.cancel(false);
 		}
 		if (this.localExecutor != null) {
 			this.localExecutor.shutdownNow();

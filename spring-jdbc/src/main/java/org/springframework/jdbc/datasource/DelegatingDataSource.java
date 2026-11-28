@@ -1,26 +1,20 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.datasource;
 
 import java.io.PrintWriter;
 import java.sql.Connection;
+import java.sql.ConnectionBuilder;
 import java.sql.SQLException;
+import java.sql.ShardingKeyBuilder;
 import java.util.logging.Logger;
+
 import javax.sql.DataSource;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.util.Assert;
@@ -39,7 +33,7 @@ import org.springframework.util.Assert;
  */
 public class DelegatingDataSource implements DataSource, InitializingBean {
 
-	private DataSource targetDataSource;
+	private @Nullable DataSource targetDataSource;
 
 
 	/**
@@ -61,16 +55,25 @@ public class DelegatingDataSource implements DataSource, InitializingBean {
 	/**
 	 * Set the target DataSource that this DataSource should delegate to.
 	 */
-	public void setTargetDataSource(DataSource targetDataSource) {
-		Assert.notNull(targetDataSource, "'targetDataSource' must not be null");
+	public void setTargetDataSource(@Nullable DataSource targetDataSource) {
 		this.targetDataSource = targetDataSource;
 	}
 
 	/**
 	 * Return the target DataSource that this DataSource should delegate to.
 	 */
-	public DataSource getTargetDataSource() {
+	public @Nullable DataSource getTargetDataSource() {
 		return this.targetDataSource;
+	}
+
+	/**
+	 * Obtain the target {@code DataSource} for actual use (never {@code null}).
+	 * @since 5.0
+	 */
+	protected DataSource obtainTargetDataSource() {
+		DataSource dataSource = getTargetDataSource();
+		Assert.state(dataSource != null, "No 'targetDataSource' set");
+		return dataSource;
 	}
 
 	@Override
@@ -83,38 +86,48 @@ public class DelegatingDataSource implements DataSource, InitializingBean {
 
 	@Override
 	public Connection getConnection() throws SQLException {
-		return getTargetDataSource().getConnection();
+		return obtainTargetDataSource().getConnection();
 	}
 
 	@Override
 	public Connection getConnection(String username, String password) throws SQLException {
-		return getTargetDataSource().getConnection(username, password);
+		return obtainTargetDataSource().getConnection(username, password);
 	}
 
 	@Override
-	public PrintWriter getLogWriter() throws SQLException {
-		return getTargetDataSource().getLogWriter();
+	public ConnectionBuilder createConnectionBuilder() throws SQLException {
+		return obtainTargetDataSource().createConnectionBuilder();
 	}
 
 	@Override
-	public void setLogWriter(PrintWriter out) throws SQLException {
-		getTargetDataSource().setLogWriter(out);
+	public ShardingKeyBuilder createShardingKeyBuilder() throws SQLException {
+		return obtainTargetDataSource().createShardingKeyBuilder();
 	}
 
 	@Override
 	public int getLoginTimeout() throws SQLException {
-		return getTargetDataSource().getLoginTimeout();
+		return obtainTargetDataSource().getLoginTimeout();
 	}
 
 	@Override
 	public void setLoginTimeout(int seconds) throws SQLException {
-		getTargetDataSource().setLoginTimeout(seconds);
+		obtainTargetDataSource().setLoginTimeout(seconds);
 	}
 
+	@Override
+	public PrintWriter getLogWriter() throws SQLException {
+		return obtainTargetDataSource().getLogWriter();
+	}
 
-	//---------------------------------------------------------------------
-	// Implementation of JDBC 4.0's Wrapper interface
-	//---------------------------------------------------------------------
+	@Override
+	public void setLogWriter(PrintWriter out) throws SQLException {
+		obtainTargetDataSource().setLogWriter(out);
+	}
+
+	@Override
+	public Logger getParentLogger() {
+		return Logger.getLogger(Logger.GLOBAL_LOGGER_NAME);
+	}
 
 	@Override
 	@SuppressWarnings("unchecked")
@@ -122,22 +135,12 @@ public class DelegatingDataSource implements DataSource, InitializingBean {
 		if (iface.isInstance(this)) {
 			return (T) this;
 		}
-		return getTargetDataSource().unwrap(iface);
+		return obtainTargetDataSource().unwrap(iface);
 	}
 
 	@Override
 	public boolean isWrapperFor(Class<?> iface) throws SQLException {
-		return (iface.isInstance(this) || getTargetDataSource().isWrapperFor(iface));
-	}
-
-
-	//---------------------------------------------------------------------
-	// Implementation of JDBC 4.1's getParentLogger method
-	//---------------------------------------------------------------------
-
-	@Override
-	public Logger getParentLogger() {
-		return Logger.getLogger(Logger.GLOBAL_LOGGER_NAME);
+		return (iface.isInstance(this) || obtainTargetDataSource().isWrapperFor(iface));
 	}
 
 }

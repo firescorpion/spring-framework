@@ -1,64 +1,51 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.support;
 
-import org.junit.Test;
+import java.util.Comparator;
 
-import org.springframework.util.comparator.CompoundComparator;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Unit tests for {@link PropertyComparator}
- *
- * @see org.springframework.util.comparator.ComparatorTests
+ * Tests for {@link PropertyComparator}.
  *
  * @author Keith Donald
  * @author Chris Beams
  */
-public class PropertyComparatorTests {
+@Deprecated(since = "7.0.3", forRemoval = true)
+@SuppressWarnings("removal")
+class PropertyComparatorTests {
 
 	@Test
-	public void testPropertyComparator() {
+	void propertyComparator() {
 		Dog dog = new Dog();
 		dog.setNickName("mace");
 
 		Dog dog2 = new Dog();
 		dog2.setNickName("biscy");
 
-		PropertyComparator c = new PropertyComparator("nickName", false, true);
-		assertTrue(c.compare(dog, dog2) > 0);
-		assertTrue(c.compare(dog, dog) == 0);
-		assertTrue(c.compare(dog2, dog) < 0);
+		PropertyComparator<Dog> c = new PropertyComparator<>("nickName", false, true);
+		assertThat(c.compare(dog, dog2)).isGreaterThan(0);
+		assertThat(c.compare(dog, dog)).isEqualTo(0);
+		assertThat(c.compare(dog2, dog)).isLessThan(0);
 	}
 
 	@Test
-	public void testPropertyComparatorNulls() {
+	void propertyComparatorNulls() {
 		Dog dog = new Dog();
 		Dog dog2 = new Dog();
-		PropertyComparator c = new PropertyComparator("nickName", false, true);
-		assertTrue(c.compare(dog, dog2) == 0);
+		PropertyComparator<Dog> c = new PropertyComparator<>("nickName", false, true);
+		assertThat(c.compare(dog, dog2)).isEqualTo(0);
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
-	public void testCompoundComparator() {
-		CompoundComparator<Dog> c = new CompoundComparator<>();
-		c.addComparator(new PropertyComparator("lastName", false, true));
+	void chainedComparators() {
+		Comparator<Dog> c = new PropertyComparator<>("lastName", false, true);
 
 		Dog dog1 = new Dog();
 		dog1.setFirstName("macy");
@@ -68,21 +55,20 @@ public class PropertyComparatorTests {
 		dog2.setFirstName("biscuit");
 		dog2.setLastName("grayspots");
 
-		assertTrue(c.compare(dog1, dog2) == 0);
+		assertThat(c.compare(dog1, dog2)).isEqualTo(0);
 
-		c.addComparator(new PropertyComparator("firstName", false, true));
-		assertTrue(c.compare(dog1, dog2) > 0);
+		c = c.thenComparing(new PropertyComparator<>("firstName", false, true));
+		assertThat(c.compare(dog1, dog2)).isGreaterThan(0);
 
 		dog2.setLastName("konikk dog");
-		assertTrue(c.compare(dog2, dog1) > 0);
+		assertThat(c.compare(dog2, dog1)).isGreaterThan(0);
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
-	public void testCompoundComparatorInvert() {
-		CompoundComparator<Dog> c = new CompoundComparator<>();
-		c.addComparator(new PropertyComparator("lastName", false, true));
-		c.addComparator(new PropertyComparator("firstName", false, true));
+	void chainedComparatorsReversed() {
+		Comparator<Dog> c = (new PropertyComparator<Dog>("lastName", false, true)).
+				thenComparing(new PropertyComparator<>("firstName", false, true));
+
 		Dog dog1 = new Dog();
 		dog1.setFirstName("macy");
 		dog1.setLastName("grayspots");
@@ -91,9 +77,9 @@ public class PropertyComparatorTests {
 		dog2.setFirstName("biscuit");
 		dog2.setLastName("grayspots");
 
-		assertTrue(c.compare(dog1, dog2) > 0);
-		c.invertOrder();
-		assertTrue(c.compare(dog1, dog2) < 0);
+		assertThat(c.compare(dog1, dog2)).isGreaterThan(0);
+		c = c.reversed();
+		assertThat(c.compare(dog1, dog2)).isLessThan(0);
 	}
 
 
@@ -105,11 +91,6 @@ public class PropertyComparatorTests {
 		private String firstName;
 
 		private String lastName;
-
-		@Override
-		public int compareTo(Object o) {
-			return nickName.compareTo(((Dog)o).nickName);
-		}
 
 		public String getNickName() {
 			return nickName;
@@ -133,6 +114,11 @@ public class PropertyComparatorTests {
 
 		public void setLastName(String lastName) {
 			this.lastName = lastName;
+		}
+
+		@Override
+		public int compareTo(Object o) {
+			return this.nickName.compareTo(((Dog) o).nickName);
 		}
 	}
 

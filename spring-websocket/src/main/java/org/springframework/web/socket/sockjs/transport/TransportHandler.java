@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.sockjs.transport;
@@ -42,6 +31,16 @@ public interface TransportHandler {
 	 * Return the transport type supported by this handler.
 	 */
 	TransportType getTransportType();
+
+	/**
+	 * Check whether the type of the given session matches the transport type
+	 * of this {@code TransportHandler} where session id and the transport type
+	 * are extracted from the SockJS URL.
+	 * @return {@code true} if the session matches (and would therefore get
+	 * accepted by {@link #handleRequest}), or {@code false} otherwise
+	 * @since 4.3.4
+	 */
+	boolean checkSessionType(SockJsSession session);
 
 	/**
 	 * Handle the given request and delegate messages to the provided

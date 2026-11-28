@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.factory.xml;
@@ -22,7 +11,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.util.Properties;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.FactoryBean;
@@ -35,38 +24,37 @@ import org.springframework.beans.factory.support.GenericBeanDefinition;
 import org.springframework.context.support.StaticApplicationContext;
 
 import static java.lang.String.format;
-import static org.junit.Assert.*;
-import static org.springframework.util.ClassUtils.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.springframework.util.ClassUtils.convertClassNameToResourcePath;
 
 /**
  * @author Mark Fisher
  * @author Juergen Hoeller
  * @author Chris Beams
  */
-public class QualifierAnnotationTests {
+class QualifierAnnotationTests {
 
 	private static final String CLASSNAME = QualifierAnnotationTests.class.getName();
+
 	private static final String CONFIG_LOCATION =
-		format("classpath:%s-context.xml", convertClassNameToResourcePath(CLASSNAME));
+			format("classpath:%s-context.xml", convertClassNameToResourcePath(CLASSNAME));
 
 
 	@Test
-	public void testNonQualifiedFieldFails() {
+	void nonQualifiedFieldFails() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
 		reader.loadBeanDefinitions(CONFIG_LOCATION);
 		context.registerSingleton("testBean", NonQualifiedTestBean.class);
-		try {
-			context.refresh();
-			fail("Should have thrown a BeanCreationException");
-		}
-		catch (BeanCreationException e) {
-			assertTrue(e.getMessage().contains("found 6"));
-		}
+
+		assertThatExceptionOfType(BeanCreationException.class)
+				.isThrownBy(context::refresh)
+				.withMessageContaining("found 6");
 	}
 
 	@Test
-	public void testQualifiedByValue() {
+	void qualifiedByValue() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
 		reader.loadBeanDefinitions(CONFIG_LOCATION);
@@ -74,11 +62,11 @@ public class QualifierAnnotationTests {
 		context.refresh();
 		QualifiedByValueTestBean testBean = (QualifiedByValueTestBean) context.getBean("testBean");
 		Person person = testBean.getLarry();
-		assertEquals("Larry", person.getName());
+		assertThat(person.getName()).isEqualTo("Larry");
 	}
 
 	@Test
-	public void testQualifiedByParentValue() {
+	void qualifiedByParentValue() {
 		StaticApplicationContext parent = new StaticApplicationContext();
 		GenericBeanDefinition parentLarry = new GenericBeanDefinition();
 		parentLarry.setBeanClass(Person.class);
@@ -99,11 +87,11 @@ public class QualifierAnnotationTests {
 		context.refresh();
 		QualifiedByParentValueTestBean testBean = (QualifiedByParentValueTestBean) context.getBean("testBean");
 		Person person = testBean.getLarry();
-		assertEquals("ParentLarry", person.getName());
+		assertThat(person.getName()).isEqualTo("ParentLarry");
 	}
 
 	@Test
-	public void testQualifiedByBeanName() {
+	void qualifiedByBeanName() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
 		reader.loadBeanDefinitions(CONFIG_LOCATION);
@@ -111,12 +99,13 @@ public class QualifierAnnotationTests {
 		context.refresh();
 		QualifiedByBeanNameTestBean testBean = (QualifiedByBeanNameTestBean) context.getBean("testBean");
 		Person person = testBean.getLarry();
-		assertEquals("LarryBean", person.getName());
-		assertTrue(testBean.myProps != null && testBean.myProps.isEmpty());
+		assertThat(person.getName()).isEqualTo("LarryBean");
+		assertThat(testBean.myProps).isNotNull();
+		assertThat(testBean.myProps).isEmpty();
 	}
 
 	@Test
-	public void testQualifiedByFieldName() {
+	void qualifiedByFieldName() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
 		reader.loadBeanDefinitions(CONFIG_LOCATION);
@@ -124,11 +113,11 @@ public class QualifierAnnotationTests {
 		context.refresh();
 		QualifiedByFieldNameTestBean testBean = (QualifiedByFieldNameTestBean) context.getBean("testBean");
 		Person person = testBean.getLarry();
-		assertEquals("LarryBean", person.getName());
+		assertThat(person.getName()).isEqualTo("LarryBean");
 	}
 
 	@Test
-	public void testQualifiedByParameterName() {
+	void qualifiedByParameterName() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
 		reader.loadBeanDefinitions(CONFIG_LOCATION);
@@ -136,11 +125,11 @@ public class QualifierAnnotationTests {
 		context.refresh();
 		QualifiedByParameterNameTestBean testBean = (QualifiedByParameterNameTestBean) context.getBean("testBean");
 		Person person = testBean.getLarry();
-		assertEquals("LarryBean", person.getName());
+		assertThat(person.getName()).isEqualTo("LarryBean");
 	}
 
 	@Test
-	public void testQualifiedByAlias() {
+	void qualifiedByAlias() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
 		reader.loadBeanDefinitions(CONFIG_LOCATION);
@@ -148,11 +137,11 @@ public class QualifierAnnotationTests {
 		context.refresh();
 		QualifiedByAliasTestBean testBean = (QualifiedByAliasTestBean) context.getBean("testBean");
 		Person person = testBean.getStooge();
-		assertEquals("LarryBean", person.getName());
+		assertThat(person.getName()).isEqualTo("LarryBean");
 	}
 
 	@Test
-	public void testQualifiedByAnnotation() {
+	void qualifiedByAnnotation() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
 		reader.loadBeanDefinitions(CONFIG_LOCATION);
@@ -160,11 +149,11 @@ public class QualifierAnnotationTests {
 		context.refresh();
 		QualifiedByAnnotationTestBean testBean = (QualifiedByAnnotationTestBean) context.getBean("testBean");
 		Person person = testBean.getLarry();
-		assertEquals("LarrySpecial", person.getName());
+		assertThat(person.getName()).isEqualTo("LarrySpecial");
 	}
 
 	@Test
-	public void testQualifiedByCustomValue() {
+	void qualifiedByCustomValue() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
 		reader.loadBeanDefinitions(CONFIG_LOCATION);
@@ -172,11 +161,11 @@ public class QualifierAnnotationTests {
 		context.refresh();
 		QualifiedByCustomValueTestBean testBean = (QualifiedByCustomValueTestBean) context.getBean("testBean");
 		Person person = testBean.getCurly();
-		assertEquals("Curly", person.getName());
+		assertThat(person.getName()).isEqualTo("Curly");
 	}
 
 	@Test
-	public void testQualifiedByAnnotationValue() {
+	void qualifiedByAnnotationValue() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
 		reader.loadBeanDefinitions(CONFIG_LOCATION);
@@ -184,26 +173,23 @@ public class QualifierAnnotationTests {
 		context.refresh();
 		QualifiedByAnnotationValueTestBean testBean = (QualifiedByAnnotationValueTestBean) context.getBean("testBean");
 		Person person = testBean.getLarry();
-		assertEquals("LarrySpecial", person.getName());
+		assertThat(person.getName()).isEqualTo("LarrySpecial");
 	}
 
 	@Test
-	public void testQualifiedByAttributesFailsWithoutCustomQualifierRegistered() {
+	void qualifiedByAttributesFailsWithoutCustomQualifierRegistered() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
 		reader.loadBeanDefinitions(CONFIG_LOCATION);
 		context.registerSingleton("testBean", QualifiedByAttributesTestBean.class);
-		try {
-			context.refresh();
-			fail("should have thrown a BeanCreationException");
-		}
-		catch (BeanCreationException e) {
-			assertTrue(e.getMessage().contains("found 6"));
-		}
+
+		assertThatExceptionOfType(BeanCreationException.class)
+				.isThrownBy(context::refresh)
+				.withMessageContaining("found 6");
 	}
 
 	@Test
-	public void testQualifiedByAttributesWithCustomQualifierRegistered() {
+	void qualifiedByAttributesWithCustomQualifierRegistered() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
 		reader.loadBeanDefinitions(CONFIG_LOCATION);
@@ -215,12 +201,12 @@ public class QualifierAnnotationTests {
 
 		MultiQualifierClient testBean = (MultiQualifierClient) context.getBean("testBean");
 
-		assertNotNull( testBean.factoryTheta);
-		assertNotNull( testBean.implTheta);
+		assertThat(testBean.factoryTheta).isNotNull();
+		assertThat(testBean.implTheta).isNotNull();
 	}
 
 	@Test
-	public void testInterfaceWithOneQualifiedFactoryAndOneQualifiedBean() {
+	void interfaceWithOneQualifiedFactoryAndOneQualifiedBean() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
 		reader.loadBeanDefinitions(CONFIG_LOCATION);

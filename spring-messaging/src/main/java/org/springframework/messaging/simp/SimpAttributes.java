@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.messaging.simp;
@@ -19,7 +8,7 @@ package org.springframework.messaging.simp;
 import java.util.Map;
 
 import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageHeaders;
@@ -28,23 +17,24 @@ import org.springframework.util.StringUtils;
 
 /**
  * A wrapper class for access to attributes associated with a SiMP session
- * (e.g. WebSocket session).
+ * (for example, WebSocket session).
  *
  * @author Rossen Stoyanchev
  * @since 4.1
  */
 public class SimpAttributes {
 
-	/** Key for the mutex session attribute */
+	/** Key for the mutex session attribute. */
 	public static final String SESSION_MUTEX_NAME = SimpAttributes.class.getName() + ".MUTEX";
 
-	/** Key set after the session is completed */
+	/** Key set after the session is completed. */
 	public static final String SESSION_COMPLETED_NAME = SimpAttributes.class.getName() + ".COMPLETED";
 
 	/** Prefix for the name of session attributes used to store destruction callbacks. */
-	public static final String DESTRUCTION_CALLBACK_NAME_PREFIX = SimpAttributes.class.getName() + ".DESTRUCTION_CALLBACK.";
+	public static final String DESTRUCTION_CALLBACK_NAME_PREFIX =
+			SimpAttributes.class.getName() + ".DESTRUCTION_CALLBACK.";
 
-	private static final Log logger = LogFactory.getLog(SimpAttributes.class);
+	private static final Log logger = SimpLogging.forLogName(SimpAttributes.class);
 
 
 	private final String sessionId;
@@ -70,7 +60,7 @@ public class SimpAttributes {
 	 * @param name the name of the attribute
 	 * @return the current attribute value, or {@code null} if not found
 	 */
-	public Object getAttribute(String name) {
+	public @Nullable Object getAttribute(String name) {
 		return this.attributes.get(name);
 	}
 
@@ -86,7 +76,7 @@ public class SimpAttributes {
 	/**
 	 * Remove the attribute of the given name, if it exists.
 	 * <p>Also removes the registered destruction callback for the specified
-	 * attribute, if any. However it <i>does not</i> execute</i> the callback.
+	 * attribute, if any. However it <i>does not</i> execute the callback.
 	 * It is assumed the removed object will continue to be used and destroyed
 	 * independently at the appropriate time.
 	 * @param name the name of the attribute
@@ -165,16 +155,16 @@ public class SimpAttributes {
 	}
 
 	private void executeDestructionCallbacks() {
-		for (Map.Entry<String, Object> entry : this.attributes.entrySet()) {
-			if (entry.getKey().startsWith(DESTRUCTION_CALLBACK_NAME_PREFIX)) {
+		this.attributes.forEach((key, value) -> {
+			if (key.startsWith(DESTRUCTION_CALLBACK_NAME_PREFIX)) {
 				try {
-					((Runnable) entry.getValue()).run();
+					((Runnable) value).run();
 				}
 				catch (Throwable ex) {
 					logger.error("Uncaught error in session attribute destruction callback", ex);
 				}
 			}
-		}
+		});
 	}
 
 

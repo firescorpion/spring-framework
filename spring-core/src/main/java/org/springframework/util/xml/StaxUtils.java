@@ -1,25 +1,19 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.util.xml;
 
+import java.io.InputStream;
 import java.util.List;
+import java.util.function.Supplier;
+
 import javax.xml.stream.XMLEventFactory;
 import javax.xml.stream.XMLEventReader;
 import javax.xml.stream.XMLEventWriter;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLResolver;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.stream.XMLStreamWriter;
@@ -29,21 +23,51 @@ import javax.xml.transform.Source;
 import javax.xml.transform.stax.StAXResult;
 import javax.xml.transform.stax.StAXSource;
 
+import org.jspecify.annotations.Nullable;
 import org.xml.sax.ContentHandler;
 import org.xml.sax.XMLReader;
 
 /**
- * Convenience methods for working with the StAX API. Partly historic due to JAXP 1.3 compatibility;
- * as of Spring 4.0, relying on JAXP 1.4 as included in JDK 1.6 and higher.
+ * Convenience methods for working with the StAX API. Partly historic due to JAXP 1.3
+ * compatibility; relying on JAXP 1.4 as included in JDK 1.6 and higher.
  *
- * <p>In particular, methods for using StAX ({@code javax.xml.stream}) in combination with the TrAX API
- * ({@code javax.xml.transform}), and converting StAX readers/writers into SAX readers/handlers and vice-versa.
+ * <p>In particular, methods for using StAX ({@code javax.xml.stream}) in combination with
+ * the TrAX API ({@code javax.xml.transform}), and converting StAX readers/writers into SAX
+ * readers/handlers and vice-versa.
  *
  * @author Arjen Poutsma
  * @author Juergen Hoeller
  * @since 3.0
  */
 public abstract class StaxUtils {
+
+	private static final XMLResolver NO_OP_XML_RESOLVER =
+			(publicID, systemID, base, ns) -> InputStream.nullInputStream();
+
+
+	/**
+	 * Create an {@link XMLInputFactory} with Spring's defensive setup,
+	 * i.e. no support for the resolution of DTDs and external entities.
+	 * @return a new defensively initialized input factory instance to use
+	 * @since 5.0
+	 */
+	public static XMLInputFactory createDefensiveInputFactory() {
+		return createDefensiveInputFactory(XMLInputFactory::newInstance);
+	}
+
+	/**
+	 * Variant of {@link #createDefensiveInputFactory()} with a custom instance.
+	 * @param instanceSupplier supplier for the input factory instance
+	 * @return a new defensively initialized input factory instance to use
+	 * @since 5.0.12
+	 */
+	public static <T extends XMLInputFactory> T createDefensiveInputFactory(Supplier<T> instanceSupplier) {
+		T inputFactory = instanceSupplier.get();
+		inputFactory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+		inputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+		inputFactory.setXMLResolver(NO_OP_XML_RESOLVER);
+		return inputFactory;
+	}
 
 	/**
 	 * Create a JAXP 1.4 {@link StAXSource} for the given {@link XMLStreamReader}.
@@ -55,7 +79,7 @@ public abstract class StaxUtils {
 	}
 
 	/**
-	 * Create a JAXP 1.4 a {@link StAXSource} for the given {@link XMLEventReader}.
+	 * Create a JAXP 1.4 {@link StAXSource} for the given {@link XMLEventReader}.
 	 * @param eventReader the StAX event reader
 	 * @return a source wrapping the {@code eventReader}
 	 */
@@ -98,12 +122,12 @@ public abstract class StaxUtils {
 	 * @throws IllegalArgumentException if {@code source} isn't a JAXP 1.4 {@link StAXSource}
 	 * or custom StAX Source
 	 */
-	public static XMLStreamReader getXMLStreamReader(Source source) {
-		if (source instanceof StAXSource) {
-			return ((StAXSource) source).getXMLStreamReader();
+	public static @Nullable XMLStreamReader getXMLStreamReader(Source source) {
+		if (source instanceof StAXSource stAXSource) {
+			return stAXSource.getXMLStreamReader();
 		}
-		else if (source instanceof StaxSource) {
-			return ((StaxSource) source).getXMLStreamReader();
+		else if (source instanceof StaxSource staxSource) {
+			return staxSource.getXMLStreamReader();
 		}
 		else {
 			throw new IllegalArgumentException("Source '" + source + "' is neither StaxSource nor StAXSource");
@@ -117,12 +141,12 @@ public abstract class StaxUtils {
 	 * @throws IllegalArgumentException if {@code source} isn't a JAXP 1.4 {@link StAXSource}
 	 * or custom StAX Source
 	 */
-	public static XMLEventReader getXMLEventReader(Source source) {
-		if (source instanceof StAXSource) {
-			return ((StAXSource) source).getXMLEventReader();
+	public static @Nullable XMLEventReader getXMLEventReader(Source source) {
+		if (source instanceof StAXSource stAXSource) {
+			return stAXSource.getXMLEventReader();
 		}
-		else if (source instanceof StaxSource) {
-			return ((StaxSource) source).getXMLEventReader();
+		else if (source instanceof StaxSource staxSource) {
+			return staxSource.getXMLEventReader();
 		}
 		else {
 			throw new IllegalArgumentException("Source '" + source + "' is neither StaxSource nor StAXSource");
@@ -182,12 +206,12 @@ public abstract class StaxUtils {
 	 * @throws IllegalArgumentException if {@code source} isn't a JAXP 1.4 {@link StAXResult}
 	 * or custom StAX Result
 	 */
-	public static XMLStreamWriter getXMLStreamWriter(Result result) {
-		if (result instanceof StAXResult) {
-			return ((StAXResult) result).getXMLStreamWriter();
+	public static @Nullable XMLStreamWriter getXMLStreamWriter(Result result) {
+		if (result instanceof StAXResult stAXResult) {
+			return stAXResult.getXMLStreamWriter();
 		}
-		else if (result instanceof StaxResult) {
-			return ((StaxResult) result).getXMLStreamWriter();
+		else if (result instanceof StaxResult staxResult) {
+			return staxResult.getXMLStreamWriter();
 		}
 		else {
 			throw new IllegalArgumentException("Result '" + result + "' is neither StaxResult nor StAXResult");
@@ -201,12 +225,12 @@ public abstract class StaxUtils {
 	 * @throws IllegalArgumentException if {@code source} isn't a JAXP 1.4 {@link StAXResult}
 	 * or custom StAX Result
 	 */
-	public static XMLEventWriter getXMLEventWriter(Result result) {
-		if (result instanceof StAXResult) {
-			return ((StAXResult) result).getXMLEventWriter();
+	public static @Nullable XMLEventWriter getXMLEventWriter(Result result) {
+		if (result instanceof StAXResult stAXResult) {
+			return stAXResult.getXMLEventWriter();
 		}
-		else if (result instanceof StaxResult) {
-			return ((StaxResult) result).getXMLEventWriter();
+		else if (result instanceof StaxResult staxResult) {
+			return staxResult.getXMLEventWriter();
 		}
 		else {
 			throw new IllegalArgumentException("Result '" + result + "' is neither StaxResult nor StAXResult");
@@ -215,7 +239,7 @@ public abstract class StaxUtils {
 
 	/**
 	 * Create a {@link XMLEventReader} from the given list of {@link XMLEvent}.
-	 * @param events the list of {@link XMLEvent}s.
+	 * @param events the list of {@link XMLEvent XMLEvents}.
 	 * @return an {@code XMLEventReader} that reads from the given events
 	 * @since 5.0
 	 */

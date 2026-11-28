@@ -1,26 +1,17 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.sockjs.support;
 
 import java.io.IOException;
-import javax.servlet.ServletContext;
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.context.Lifecycle;
 import org.springframework.http.server.ServerHttpRequest;
@@ -56,7 +47,7 @@ public class SockJsHttpRequestHandler
 
 	private final WebSocketHandler webSocketHandler;
 
-	private volatile boolean running = false;
+	private volatile boolean running;
 
 
 	/**
@@ -89,8 +80,8 @@ public class SockJsHttpRequestHandler
 
 	@Override
 	public void setServletContext(ServletContext servletContext) {
-		if (this.sockJsService instanceof ServletContextAware) {
-			((ServletContextAware) this.sockJsService).setServletContext(servletContext);
+		if (this.sockJsService instanceof ServletContextAware servletContextAware) {
+			servletContextAware.setServletContext(servletContext);
 		}
 	}
 
@@ -99,8 +90,8 @@ public class SockJsHttpRequestHandler
 	public void start() {
 		if (!isRunning()) {
 			this.running = true;
-			if (this.sockJsService instanceof Lifecycle) {
-				((Lifecycle) this.sockJsService).start();
+			if (this.sockJsService instanceof Lifecycle lifecycle) {
+				lifecycle.start();
 			}
 		}
 	}
@@ -109,8 +100,8 @@ public class SockJsHttpRequestHandler
 	public void stop() {
 		if (isRunning()) {
 			this.running = false;
-			if (this.sockJsService instanceof Lifecycle) {
-				((Lifecycle) this.sockJsService).stop();
+			if (this.sockJsService instanceof Lifecycle lifecycle) {
+				lifecycle.stop();
 			}
 		}
 	}
@@ -131,7 +122,7 @@ public class SockJsHttpRequestHandler
 		try {
 			this.sockJsService.handleRequest(request, response, getSockJsPath(servletRequest), this.webSocketHandler);
 		}
-		catch (Throwable ex) {
+		catch (Exception ex) {
 			throw new SockJsException("Uncaught failure in SockJS request, uri=" + request.getURI(), ex);
 		}
 	}
@@ -143,9 +134,9 @@ public class SockJsHttpRequestHandler
 	}
 
 	@Override
-	public CorsConfiguration getCorsConfiguration(HttpServletRequest request) {
-		if (this.sockJsService instanceof CorsConfigurationSource) {
-			return ((CorsConfigurationSource) this.sockJsService).getCorsConfiguration(request);
+	public @Nullable CorsConfiguration getCorsConfiguration(HttpServletRequest request) {
+		if (this.sockJsService instanceof CorsConfigurationSource ccs) {
+			return ccs.getCorsConfiguration(request);
 		}
 		return null;
 	}

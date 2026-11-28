@@ -1,111 +1,94 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.mock.web;
 
 import java.io.IOException;
-import javax.servlet.Filter;
-import javax.servlet.FilterChain;
-import javax.servlet.FilterConfig;
-import javax.servlet.Servlet;
-import javax.servlet.ServletException;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
 
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.FilterConfig;
+import jakarta.servlet.Servlet;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.hamcrest.Matchers.*;
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
  * Test fixture for {@link MockFilterChain}.
  *
  * @author Rob Winch
  */
-public class MockFilterChainTests {
+class MockFilterChainTests {
 
 	private ServletRequest request;
 
 	private ServletResponse response;
 
-	@Before
-	public void setup() {
+	@BeforeEach
+	void setup() {
 		this.request = new MockHttpServletRequest();
 		this.response = new MockHttpServletResponse();
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	public void constructorNullServlet() {
-		new MockFilterChain((Servlet) null);
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void constructorNullFilter() {
-		new MockFilterChain(mock(Servlet.class), (Filter) null);
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void doFilterNullRequest() throws Exception {
-		MockFilterChain chain = new MockFilterChain();
-		chain.doFilter(null, this.response);
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void doFilterNullResponse() throws Exception {
-		MockFilterChain chain = new MockFilterChain();
-		chain.doFilter(this.request, null);
+	@Test
+	void constructorNullServlet() {
+		assertThatIllegalArgumentException().isThrownBy(() -> new MockFilterChain(null));
 	}
 
 	@Test
-	public void doFilterEmptyChain() throws Exception {
+	void constructorNullFilter() {
+		assertThatIllegalArgumentException().isThrownBy(() -> new MockFilterChain(mock(), (Filter) null));
+	}
+
+	@Test
+	void doFilterNullRequest() {
+		MockFilterChain chain = new MockFilterChain();
+		assertThatIllegalArgumentException().isThrownBy(() -> chain.doFilter(null, this.response));
+	}
+
+	@Test
+	void doFilterNullResponse() {
+		MockFilterChain chain = new MockFilterChain();
+		assertThatIllegalArgumentException().isThrownBy(() -> chain.doFilter(this.request, null));
+	}
+
+	@Test
+	void doFilterEmptyChain() throws Exception {
 		MockFilterChain chain = new MockFilterChain();
 		chain.doFilter(this.request, this.response);
 
-		assertThat(chain.getRequest(), is(request));
-		assertThat(chain.getResponse(), is(response));
+		assertThat(chain.getRequest()).isEqualTo(request);
+		assertThat(chain.getResponse()).isEqualTo(response);
 
-		try {
-			chain.doFilter(this.request, this.response);
-			fail("Expected Exception");
-		}
-		catch (IllegalStateException ex) {
-			assertEquals("This FilterChain has already been called!", ex.getMessage());
-		}
+		assertThatIllegalStateException()
+			.isThrownBy(() -> chain.doFilter(this.request, this.response))
+			.withMessage("This FilterChain has already been called!");
 	}
 
 	@Test
-	public void doFilterWithServlet() throws Exception {
-		Servlet servlet = mock(Servlet.class);
+	void doFilterWithServlet() throws Exception {
+		Servlet servlet = mock();
 		MockFilterChain chain = new MockFilterChain(servlet);
 		chain.doFilter(this.request, this.response);
 		verify(servlet).service(this.request, this.response);
-		try {
-			chain.doFilter(this.request, this.response);
-			fail("Expected Exception");
-		}
-		catch (IllegalStateException ex) {
-			assertEquals("This FilterChain has already been called!", ex.getMessage());
-		}
+		assertThatIllegalStateException()
+			.isThrownBy(() -> chain.doFilter(this.request, this.response))
+			.withMessage("This FilterChain has already been called!");
 	}
 
 	@Test
-	public void doFilterWithServletAndFilters() throws Exception {
-		Servlet servlet = mock(Servlet.class);
+	void doFilterWithServletAndFilters() throws Exception {
+		Servlet servlet = mock();
 
 		MockFilter filter2 = new MockFilter(servlet);
 		MockFilter filter1 = new MockFilter(null);
@@ -113,18 +96,14 @@ public class MockFilterChainTests {
 
 		chain.doFilter(this.request, this.response);
 
-		assertTrue(filter1.invoked);
-		assertTrue(filter2.invoked);
+		assertThat(filter1.invoked).isTrue();
+		assertThat(filter2.invoked).isTrue();
 
 		verify(servlet).service(this.request, this.response);
 
-		try {
-			chain.doFilter(this.request, this.response);
-			fail("Expected Exception");
-		}
-		catch (IllegalStateException ex) {
-			assertEquals("This FilterChain has already been called!", ex.getMessage());
-		}
+		assertThatIllegalStateException()
+			.isThrownBy(() -> chain.doFilter(this.request, this.response))
+			.withMessage("This FilterChain has already been called!");
 	}
 
 
@@ -153,7 +132,7 @@ public class MockFilterChainTests {
 		}
 
 		@Override
-		public void init(FilterConfig filterConfig) throws ServletException {
+		public void init(FilterConfig filterConfig) {
 		}
 
 		@Override

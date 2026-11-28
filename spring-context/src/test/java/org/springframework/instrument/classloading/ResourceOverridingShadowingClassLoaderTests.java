@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.instrument.classloading;
@@ -19,16 +8,16 @@ package org.springframework.instrument.classloading;
 import java.io.IOException;
 import java.util.Enumeration;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Rod Johnson
  * @author Chris Beams
  * @since 2.0
  */
-public class ResourceOverridingShadowingClassLoaderTests {
+class ResourceOverridingShadowingClassLoaderTests {
 
 	private static final String EXISTING_RESOURCE = "org/springframework/instrument/classloading/testResource.xml";
 
@@ -38,43 +27,43 @@ public class ResourceOverridingShadowingClassLoaderTests {
 
 
 	@Test
-	public void testFindsExistingResourceWithGetResourceAndNoOverrides() {
-		assertNotNull(thisClassLoader.getResource(EXISTING_RESOURCE));
-		assertNotNull(overridingLoader.getResource(EXISTING_RESOURCE));
+	void findsExistingResourceWithGetResourceAndNoOverrides() {
+		assertThat(thisClassLoader.getResource(EXISTING_RESOURCE)).isNotNull();
+		assertThat(overridingLoader.getResource(EXISTING_RESOURCE)).isNotNull();
 	}
 
 	@Test
-	public void testDoesNotFindExistingResourceWithGetResourceAndNullOverride() {
-		assertNotNull(thisClassLoader.getResource(EXISTING_RESOURCE));
+	void doesNotFindExistingResourceWithGetResourceAndNullOverride() {
+		assertThat(thisClassLoader.getResource(EXISTING_RESOURCE)).isNotNull();
 		overridingLoader.override(EXISTING_RESOURCE, null);
-		assertNull(overridingLoader.getResource(EXISTING_RESOURCE));
+		assertThat(overridingLoader.getResource(EXISTING_RESOURCE)).isNull();
 	}
 
 	@Test
-	public void testFindsExistingResourceWithGetResourceAsStreamAndNoOverrides() {
-		assertNotNull(thisClassLoader.getResourceAsStream(EXISTING_RESOURCE));
-		assertNotNull(overridingLoader.getResourceAsStream(EXISTING_RESOURCE));
+	void findsExistingResourceWithGetResourceAsStreamAndNoOverrides() {
+		assertThat(thisClassLoader.getResourceAsStream(EXISTING_RESOURCE)).isNotNull();
+		assertThat(overridingLoader.getResourceAsStream(EXISTING_RESOURCE)).isNotNull();
 	}
 
 	@Test
-	public void testDoesNotFindExistingResourceWithGetResourceAsStreamAndNullOverride() {
-		assertNotNull(thisClassLoader.getResourceAsStream(EXISTING_RESOURCE));
+	void doesNotFindExistingResourceWithGetResourceAsStreamAndNullOverride() {
+		assertThat(thisClassLoader.getResourceAsStream(EXISTING_RESOURCE)).isNotNull();
 		overridingLoader.override(EXISTING_RESOURCE, null);
-		assertNull(overridingLoader.getResourceAsStream(EXISTING_RESOURCE));
+		assertThat(overridingLoader.getResourceAsStream(EXISTING_RESOURCE)).isNull();
 	}
 
 	@Test
-	public void testFindsExistingResourceWithGetResourcesAndNoOverrides() throws IOException {
-		assertNotNull(thisClassLoader.getResources(EXISTING_RESOURCE));
-		assertNotNull(overridingLoader.getResources(EXISTING_RESOURCE));
-		assertEquals(1, countElements(overridingLoader.getResources(EXISTING_RESOURCE)));
+	void findsExistingResourceWithGetResourcesAndNoOverrides() throws IOException {
+		assertThat(thisClassLoader.getResources(EXISTING_RESOURCE)).isNotNull();
+		assertThat(overridingLoader.getResources(EXISTING_RESOURCE)).isNotNull();
+		assertThat(countElements(overridingLoader.getResources(EXISTING_RESOURCE))).isEqualTo(1);
 	}
 
 	@Test
-	public void testDoesNotFindExistingResourceWithGetResourcesAndNullOverride() throws IOException {
-		assertNotNull(thisClassLoader.getResources(EXISTING_RESOURCE));
+	void doesNotFindExistingResourceWithGetResourcesAndNullOverride() throws IOException {
+		assertThat(thisClassLoader.getResources(EXISTING_RESOURCE)).isNotNull();
 		overridingLoader.override(EXISTING_RESOURCE, null);
-		assertEquals(0, countElements(overridingLoader.getResources(EXISTING_RESOURCE)));
+		assertThat(countElements(overridingLoader.getResources(EXISTING_RESOURCE))).isEqualTo(0);
 	}
 
 	private int countElements(Enumeration<?> e) {

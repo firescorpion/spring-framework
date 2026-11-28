@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.aop.aspectj;
@@ -19,16 +8,17 @@ package org.springframework.aop.aspectj;
 import java.lang.reflect.Method;
 import java.util.Map;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.aop.MethodBeforeAdvice;
 import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.FactoryBean;
+import org.springframework.beans.testfixture.beans.ITestBean;
 import org.springframework.context.support.ClassPathXmlApplicationContext;
-import org.springframework.tests.sample.beans.ITestBean;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Test for correct application of the bean() PCD for XML-based AspectJ aspects.
@@ -37,7 +27,7 @@ import static org.junit.Assert.*;
  * @author Juergen Hoeller
  * @author Chris Beams
  */
-public class BeanNamePointcutTests {
+class BeanNamePointcutTests {
 
 	private ITestBean testBean1;
 	private ITestBean testBean2;
@@ -53,8 +43,8 @@ public class BeanNamePointcutTests {
 	private ClassPathXmlApplicationContext ctx;
 
 
-	@Before
-	public void setUp() {
+	@BeforeEach
+	void setup() {
 		ctx = new ClassPathXmlApplicationContext(getClass().getSimpleName() + ".xml", getClass());
 		testBean1 = (ITestBean) ctx.getBean("testBean1");
 		testBean2 = (ITestBean) ctx.getBean("testBean2");
@@ -73,54 +63,54 @@ public class BeanNamePointcutTests {
 	// We don't need to test all combination of pointcuts due to BeanNamePointcutMatchingTests
 
 	@Test
-	public void testMatchingBeanName() {
-		assertTrue("Matching bean must be advised (proxied)", this.testBean1 instanceof Advised);
+	void matchingBeanName() {
+		assertThat(this.testBean1).as("Matching bean must be advised (proxied)").isInstanceOf(Advised.class);
 		// Call two methods to test for SPR-3953-like condition
 		this.testBean1.setAge(20);
 		this.testBean1.setName("");
-		assertEquals("Advice not executed: must have been", 2, this.counterAspect.getCount());
+		assertThat(this.counterAspect.getCount()).as("Advice not executed: must have been").isEqualTo(2);
 	}
 
 	@Test
-	public void testNonMatchingBeanName() {
-		assertFalse("Non-matching bean must *not* be advised (proxied)", this.testBean2 instanceof Advised);
+	void nonMatchingBeanName() {
+		assertThat(this.testBean2).as("Non-matching bean must *not* be advised (proxied)").isNotInstanceOf(Advised.class);
 		this.testBean2.setAge(20);
-		assertEquals("Advice must *not* have been executed", 0, this.counterAspect.getCount());
+		assertThat(this.counterAspect.getCount()).as("Advice must *not* have been executed").isEqualTo(0);
 	}
 
 	@Test
-	public void testNonMatchingNestedBeanName() {
-		assertFalse("Non-matching bean must *not* be advised (proxied)", this.testBeanContainingNestedBean.getDoctor() instanceof Advised);
+	void nonMatchingNestedBeanName() {
+		assertThat(this.testBeanContainingNestedBean.getDoctor()).as("Non-matching bean must *not* be advised (proxied)").isNotInstanceOf(Advised.class);
 	}
 
 	@Test
-	public void testMatchingFactoryBeanObject() {
-		assertTrue("Matching bean must be advised (proxied)", this.testFactoryBean1 instanceof Advised);
-		assertEquals("myValue", this.testFactoryBean1.get("myKey"));
-		assertEquals("myValue", this.testFactoryBean1.get("myKey"));
-		assertEquals("Advice not executed: must have been", 2, this.counterAspect.getCount());
+	void matchingFactoryBeanObject() {
+		assertThat(this.testFactoryBean1).as("Matching bean must be advised (proxied)").isInstanceOf(Advised.class);
+		assertThat(this.testFactoryBean1.get("myKey")).isEqualTo("myValue");
+		assertThat(this.testFactoryBean1.get("myKey")).isEqualTo("myValue");
+		assertThat(this.counterAspect.getCount()).as("Advice not executed: must have been").isEqualTo(2);
 		FactoryBean<?> fb = (FactoryBean<?>) ctx.getBean("&testFactoryBean1");
-		assertTrue("FactoryBean itself must *not* be advised", !(fb instanceof Advised));
+		assertThat(fb).as("FactoryBean itself must *not* be advised").isNotInstanceOf(Advised.class);
 	}
 
 	@Test
-	public void testMatchingFactoryBeanItself() {
-		assertTrue("Matching bean must *not* be advised (proxied)", !(this.testFactoryBean2 instanceof Advised));
+	void matchingFactoryBeanItself() {
+		assertThat(this.testFactoryBean2).as("Matching bean must *not* be advised (proxied)").isNotInstanceOf(Advised.class);
 		FactoryBean<?> fb = (FactoryBean<?>) ctx.getBean("&testFactoryBean2");
-		assertTrue("FactoryBean itself must be advised", fb instanceof Advised);
-		assertTrue(Map.class.isAssignableFrom(fb.getObjectType()));
-		assertTrue(Map.class.isAssignableFrom(fb.getObjectType()));
-		assertEquals("Advice not executed: must have been", 2, this.counterAspect.getCount());
+		assertThat(fb).as("FactoryBean itself must be advised").isInstanceOf(Advised.class);
+		assertThat(Map.class.isAssignableFrom(fb.getObjectType())).isTrue();
+		assertThat(Map.class.isAssignableFrom(fb.getObjectType())).isTrue();
+		assertThat(this.counterAspect.getCount()).as("Advice not executed: must have been").isEqualTo(2);
 	}
 
 	@Test
-	public void testPointcutAdvisorCombination() {
-		assertTrue("Matching bean must be advised (proxied)", this.interceptThis instanceof Advised);
-		assertFalse("Non-matching bean must *not* be advised (proxied)", this.dontInterceptThis instanceof Advised);
+	void pointcutAdvisorCombination() {
+		assertThat(this.interceptThis).as("Matching bean must be advised (proxied)").isInstanceOf(Advised.class);
+		assertThat(this.dontInterceptThis).as("Non-matching bean must *not* be advised (proxied)").isNotInstanceOf(Advised.class);
 		interceptThis.setAge(20);
-		assertEquals(1, testInterceptor.interceptionCount);
+		assertThat(testInterceptor.interceptionCount).isEqualTo(1);
 		dontInterceptThis.setAge(20);
-		assertEquals(1, testInterceptor.interceptionCount);
+		assertThat(testInterceptor.interceptionCount).isEqualTo(1);
 	}
 
 
@@ -129,7 +119,7 @@ public class BeanNamePointcutTests {
 		private int interceptionCount;
 
 		@Override
-		public void before(Method method, Object[] args, Object target) throws Throwable {
+		public void before(Method method, Object[] args, @Nullable Object target) {
 			interceptionCount++;
 		}
 	}

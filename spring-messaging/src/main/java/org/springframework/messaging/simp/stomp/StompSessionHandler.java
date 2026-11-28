@@ -1,20 +1,11 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.messaging.simp.stomp;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * A contract for client STOMP session lifecycle events including a callback
@@ -52,8 +43,8 @@ public interface StompSessionHandler extends StompFrameHandler {
 	 * @param payload the raw payload
 	 * @param exception the exception
 	 */
-	void handleException(StompSession session, StompCommand command, StompHeaders headers,
-			byte[] payload, Throwable exception);
+	void handleException(StompSession session, @Nullable StompCommand command,
+			StompHeaders headers, byte[] payload, Throwable exception);
 
 	/**
 	 * Handle a low level transport error which could be an I/O error or a

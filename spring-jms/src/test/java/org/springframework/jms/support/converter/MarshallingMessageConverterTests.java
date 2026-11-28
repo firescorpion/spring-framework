@@ -1,60 +1,45 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.support.converter;
 
-import javax.jms.BytesMessage;
-import javax.jms.Session;
-import javax.jms.TextMessage;
 import javax.xml.transform.Result;
 import javax.xml.transform.Source;
 
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.jms.BytesMessage;
+import jakarta.jms.Session;
+import jakarta.jms.TextMessage;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.oxm.Marshaller;
 import org.springframework.oxm.Unmarshaller;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
  * @author Arjen Poutsma
  */
-public class MarshallingMessageConverterTests {
+class MarshallingMessageConverterTests {
 
-	private MarshallingMessageConverter converter;
+	private Marshaller marshallerMock = mock();
 
-	private Marshaller marshallerMock;
+	private Unmarshaller unmarshallerMock = mock();
 
-	private Unmarshaller unmarshallerMock;
+	private Session sessionMock = mock();
 
-	private Session sessionMock;
+	private MarshallingMessageConverter converter = new MarshallingMessageConverter(marshallerMock, unmarshallerMock);
 
-	@Before
-	public void setUp() throws Exception {
-		marshallerMock = mock(Marshaller.class);
-		unmarshallerMock = mock(Unmarshaller.class);
-		sessionMock = mock(Session.class);
-		converter = new MarshallingMessageConverter(marshallerMock, unmarshallerMock);
-	}
 
 	@Test
-	public void toBytesMessage() throws Exception {
-		BytesMessage bytesMessageMock = mock(BytesMessage.class);
+	void toBytesMessage() throws Exception {
+		BytesMessage bytesMessageMock = mock();
 		Object toBeMarshalled = new Object();
 		given(sessionMock.createBytesMessage()).willReturn(bytesMessageMock);
 
@@ -65,8 +50,8 @@ public class MarshallingMessageConverterTests {
 	}
 
 	@Test
-	public void fromBytesMessage() throws Exception {
-		BytesMessage bytesMessageMock = mock(BytesMessage.class);
+	void fromBytesMessage() throws Exception {
+		BytesMessage bytesMessageMock = mock();
 		Object unmarshalled = new Object();
 
 		given(bytesMessageMock.getBodyLength()).willReturn(10L);
@@ -74,13 +59,13 @@ public class MarshallingMessageConverterTests {
 		given(unmarshallerMock.unmarshal(isA(Source.class))).willReturn(unmarshalled);
 
 		Object result = converter.fromMessage(bytesMessageMock);
-		assertEquals("Invalid result", result, unmarshalled);
+		assertThat(unmarshalled).as("Invalid result").isEqualTo(result);
 	}
 
 	@Test
-	public void toTextMessage() throws Exception {
+	void toTextMessage() throws Exception {
 		converter.setTargetType(MessageType.TEXT);
-		TextMessage textMessageMock = mock(TextMessage.class);
+		TextMessage textMessageMock = mock();
 		Object toBeMarshalled = new Object();
 
 		given(sessionMock.createTextMessage(isA(String.class))).willReturn(textMessageMock);
@@ -91,8 +76,8 @@ public class MarshallingMessageConverterTests {
 	}
 
 	@Test
-	public void fromTextMessage() throws Exception {
-		TextMessage textMessageMock = mock(TextMessage.class);
+	void fromTextMessage() throws Exception {
+		TextMessage textMessageMock = mock();
 		Object unmarshalled = new Object();
 
 		String text = "foo";
@@ -100,6 +85,7 @@ public class MarshallingMessageConverterTests {
 		given(unmarshallerMock.unmarshal(isA(Source.class))).willReturn(unmarshalled);
 
 		Object result = converter.fromMessage(textMessageMock);
-		assertEquals("Invalid result", result, unmarshalled);
+		assertThat(unmarshalled).as("Invalid result").isEqualTo(result);
 	}
+
 }

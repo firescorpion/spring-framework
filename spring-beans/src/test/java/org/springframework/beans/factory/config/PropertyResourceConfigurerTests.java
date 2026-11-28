@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.factory.config;
@@ -23,11 +12,10 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.prefs.AbstractPreferences;
-import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 import java.util.prefs.PreferencesFactory;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.MutablePropertyValues;
 import org.springframework.beans.factory.BeanDefinitionStoreException;
@@ -39,16 +27,18 @@ import org.springframework.beans.factory.support.ManagedList;
 import org.springframework.beans.factory.support.ManagedMap;
 import org.springframework.beans.factory.support.ManagedSet;
 import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.beans.testfixture.beans.IndexedTestBean;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.core.io.Resource;
-import org.springframework.tests.sample.beans.IndexedTestBean;
-import org.springframework.tests.sample.beans.TestBean;
+import org.springframework.util.StringUtils;
 
-import static org.junit.Assert.*;
-import static org.springframework.beans.factory.support.BeanDefinitionBuilder.*;
-import static org.springframework.tests.TestResourceUtils.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.springframework.beans.factory.support.BeanDefinitionBuilder.genericBeanDefinition;
+import static org.springframework.core.testfixture.io.ResourceTestUtils.qualifiedResource;
 
 /**
- * Unit tests for various {@link PropertyResourceConfigurer} implementations including:
+ * Tests for various {@link PropertyResourceConfigurer} implementations including:
  * {@link PropertyPlaceholderConfigurer}, {@link PropertyOverrideConfigurer} and
  * {@link PreferencesPlaceholderConfigurer}.
  *
@@ -58,7 +48,8 @@ import static org.springframework.tests.TestResourceUtils.*;
  * @since 02.10.2003
  * @see PropertyPlaceholderConfigurerTests
  */
-public class PropertyResourceConfigurerTests {
+@SuppressWarnings({"deprecation", "removal"})
+class PropertyResourceConfigurerTests {
 
 	static {
 		System.setProperty("java.util.prefs.PreferencesFactory", MockPreferencesFactory.class.getName());
@@ -73,7 +64,7 @@ public class PropertyResourceConfigurerTests {
 
 
 	@Test
-	public void testPropertyOverrideConfigurer() {
+	void propertyOverrideConfigurer() {
 		BeanDefinition def1 = BeanDefinitionBuilder.genericBeanDefinition(TestBean.class).getBeanDefinition();
 		factory.registerBeanDefinition("tb1", def1);
 
@@ -106,14 +97,14 @@ public class PropertyResourceConfigurerTests {
 		TestBean tb1 = (TestBean) factory.getBean("tb1");
 		TestBean tb2 = (TestBean) factory.getBean("tb2");
 
-		assertEquals(99, tb1.getAge());
-		assertEquals(99, tb2.getAge());
-		assertEquals(null, tb1.getName());
-		assertEquals("test", tb2.getName());
+		assertThat(tb1.getAge()).isEqualTo(99);
+		assertThat(tb2.getAge()).isEqualTo(99);
+		assertThat(tb1.getName()).isNull();
+		assertThat(tb2.getName()).isEqualTo("test");
 	}
 
 	@Test
-	public void testPropertyOverrideConfigurerWithNestedProperty() {
+	void propertyOverrideConfigurerWithNestedProperty() {
 		BeanDefinition def = BeanDefinitionBuilder.genericBeanDefinition(IndexedTestBean.class).getBeanDefinition();
 		factory.registerBeanDefinition("tb", def);
 
@@ -126,12 +117,12 @@ public class PropertyResourceConfigurerTests {
 		poc.postProcessBeanFactory(factory);
 
 		IndexedTestBean tb = (IndexedTestBean) factory.getBean("tb");
-		assertEquals(99, tb.getArray()[0].getAge());
-		assertEquals("test", ((TestBean) tb.getList().get(1)).getName());
+		assertThat(tb.getArray()[0].getAge()).isEqualTo(99);
+		assertThat(((TestBean) tb.getList().get(1)).getName()).isEqualTo("test");
 	}
 
 	@Test
-	public void testPropertyOverrideConfigurerWithNestedPropertyAndDotInBeanName() {
+	void propertyOverrideConfigurerWithNestedPropertyAndDotInBeanName() {
 		BeanDefinition def = BeanDefinitionBuilder.genericBeanDefinition(IndexedTestBean.class).getBeanDefinition();
 		factory.registerBeanDefinition("my.tb", def);
 
@@ -145,12 +136,12 @@ public class PropertyResourceConfigurerTests {
 		poc.postProcessBeanFactory(factory);
 
 		IndexedTestBean tb = (IndexedTestBean) factory.getBean("my.tb");
-		assertEquals(99, tb.getArray()[0].getAge());
-		assertEquals("test", ((TestBean) tb.getList().get(1)).getName());
+		assertThat(tb.getArray()[0].getAge()).isEqualTo(99);
+		assertThat(((TestBean) tb.getList().get(1)).getName()).isEqualTo("test");
 	}
 
 	@Test
-	public void testPropertyOverrideConfigurerWithNestedMapPropertyAndDotInMapKey() {
+	void propertyOverrideConfigurerWithNestedMapPropertyAndDotInMapKey() {
 		BeanDefinition def = BeanDefinitionBuilder.genericBeanDefinition(IndexedTestBean.class).getBeanDefinition();
 		factory.registerBeanDefinition("tb", def);
 
@@ -163,12 +154,12 @@ public class PropertyResourceConfigurerTests {
 		poc.postProcessBeanFactory(factory);
 
 		IndexedTestBean tb = (IndexedTestBean) factory.getBean("tb");
-		assertEquals("99", tb.getMap().get("key1"));
-		assertEquals("test", tb.getMap().get("key2.ext"));
+		assertThat(tb.getMap().get("key1")).isEqualTo("99");
+		assertThat(tb.getMap().get("key2.ext")).isEqualTo("test");
 	}
 
 	@Test
-	public void testPropertyOverrideConfigurerWithHeldProperties() {
+	void propertyOverrideConfigurerWithHeldProperties() {
 		BeanDefinition def = BeanDefinitionBuilder.genericBeanDefinition(PropertiesHolder.class).getBeanDefinition();
 		factory.registerBeanDefinition("tb", def);
 
@@ -180,11 +171,11 @@ public class PropertyResourceConfigurerTests {
 		poc.postProcessBeanFactory(factory);
 
 		PropertiesHolder tb = (PropertiesHolder) factory.getBean("tb");
-		assertEquals("true", tb.getHeldProperties().getProperty("mail.smtp.auth"));
+		assertThat(tb.getHeldProperties().getProperty("mail.smtp.auth")).isEqualTo("true");
 	}
 
 	@Test
-	public void testPropertyOverrideConfigurerWithPropertiesFile() {
+	void propertyOverrideConfigurerWithPropertiesFile() {
 		BeanDefinition def = BeanDefinitionBuilder.genericBeanDefinition(IndexedTestBean.class).getBeanDefinition();
 		factory.registerBeanDefinition("tb", def);
 
@@ -193,12 +184,12 @@ public class PropertyResourceConfigurerTests {
 		poc.postProcessBeanFactory(factory);
 
 		IndexedTestBean tb = (IndexedTestBean) factory.getBean("tb");
-		assertEquals(99, tb.getArray()[0].getAge());
-		assertEquals("test", ((TestBean) tb.getList().get(1)).getName());
+		assertThat(tb.getArray()[0].getAge()).isEqualTo(99);
+		assertThat(((TestBean) tb.getList().get(1)).getName()).isEqualTo("test");
 	}
 
 	@Test
-	public void testPropertyOverrideConfigurerWithInvalidPropertiesFile() {
+	void propertyOverrideConfigurerWithInvalidPropertiesFile() {
 		BeanDefinition def = BeanDefinitionBuilder.genericBeanDefinition(IndexedTestBean.class).getBeanDefinition();
 		factory.registerBeanDefinition("tb", def);
 
@@ -208,12 +199,12 @@ public class PropertyResourceConfigurerTests {
 		poc.postProcessBeanFactory(factory);
 
 		IndexedTestBean tb = (IndexedTestBean) factory.getBean("tb");
-		assertEquals(99, tb.getArray()[0].getAge());
-		assertEquals("test", ((TestBean) tb.getList().get(1)).getName());
+		assertThat(tb.getArray()[0].getAge()).isEqualTo(99);
+		assertThat(((TestBean) tb.getList().get(1)).getName()).isEqualTo("test");
 	}
 
 	@Test
-	public void testPropertyOverrideConfigurerWithPropertiesXmlFile() {
+	void propertyOverrideConfigurerWithPropertiesXmlFile() {
 		BeanDefinition def = BeanDefinitionBuilder.genericBeanDefinition(IndexedTestBean.class).getBeanDefinition();
 		factory.registerBeanDefinition("tb", def);
 
@@ -222,12 +213,12 @@ public class PropertyResourceConfigurerTests {
 		poc.postProcessBeanFactory(factory);
 
 		IndexedTestBean tb = (IndexedTestBean) factory.getBean("tb");
-		assertEquals(99, tb.getArray()[0].getAge());
-		assertEquals("test", ((TestBean) tb.getList().get(1)).getName());
+		assertThat(tb.getArray()[0].getAge()).isEqualTo(99);
+		assertThat(((TestBean) tb.getList().get(1)).getName()).isEqualTo("test");
 	}
 
 	@Test
-	public void testPropertyOverrideConfigurerWithConvertProperties() {
+	void propertyOverrideConfigurerWithConvertProperties() {
 		BeanDefinition def = BeanDefinitionBuilder.genericBeanDefinition(IndexedTestBean.class).getBeanDefinition();
 		factory.registerBeanDefinition("tb", def);
 
@@ -239,12 +230,12 @@ public class PropertyResourceConfigurerTests {
 		bfpp.postProcessBeanFactory(factory);
 
 		IndexedTestBean tb = (IndexedTestBean) factory.getBean("tb");
-		assertEquals("X99", tb.getArray()[0].getName());
-		assertEquals("Xtest", ((TestBean) tb.getList().get(1)).getName());
+		assertThat(tb.getArray()[0].getName()).isEqualTo("X99");
+		assertThat(((TestBean) tb.getList().get(1)).getName()).isEqualTo("Xtest");
 	}
 
 	@Test
-	public void testPropertyOverrideConfigurerWithInvalidKey() {
+	void propertyOverrideConfigurerWithInvalidKey() {
 		factory.registerBeanDefinition("tb1", genericBeanDefinition(TestBean.class).getBeanDefinition());
 		factory.registerBeanDefinition("tb2", genericBeanDefinition(TestBean.class).getBeanDefinition());
 
@@ -258,7 +249,7 @@ public class PropertyResourceConfigurerTests {
 			props.setProperty("tb3.name", "test");
 			poc.setProperties(props);
 			poc.postProcessBeanFactory(factory);
-			assertEquals("test", factory.getBean("tb2", TestBean.class).getName());
+			assertThat(factory.getBean("tb2", TestBean.class).getName()).isEqualTo("test");
 		}
 		{
 			PropertyOverrideConfigurer poc = new PropertyOverrideConfigurer();
@@ -273,13 +264,13 @@ public class PropertyResourceConfigurerTests {
 			}
 			catch (BeanInitializationException ex) {
 				// prove that the processor chokes on the invalid key
-				assertTrue(ex.getMessage().toLowerCase().contains("argh"));
+				assertThat(ex.getMessage().toLowerCase()).contains("argh");
 			}
 		}
 	}
 
 	@Test
-	public void testPropertyOverrideConfigurerWithIgnoreInvalidKeys() {
+	void propertyOverrideConfigurerWithIgnoreInvalidKeys() {
 		factory.registerBeanDefinition("tb1", genericBeanDefinition(TestBean.class).getBeanDefinition());
 		factory.registerBeanDefinition("tb2", genericBeanDefinition(TestBean.class).getBeanDefinition());
 
@@ -305,24 +296,24 @@ public class PropertyResourceConfigurerTests {
 
 		TestBean tb1 = (TestBean) factory.getBean("tb1");
 		TestBean tb2 = (TestBean) factory.getBean("tb2");
-		assertEquals(99, tb1.getAge());
-		assertEquals(99, tb2.getAge());
-		assertEquals(null, tb1.getName());
-		assertEquals("test", tb2.getName());
+		assertThat(tb1.getAge()).isEqualTo(99);
+		assertThat(tb2.getAge()).isEqualTo(99);
+		assertThat(tb1.getName()).isNull();
+		assertThat(tb2.getName()).isEqualTo("test");
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurer() {
+	void propertyPlaceholderConfigurer() {
 		doTestPropertyPlaceholderConfigurer(false);
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithParentChildSeparation() {
+	void propertyPlaceholderConfigurerWithParentChildSeparation() {
 		doTestPropertyPlaceholderConfigurer(true);
 	}
 
 	private void doTestPropertyPlaceholderConfigurer(boolean parentChildSeparation) {
-		Map singletonMap = Collections.singletonMap("myKey", "myValue");
+		Map<String, String> singletonMap = Collections.singletonMap("myKey", "myValue");
 		if (parentChildSeparation) {
 			MutablePropertyValues pvs1 = new MutablePropertyValues();
 			pvs1.add("age", "${age}");
@@ -354,22 +345,18 @@ public class PropertyResourceConfigurerTests {
 		MutablePropertyValues pvs = new MutablePropertyValues();
 		pvs.add("stringArray", new String[] {"${os.name}", "${age}"});
 
-		List<Object> friends = new ManagedList<>();
-		friends.add("na${age}me");
-		friends.add(new RuntimeBeanReference("${ref}"));
+		List<Object> friends = ManagedList.of("na${age}me", new RuntimeBeanReference("${ref}"));
 		pvs.add("friends", friends);
 
-		Set<Object> someSet = new ManagedSet<>();
-		someSet.add("na${age}me");
-		someSet.add(new RuntimeBeanReference("${ref}"));
-		someSet.add(new TypedStringValue("${age}", Integer.class));
+		Set<Object> someSet = ManagedSet.of("na${age}me",
+				new RuntimeBeanReference("${ref}"), new TypedStringValue("${age}", Integer.class));
 		pvs.add("someSet", someSet);
 
-		Map<Object, Object> someMap = new ManagedMap<>();
-		someMap.put(new TypedStringValue("key${age}"), new TypedStringValue("${age}"));
-		someMap.put(new TypedStringValue("key${age}ref"), new RuntimeBeanReference("${ref}"));
-		someMap.put("key1", new RuntimeBeanReference("${ref}"));
-		someMap.put("key2", "${age}name");
+		Map<Object, Object> someMap = ManagedMap.ofEntries(
+				Map.entry(new TypedStringValue("key${age}"), new TypedStringValue("${age}")),
+				Map.entry(new TypedStringValue("key${age}ref"), new RuntimeBeanReference("${ref}")),
+				Map.entry("key1", new RuntimeBeanReference("${ref}")),
+				Map.entry("key2", "${age}name"));
 		MutablePropertyValues innerPvs = new MutablePropertyValues();
 		innerPvs.add("country", "${os.name}");
 		RootBeanDefinition innerBd = new RootBeanDefinition(TestBean.class);
@@ -395,40 +382,39 @@ public class PropertyResourceConfigurerTests {
 
 		TestBean tb1 = (TestBean) factory.getBean("tb1");
 		TestBean tb2 = (TestBean) factory.getBean("tb2");
-		assertEquals(98, tb1.getAge());
-		assertEquals(98, tb2.getAge());
-		assertEquals("namemyvarmyvar${", tb1.getName());
-		assertEquals("myvarname98", tb2.getName());
-		assertEquals(tb2, tb1.getSpouse());
-		assertEquals(1, tb1.getSomeMap().size());
-		assertEquals("myValue", tb1.getSomeMap().get("myKey"));
-		assertEquals(2, tb2.getStringArray().length);
-		assertEquals(System.getProperty("os.name"), tb2.getStringArray()[0]);
-		assertEquals("98", tb2.getStringArray()[1]);
-		assertEquals(2, tb2.getFriends().size());
-		assertEquals("na98me", tb2.getFriends().iterator().next());
-		assertEquals(tb2, tb2.getFriends().toArray()[1]);
-		assertEquals(3, tb2.getSomeSet().size());
-		assertTrue(tb2.getSomeSet().contains("na98me"));
-		assertTrue(tb2.getSomeSet().contains(tb2));
-		assertTrue(tb2.getSomeSet().contains(new Integer(98)));
-		assertEquals(6, tb2.getSomeMap().size());
-		assertEquals("98", tb2.getSomeMap().get("key98"));
-		assertEquals(tb2, tb2.getSomeMap().get("key98ref"));
-		assertEquals(tb2, tb2.getSomeMap().get("key1"));
-		assertEquals("98name", tb2.getSomeMap().get("key2"));
+		assertThat(tb1.getAge()).isEqualTo(98);
+		assertThat(tb2.getAge()).isEqualTo(98);
+		assertThat(tb1.getName()).isEqualTo("namemyvarmyvar${");
+		assertThat(tb2.getName()).isEqualTo("myvarname98");
+		assertThat(tb1.getSpouse()).isEqualTo(tb2);
+		assertThat(tb1.getSomeMap()).hasSize(1);
+		assertThat(tb1.getSomeMap().get("myKey")).isEqualTo("myValue");
+		assertThat(tb2.getStringArray()).containsExactly(System.getProperty("os.name"), "98");
+		assertThat(tb2.getFriends()).satisfiesExactly(
+				zero -> assertThat(zero).isInstanceOfSatisfying(
+						String.class, value -> assertThat(value).isEqualTo("na98me")),
+				one -> assertThat(one).isEqualTo(tb2));
+		assertThat(tb2.getSomeSet()).hasSize(3);
+		assertThat(tb2.getSomeSet().contains("na98me")).isTrue();
+		assertThat(tb2.getSomeSet().contains(tb2)).isTrue();
+		assertThat(tb2.getSomeSet().contains(98)).isTrue();
+		assertThat(tb2.getSomeMap()).hasSize(6);
+		assertThat(tb2.getSomeMap().get("key98")).isEqualTo("98");
+		assertThat(tb2.getSomeMap().get("key98ref")).isEqualTo(tb2);
+		assertThat(tb2.getSomeMap().get("key1")).isEqualTo(tb2);
+		assertThat(tb2.getSomeMap().get("key2")).isEqualTo("98name");
 		TestBean inner1 = (TestBean) tb2.getSomeMap().get("key3");
 		TestBean inner2 = (TestBean) tb2.getSomeMap().get("mykey4");
-		assertEquals(0, inner1.getAge());
-		assertEquals(null, inner1.getName());
-		assertEquals(System.getProperty("os.name"), inner1.getCountry());
-		assertEquals(98, inner2.getAge());
-		assertEquals("namemyvarmyvar${", inner2.getName());
-		assertEquals(System.getProperty("os.name"), inner2.getCountry());
+		assertThat(inner1.getAge()).isEqualTo(0);
+		assertThat(inner1.getName()).isNull();
+		assertThat(inner1.getCountry()).isEqualTo(System.getProperty("os.name"));
+		assertThat(inner2.getAge()).isEqualTo(98);
+		assertThat(inner2.getName()).isEqualTo("namemyvarmyvar${");
+		assertThat(inner2.getCountry()).isEqualTo(System.getProperty("os.name"));
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithSystemPropertyFallback() {
+	void propertyPlaceholderConfigurerWithSystemPropertyFallback() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("country", "${os.name}").getBeanDefinition());
 
@@ -436,11 +422,11 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertEquals(System.getProperty("os.name"), tb.getCountry());
+		assertThat(tb.getCountry()).isEqualTo(System.getProperty("os.name"));
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithSystemPropertyNotUsed() {
+	void propertyPlaceholderConfigurerWithSystemPropertyNotUsed() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("country", "${os.name}").getBeanDefinition());
 
@@ -451,11 +437,11 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertEquals("myos", tb.getCountry());
+		assertThat(tb.getCountry()).isEqualTo("myos");
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithOverridingSystemProperty() {
+	void propertyPlaceholderConfigurerWithOverridingSystemProperty() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("country", "${os.name}").getBeanDefinition());
 
@@ -467,46 +453,32 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertEquals(System.getProperty("os.name"), tb.getCountry());
+		assertThat(tb.getCountry()).isEqualTo(System.getProperty("os.name"));
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithUnresolvableSystemProperty() {
+	void propertyPlaceholderConfigurerWithUnresolvableSystemProperty() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("touchy", "${user.dir}").getBeanDefinition());
-
 		PropertyPlaceholderConfigurer ppc = new PropertyPlaceholderConfigurer();
 		ppc.setSystemPropertiesMode(PropertyPlaceholderConfigurer.SYSTEM_PROPERTIES_MODE_NEVER);
-
-		try {
-			ppc.postProcessBeanFactory(factory);
-			fail("Should have thrown BeanDefinitionStoreException");
-		}
-		catch (BeanDefinitionStoreException ex) {
-			// expected
-			assertTrue(ex.getMessage().contains("user.dir"));
-		}
+		assertThatExceptionOfType(BeanDefinitionStoreException.class).isThrownBy(() ->
+				ppc.postProcessBeanFactory(factory))
+			.withMessageContaining("user.dir");
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithUnresolvablePlaceholder() {
+	void propertyPlaceholderConfigurerWithUnresolvablePlaceholder() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("name", "${ref}").getBeanDefinition());
-
 		PropertyPlaceholderConfigurer ppc = new PropertyPlaceholderConfigurer();
-
-		try {
-			ppc.postProcessBeanFactory(factory);
-			fail("Should have thrown BeanDefinitionStoreException");
-		}
-		catch (BeanDefinitionStoreException ex) {
-			// expected
-			assertTrue(ex.getMessage().contains("ref"));
-		}
+		assertThatExceptionOfType(BeanDefinitionStoreException.class).isThrownBy(() ->
+				ppc.postProcessBeanFactory(factory))
+			.withMessageContaining("ref");
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithIgnoreUnresolvablePlaceholder() {
+	void propertyPlaceholderConfigurerWithIgnoreUnresolvablePlaceholder() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("name", "${ref}").getBeanDefinition());
 
@@ -515,11 +487,11 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertEquals("${ref}", tb.getName());
+		assertThat(tb.getName()).isEqualTo("${ref}");
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithEmptyStringAsNull() {
+	void propertyPlaceholderConfigurerWithEmptyStringAsNull() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("name", "").getBeanDefinition());
 
@@ -528,11 +500,11 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertNull(tb.getName());
+		assertThat(tb.getName()).isNull();
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithEmptyStringInPlaceholderAsNull() {
+	void propertyPlaceholderConfigurerWithEmptyStringInPlaceholderAsNull() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("name", "${ref}").getBeanDefinition());
 
@@ -544,11 +516,11 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertNull(tb.getName());
+		assertThat(tb.getName()).isNull();
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithNestedPlaceholderInKey() {
+	void propertyPlaceholderConfigurerWithNestedPlaceholderInKey() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("name", "${my${key}key}").getBeanDefinition());
 
@@ -560,11 +532,11 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertEquals("myname", tb.getName());
+		assertThat(tb.getName()).isEqualTo("myname");
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithPlaceholderInAlias() {
+	void propertyPlaceholderConfigurerWithPlaceholderInAlias() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class).getBeanDefinition());
 		factory.registerAlias("tb", "${alias}");
 
@@ -576,11 +548,11 @@ public class PropertyResourceConfigurerTests {
 
 		TestBean tb = (TestBean) factory.getBean("tb");
 		TestBean tb2 = (TestBean) factory.getBean("tb2");
-		assertSame(tb, tb2);
+		assertThat(tb2).isSameAs(tb);
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithSelfReferencingPlaceholderInAlias() {
+	void propertyPlaceholderConfigurerWithSelfReferencingPlaceholderInAlias() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class).getBeanDefinition());
 		factory.registerAlias("tb", "${alias}");
 
@@ -591,12 +563,12 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertNotNull(tb);
-		assertEquals(0, factory.getAliases("tb").length);
+		assertThat(tb).isNotNull();
+		assertThat(factory.getAliases("tb")).isEmpty();
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithCircularReference() {
+	void propertyPlaceholderConfigurerWithCircularReference() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("age", "${age}")
 				.addPropertyValue("name", "name${var}")
@@ -608,18 +580,12 @@ public class PropertyResourceConfigurerTests {
 		props.setProperty("var", "${m}");
 		props.setProperty("m", "${var}");
 		ppc.setProperties(props);
-
-		try {
-			ppc.postProcessBeanFactory(factory);
-			fail("Should have thrown BeanDefinitionStoreException");
-		}
-		catch (BeanDefinitionStoreException ex) {
-			// expected
-		}
+		assertThatExceptionOfType(BeanDefinitionStoreException.class).isThrownBy(() ->
+				ppc.postProcessBeanFactory(factory));
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithDefaultProperties() {
+	void propertyPlaceholderConfigurerWithDefaultProperties() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("touchy", "${test}").getBeanDefinition());
 
@@ -630,11 +596,11 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertEquals("mytest", tb.getTouchy());
+		assertThat(tb.getTouchy()).isEqualTo("mytest");
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithInlineDefault() {
+	void propertyPlaceholderConfigurerWithInlineDefault() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("touchy", "${test:mytest}").getBeanDefinition());
 
@@ -642,11 +608,11 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertEquals("mytest", tb.getTouchy());
+		assertThat(tb.getTouchy()).isEqualTo("mytest");
 	}
 
 	@Test
-	public void testPropertyPlaceholderConfigurerWithAliases() {
+	void propertyPlaceholderConfigurerWithAliases() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("touchy", "${test}").getBeanDefinition());
 
@@ -662,15 +628,15 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertEquals("mytest", tb.getTouchy());
+		assertThat(tb.getTouchy()).isEqualTo("mytest");
 		tb = (TestBean) factory.getBean("alias");
-		assertEquals("mytest", tb.getTouchy());
+		assertThat(tb.getTouchy()).isEqualTo("mytest");
 		tb = (TestBean) factory.getBean("alias2");
-		assertEquals("mytest", tb.getTouchy());
+		assertThat(tb.getTouchy()).isEqualTo("mytest");
 	}
 
 	@Test
-	public void testPreferencesPlaceholderConfigurer() {
+	void preferencesPlaceholderConfigurer() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("name", "${myName}")
 				.addPropertyValue("age", "${myAge}")
@@ -688,16 +654,16 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertEquals("myNameValue", tb.getName());
-		assertEquals(99, tb.getAge());
-		assertEquals("myOtherTouchyValue", tb.getTouchy());
+		assertThat(tb.getName()).isEqualTo("myNameValue");
+		assertThat(tb.getAge()).isEqualTo(99);
+		assertThat(tb.getTouchy()).isEqualTo("myOtherTouchyValue");
 		Preferences.userRoot().remove("myTouchy");
 		Preferences.systemRoot().remove("myTouchy");
 		Preferences.systemRoot().remove("myName");
 	}
 
 	@Test
-	public void testPreferencesPlaceholderConfigurerWithCustomTreePaths() {
+	void preferencesPlaceholderConfigurerWithCustomTreePaths() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("name", "${myName}")
 				.addPropertyValue("age", "${myAge}")
@@ -717,16 +683,16 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertEquals("myNameValue", tb.getName());
-		assertEquals(99, tb.getAge());
-		assertEquals("myOtherTouchyValue", tb.getTouchy());
+		assertThat(tb.getName()).isEqualTo("myNameValue");
+		assertThat(tb.getAge()).isEqualTo(99);
+		assertThat(tb.getTouchy()).isEqualTo("myOtherTouchyValue");
 		Preferences.userRoot().node("myUserPath").remove("myTouchy");
 		Preferences.systemRoot().node("mySystemPath").remove("myTouchy");
 		Preferences.systemRoot().node("mySystemPath").remove("myName");
 	}
 
 	@Test
-	public void testPreferencesPlaceholderConfigurerWithPathInPlaceholder() {
+	void preferencesPlaceholderConfigurerWithPathInPlaceholder() {
 		factory.registerBeanDefinition("tb", genericBeanDefinition(TestBean.class)
 				.addPropertyValue("name", "${mypath/myName}")
 				.addPropertyValue("age", "${myAge}")
@@ -746,9 +712,9 @@ public class PropertyResourceConfigurerTests {
 		ppc.postProcessBeanFactory(factory);
 
 		TestBean tb = (TestBean) factory.getBean("tb");
-		assertEquals("myNameValue", tb.getName());
-		assertEquals(99, tb.getAge());
-		assertEquals("myOtherTouchyValue", tb.getTouchy());
+		assertThat(tb.getName()).isEqualTo("myNameValue");
+		assertThat(tb.getAge()).isEqualTo(99);
+		assertThat(tb.getTouchy()).isEqualTo("myOtherTouchyValue");
 		Preferences.userRoot().node("myUserPath/myotherpath").remove("myTouchy");
 		Preferences.systemRoot().node("mySystemPath/myotherpath").remove("myTouchy");
 		Preferences.systemRoot().node("mySystemPath/mypath").remove("myName");
@@ -833,17 +799,17 @@ public class PropertyResourceConfigurerTests {
 		}
 
 		@Override
-		protected void removeNodeSpi() throws BackingStoreException {
+		protected void removeNodeSpi() {
 		}
 
 		@Override
-		protected String[] keysSpi() throws BackingStoreException {
-			return values.keySet().toArray(new String[values.size()]);
+		protected String[] keysSpi() {
+			return StringUtils.toStringArray(values.keySet());
 		}
 
 		@Override
-		protected String[] childrenNamesSpi() throws BackingStoreException {
-			return children.keySet().toArray(new String[values.size()]);
+		protected String[] childrenNamesSpi() {
+			return StringUtils.toStringArray(children.keySet());
 		}
 
 		@Override
@@ -857,11 +823,11 @@ public class PropertyResourceConfigurerTests {
 		}
 
 		@Override
-		protected void syncSpi() throws BackingStoreException {
+		protected void syncSpi() {
 		}
 
 		@Override
-		protected void flushSpi() throws BackingStoreException {
+		protected void flushSpi() {
 		}
 	}
 

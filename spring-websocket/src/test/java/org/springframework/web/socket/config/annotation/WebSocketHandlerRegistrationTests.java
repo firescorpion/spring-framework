@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.config.annotation;
@@ -19,9 +8,7 @@ package org.springframework.web.socket.config.annotation;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.junit.Before;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.socket.WebSocketHandler;
@@ -36,165 +23,175 @@ import org.springframework.web.socket.sockjs.transport.TransportType;
 import org.springframework.web.socket.sockjs.transport.handler.DefaultSockJsService;
 import org.springframework.web.socket.sockjs.transport.handler.WebSocketTransportHandler;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
- * Test fixture for
- * {@link org.springframework.web.socket.config.annotation.AbstractWebSocketHandlerRegistration}.
+ * Test fixture for {@link AbstractWebSocketHandlerRegistration}.
  *
  * @author Rossen Stoyanchev
  */
-public class WebSocketHandlerRegistrationTests {
+class WebSocketHandlerRegistrationTests {
 
-	private TestWebSocketHandlerRegistration registration;
+	private TestWebSocketHandlerRegistration registration = new TestWebSocketHandlerRegistration();
 
-	private TaskScheduler taskScheduler;
+	private TaskScheduler taskScheduler = mock();
 
-
-	@Before
-	public void setup() {
-		this.taskScheduler = Mockito.mock(TaskScheduler.class);
-		this.registration = new TestWebSocketHandlerRegistration(taskScheduler);
-	}
 
 	@Test
-	public void minimal() {
+	void minimal() {
 		WebSocketHandler handler = new TextWebSocketHandler();
 		this.registration.addHandler(handler, "/foo", "/bar");
 
 		List<Mapping> mappings = this.registration.getMappings();
-		assertEquals(2, mappings.size());
+		assertThat(mappings).hasSize(2);
 
 		Mapping m1 = mappings.get(0);
-		assertEquals(handler, m1.webSocketHandler);
-		assertEquals("/foo", m1.path);
-		assertEquals(1, m1.interceptors.length);
-		assertEquals(OriginHandshakeInterceptor.class, m1.interceptors[0].getClass());
+		assertThat(m1.webSocketHandler).isEqualTo(handler);
+		assertThat(m1.path).isEqualTo("/foo");
+		assertThat(m1.interceptors).isNotNull();
+		assertThat(m1.interceptors).hasSize(1);
+		assertThat(m1.interceptors[0].getClass()).isEqualTo(OriginHandshakeInterceptor.class);
 
 		Mapping m2 = mappings.get(1);
-		assertEquals(handler, m2.webSocketHandler);
-		assertEquals("/bar", m2.path);
-		assertEquals(1, m2.interceptors.length);
-		assertEquals(OriginHandshakeInterceptor.class, m2.interceptors[0].getClass());
+		assertThat(m2.webSocketHandler).isEqualTo(handler);
+		assertThat(m2.path).isEqualTo("/bar");
+		assertThat(m2.interceptors).isNotNull();
+		assertThat(m2.interceptors).hasSize(1);
+		assertThat(m2.interceptors[0].getClass()).isEqualTo(OriginHandshakeInterceptor.class);
 	}
 
 	@Test
-	public void interceptors() {
+	void interceptors() {
 		WebSocketHandler handler = new TextWebSocketHandler();
 		HttpSessionHandshakeInterceptor interceptor = new HttpSessionHandshakeInterceptor();
 
 		this.registration.addHandler(handler, "/foo").addInterceptors(interceptor);
 
 		List<Mapping> mappings = this.registration.getMappings();
-		assertEquals(1, mappings.size());
+		assertThat(mappings).hasSize(1);
 
 		Mapping mapping = mappings.get(0);
-		assertEquals(handler, mapping.webSocketHandler);
-		assertEquals("/foo", mapping.path);
-		assertEquals(2, mapping.interceptors.length);
-		assertEquals(interceptor, mapping.interceptors[0]);
-		assertEquals(OriginHandshakeInterceptor.class, mapping.interceptors[1].getClass());
+		assertThat(mapping.webSocketHandler).isEqualTo(handler);
+		assertThat(mapping.path).isEqualTo("/foo");
+		assertThat(mapping.interceptors).isNotNull();
+		assertThat(mapping.interceptors).hasSize(2);
+		assertThat(mapping.interceptors[0]).isEqualTo(interceptor);
+		assertThat(mapping.interceptors[1].getClass()).isEqualTo(OriginHandshakeInterceptor.class);
 	}
 
 	@Test
-	public void emptyAllowedOrigin() {
+	void emptyAllowedOrigin() {
 		WebSocketHandler handler = new TextWebSocketHandler();
 		HttpSessionHandshakeInterceptor interceptor = new HttpSessionHandshakeInterceptor();
 
 		this.registration.addHandler(handler, "/foo").addInterceptors(interceptor).setAllowedOrigins();
 
 		List<Mapping> mappings = this.registration.getMappings();
-		assertEquals(1, mappings.size());
+		assertThat(mappings).hasSize(1);
 
 		Mapping mapping = mappings.get(0);
-		assertEquals(handler, mapping.webSocketHandler);
-		assertEquals("/foo", mapping.path);
-		assertEquals(2, mapping.interceptors.length);
-		assertEquals(interceptor, mapping.interceptors[0]);
-		assertEquals(OriginHandshakeInterceptor.class, mapping.interceptors[1].getClass());
+		assertThat(mapping.webSocketHandler).isEqualTo(handler);
+		assertThat(mapping.path).isEqualTo("/foo");
+		assertThat(mapping.interceptors).isNotNull();
+		assertThat(mapping.interceptors).hasSize(2);
+		assertThat(mapping.interceptors[0]).isEqualTo(interceptor);
+		assertThat(mapping.interceptors[1].getClass()).isEqualTo(OriginHandshakeInterceptor.class);
 	}
 
 	@Test
-	public void interceptorsWithAllowedOrigins() {
+	void interceptorsWithAllowedOrigins() {
 		WebSocketHandler handler = new TextWebSocketHandler();
 		HttpSessionHandshakeInterceptor interceptor = new HttpSessionHandshakeInterceptor();
 
-		this.registration.addHandler(handler, "/foo").addInterceptors(interceptor).setAllowedOrigins("http://mydomain1.com");
+		this.registration.addHandler(handler, "/foo")
+				.addInterceptors(interceptor)
+				.setAllowedOrigins("https://mydomain1.example")
+				.setAllowedOriginPatterns("https://*.abc.com");
 
 		List<Mapping> mappings = this.registration.getMappings();
-		assertEquals(1, mappings.size());
+		assertThat(mappings).hasSize(1);
 
 		Mapping mapping = mappings.get(0);
-		assertEquals(handler, mapping.webSocketHandler);
-		assertEquals("/foo", mapping.path);
-		assertEquals(2, mapping.interceptors.length);
-		assertEquals(interceptor, mapping.interceptors[0]);
-		assertEquals(OriginHandshakeInterceptor.class, mapping.interceptors[1].getClass());
+		assertThat(mapping.webSocketHandler).isEqualTo(handler);
+		assertThat(mapping.path).isEqualTo("/foo");
+		assertThat(mapping.interceptors).isNotNull();
+		assertThat(mapping.interceptors).hasSize(2);
+		assertThat(mapping.interceptors[0]).isEqualTo(interceptor);
+
+		OriginHandshakeInterceptor originInterceptor = (OriginHandshakeInterceptor) mapping.interceptors[1];
+		assertThat(originInterceptor.getAllowedOrigins()).containsExactly("https://mydomain1.example");
+		assertThat(originInterceptor.getAllowedOriginPatterns()).containsExactly("https://*.abc.com");
 	}
 
 	@Test
-	public void interceptorsPassedToSockJsRegistration() {
+	void interceptorsPassedToSockJsRegistration() {
 		WebSocketHandler handler = new TextWebSocketHandler();
 		HttpSessionHandshakeInterceptor interceptor = new HttpSessionHandshakeInterceptor();
 
-		this.registration.addHandler(handler, "/foo").addInterceptors(interceptor)
-				.setAllowedOrigins("http://mydomain1.com").withSockJS();
+		this.registration.addHandler(handler, "/foo")
+				.addInterceptors(interceptor)
+				.setAllowedOrigins("https://mydomain1.example")
+				.setAllowedOriginPatterns("https://*.abc.com")
+				.withSockJS();
+
+		this.registration.getSockJsServiceRegistration().setTaskScheduler(this.taskScheduler);
 
 		List<Mapping> mappings = this.registration.getMappings();
-		assertEquals(1, mappings.size());
+		assertThat(mappings).hasSize(1);
 
 		Mapping mapping = mappings.get(0);
-		assertEquals(handler, mapping.webSocketHandler);
-		assertEquals("/foo/**", mapping.path);
-		assertNotNull(mapping.sockJsService);
-		assertTrue(mapping.sockJsService.getAllowedOrigins().contains("http://mydomain1.com"));
+		assertThat(mapping.webSocketHandler).isEqualTo(handler);
+		assertThat(mapping.path).isEqualTo("/foo/**");
+		assertThat(mapping.sockJsService).isNotNull();
+		assertThat(mapping.sockJsService.getAllowedOrigins()).contains("https://mydomain1.example");
 		List<HandshakeInterceptor> interceptors = mapping.sockJsService.getHandshakeInterceptors();
-		assertEquals(interceptor, interceptors.get(0));
-		assertEquals(OriginHandshakeInterceptor.class, interceptors.get(1).getClass());
+		assertThat(interceptors.get(0)).isEqualTo(interceptor);
+
+		OriginHandshakeInterceptor originInterceptor = (OriginHandshakeInterceptor) interceptors.get(1);
+		assertThat(originInterceptor.getAllowedOrigins()).containsExactly("https://mydomain1.example");
+		assertThat(originInterceptor.getAllowedOriginPatterns()).containsExactly("https://*.abc.com");
 	}
 
 	@Test
-	public void handshakeHandler() {
+	void handshakeHandler() {
 		WebSocketHandler handler = new TextWebSocketHandler();
 		HandshakeHandler handshakeHandler = new DefaultHandshakeHandler();
 
 		this.registration.addHandler(handler, "/foo").setHandshakeHandler(handshakeHandler);
 
 		List<Mapping> mappings = this.registration.getMappings();
-		assertEquals(1, mappings.size());
+		assertThat(mappings).hasSize(1);
 
 		Mapping mapping = mappings.get(0);
-		assertEquals(handler, mapping.webSocketHandler);
-		assertEquals("/foo", mapping.path);
-		assertSame(handshakeHandler, mapping.handshakeHandler);
+		assertThat(mapping.webSocketHandler).isEqualTo(handler);
+		assertThat(mapping.path).isEqualTo("/foo");
+		assertThat(mapping.handshakeHandler).isSameAs(handshakeHandler);
 	}
 
 	@Test
-	public void handshakeHandlerPassedToSockJsRegistration() {
+	void handshakeHandlerPassedToSockJsRegistration() {
 		WebSocketHandler handler = new TextWebSocketHandler();
 		HandshakeHandler handshakeHandler = new DefaultHandshakeHandler();
 
 		this.registration.addHandler(handler, "/foo").setHandshakeHandler(handshakeHandler).withSockJS();
+		this.registration.getSockJsServiceRegistration().setTaskScheduler(this.taskScheduler);
 
 		List<Mapping> mappings = this.registration.getMappings();
-		assertEquals(1, mappings.size());
+		assertThat(mappings).hasSize(1);
 
 		Mapping mapping = mappings.get(0);
-		assertEquals(handler, mapping.webSocketHandler);
-		assertEquals("/foo/**", mapping.path);
-		assertNotNull(mapping.sockJsService);
+		assertThat(mapping.webSocketHandler).isEqualTo(handler);
+		assertThat(mapping.path).isEqualTo("/foo/**");
+		assertThat(mapping.sockJsService).isNotNull();
 
 		WebSocketTransportHandler transportHandler =
 				(WebSocketTransportHandler) mapping.sockJsService.getTransportHandlers().get(TransportType.WEBSOCKET);
-		assertSame(handshakeHandler, transportHandler.getHandshakeHandler());
+		assertThat(transportHandler.getHandshakeHandler()).isSameAs(handshakeHandler);
 	}
 
 
-	private static class TestWebSocketHandlerRegistration  extends AbstractWebSocketHandlerRegistration<List<Mapping>> {
-
-		public TestWebSocketHandlerRegistration(TaskScheduler sockJsTaskScheduler) {
-			super(sockJsTaskScheduler);
-		}
+	private static class TestWebSocketHandlerRegistration extends AbstractWebSocketHandlerRegistration<List<Mapping>> {
 
 		@Override
 		protected List<Mapping> createMappings() {

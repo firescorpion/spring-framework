@@ -1,35 +1,21 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.i18n;
 
-import java.util.Locale;
 import java.util.TimeZone;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 
-import org.springframework.context.i18n.SimpleLocaleContext;
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.web.servlet.LocaleContextResolver;
 
 /**
  * Abstract base class for {@link LocaleContextResolver} implementations.
- * Provides support for a default locale and a default time zone.
  *
- * <p>Also provides pre-implemented versions of {@link #resolveLocale} and {@link #setLocale},
- * delegating to {@link #resolveLocaleContext} and {@link #setLocaleContext}.
+ * <p>Provides support for a {@linkplain #setDefaultLocale(java.util.Locale) default
+ * locale} and a {@linkplain #setDefaultTimeZone(TimeZone) default time zone}.
  *
  * @author Juergen Hoeller
  * @since 4.0
@@ -38,32 +24,23 @@ import org.springframework.web.servlet.LocaleContextResolver;
  */
 public abstract class AbstractLocaleContextResolver extends AbstractLocaleResolver implements LocaleContextResolver {
 
-	private TimeZone defaultTimeZone;
+	private @Nullable TimeZone defaultTimeZone;
 
 
 	/**
-	 * Set a default TimeZone that this resolver will return if no other time zone found.
+	 * Set a default {@link TimeZone} that this resolver will return if no other
+	 * time zone is found.
 	 */
-	public void setDefaultTimeZone(TimeZone defaultTimeZone) {
+	public void setDefaultTimeZone(@Nullable TimeZone defaultTimeZone) {
 		this.defaultTimeZone = defaultTimeZone;
 	}
 
 	/**
-	 * Return the default TimeZone that this resolver is supposed to fall back to, if any.
+	 * Get the default {@link TimeZone} that this resolver is supposed to fall
+	 * back to, if any.
 	 */
-	public TimeZone getDefaultTimeZone() {
+	public @Nullable TimeZone getDefaultTimeZone() {
 		return this.defaultTimeZone;
-	}
-
-
-	@Override
-	public Locale resolveLocale(HttpServletRequest request) {
-		return resolveLocaleContext(request).getLocale();
-	}
-
-	@Override
-	public void setLocale(HttpServletRequest request, HttpServletResponse response, Locale locale) {
-		setLocaleContext(request, response, (locale != null ? new SimpleLocaleContext(locale) : null));
 	}
 
 }

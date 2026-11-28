@@ -1,20 +1,11 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.InvalidMimeTypeException;
 
@@ -28,7 +19,7 @@ import org.springframework.util.InvalidMimeTypeException;
 @SuppressWarnings("serial")
 public class InvalidMediaTypeException extends IllegalArgumentException {
 
-	private String mediaType;
+	private final String mediaType;
 
 
 	/**
@@ -36,8 +27,8 @@ public class InvalidMediaTypeException extends IllegalArgumentException {
 	 * @param mediaType the offending media type
 	 * @param message a detail message indicating the invalid part
 	 */
-	public InvalidMediaTypeException(String mediaType, String message) {
-		super("Invalid media type \"" + mediaType + "\": " + message);
+	public InvalidMediaTypeException(String mediaType, @Nullable String message) {
+		super(message != null ? "Invalid media type \"" + mediaType + "\": " + message : "Invalid media type \"" + mediaType);
 		this.mediaType = mediaType;
 	}
 
@@ -49,6 +40,14 @@ public class InvalidMediaTypeException extends IllegalArgumentException {
 		this.mediaType = ex.getMimeType();
 	}
 
+	/**
+	 * Returns the detail message string of this exception instance (never {@code null}).
+	 */
+	@Override
+	@SuppressWarnings("NullAway") // InvalidMediaTypeException message is never null
+	public String getMessage() {
+		return super.getMessage();
+	}
 
 	/**
 	 * Return the offending media type.

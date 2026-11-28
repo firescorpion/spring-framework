@@ -1,27 +1,18 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core;
 
-import org.junit.Test;
-
 import java.util.Locale;
 import java.util.Set;
 
-import static org.junit.Assert.*;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /**
  * @author Rod Johnson
@@ -29,104 +20,97 @@ import static org.junit.Assert.*;
  * @author Rick Evans
  * @since 28.04.2003
  */
-public class ConstantsTests {
+@SuppressWarnings("deprecation")
+class ConstantsTests {
 
 	@Test
-	public void constants() {
+	void constants() {
 		Constants c = new Constants(A.class);
-		assertEquals(A.class.getName(), c.getClassName());
-		assertEquals(9, c.getSize());
+		assertThat(c.getClassName()).isEqualTo(A.class.getName());
+		assertThat(c.getSize()).isEqualTo(9);
 
-		assertEquals(c.asNumber("DOG").intValue(), A.DOG);
-		assertEquals(c.asNumber("dog").intValue(), A.DOG);
-		assertEquals(c.asNumber("cat").intValue(), A.CAT);
+		assertThat(c.asNumber("DOG").intValue()).isEqualTo(A.DOG);
+		assertThat(c.asNumber("dog").intValue()).isEqualTo(A.DOG);
+		assertThat(c.asNumber("cat").intValue()).isEqualTo(A.CAT);
 
-		try {
-			c.asNumber("bogus");
-			fail("Can't get bogus field");
-		}
-		catch (ConstantException expected) {
-		}
+		assertThatExceptionOfType(Constants.ConstantException.class).isThrownBy(() ->
+				c.asNumber("bogus"));
 
-		assertTrue(c.asString("S1").equals(A.S1));
-		try {
-			c.asNumber("S1");
-			fail("Wrong type");
-		}
-		catch (ConstantException expected) {
-		}
+		assertThat(c.asString("S1")).isEqualTo(A.S1);
+		assertThatExceptionOfType(Constants.ConstantException.class).as("wrong type").isThrownBy(() ->
+				c.asNumber("S1"));
 	}
 
 	@Test
-	public void getNames() {
+	void getNames() {
 		Constants c = new Constants(A.class);
 
-		Set<?> names = c.getNames("");
-		assertEquals(c.getSize(), names.size());
-		assertTrue(names.contains("DOG"));
-		assertTrue(names.contains("CAT"));
-		assertTrue(names.contains("S1"));
+		Set<String> names = c.getNames("");
+		assertThat(names).hasSize(c.getSize());
+		assertThat(names).contains("DOG");
+		assertThat(names).contains("CAT");
+		assertThat(names).contains("S1");
 
 		names = c.getNames("D");
-		assertEquals(1, names.size());
-		assertTrue(names.contains("DOG"));
+		assertThat(names).hasSize(1);
+		assertThat(names).contains("DOG");
 
 		names = c.getNames("d");
-		assertEquals(1, names.size());
-		assertTrue(names.contains("DOG"));
+		assertThat(names).hasSize(1);
+		assertThat(names).contains("DOG");
 	}
 
 	@Test
-	public void getValues() {
+	void getValues() {
 		Constants c = new Constants(A.class);
 
-		Set<?> values = c.getValues("");
-		assertEquals(7, values.size());
-		assertTrue(values.contains(new Integer(0)));
-		assertTrue(values.contains(new Integer(66)));
-		assertTrue(values.contains(""));
+		Set<Object> values = c.getValues("");
+		assertThat(values).hasSize(7);
+		assertThat(values).contains(0);
+		assertThat(values).contains(66);
+		assertThat(values).contains("");
 
 		values = c.getValues("D");
-		assertEquals(1, values.size());
-		assertTrue(values.contains(new Integer(0)));
+		assertThat(values).hasSize(1);
+		assertThat(values).contains(0);
 
 		values = c.getValues("prefix");
-		assertEquals(2, values.size());
-		assertTrue(values.contains(new Integer(1)));
-		assertTrue(values.contains(new Integer(2)));
+		assertThat(values).hasSize(2);
+		assertThat(values).contains(1);
+		assertThat(values).contains(2);
 
 		values = c.getValuesForProperty("myProperty");
-		assertEquals(2, values.size());
-		assertTrue(values.contains(new Integer(1)));
-		assertTrue(values.contains(new Integer(2)));
+		assertThat(values).hasSize(2);
+		assertThat(values).contains(1);
+		assertThat(values).contains(2);
 	}
 
 	@Test
-	public void getValuesInTurkey() {
+	void getValuesInTurkey() {
 		Locale oldLocale = Locale.getDefault();
 		Locale.setDefault(new Locale("tr", ""));
 		try {
 			Constants c = new Constants(A.class);
 
-			Set<?> values = c.getValues("");
-			assertEquals(7, values.size());
-			assertTrue(values.contains(new Integer(0)));
-			assertTrue(values.contains(new Integer(66)));
-			assertTrue(values.contains(""));
+			Set<Object> values = c.getValues("");
+			assertThat(values).hasSize(7);
+			assertThat(values).contains(0);
+			assertThat(values).contains(66);
+			assertThat(values).contains("");
 
 			values = c.getValues("D");
-			assertEquals(1, values.size());
-			assertTrue(values.contains(new Integer(0)));
+			assertThat(values).hasSize(1);
+			assertThat(values).contains(0);
 
 			values = c.getValues("prefix");
-			assertEquals(2, values.size());
-			assertTrue(values.contains(new Integer(1)));
-			assertTrue(values.contains(new Integer(2)));
+			assertThat(values).hasSize(2);
+			assertThat(values).contains(1);
+			assertThat(values).contains(2);
 
 			values = c.getValuesForProperty("myProperty");
-			assertEquals(2, values.size());
-			assertTrue(values.contains(new Integer(1)));
-			assertTrue(values.contains(new Integer(2)));
+			assertThat(values).hasSize(2);
+			assertThat(values).contains(1);
+			assertThat(values).contains(2);
 		}
 		finally {
 			Locale.setDefault(oldLocale);
@@ -134,125 +118,102 @@ public class ConstantsTests {
 	}
 
 	@Test
-	public void suffixAccess() {
+	void suffixAccess() {
 		Constants c = new Constants(A.class);
 
-		Set<?> names = c.getNamesForSuffix("_PROPERTY");
-		assertEquals(2, names.size());
-		assertTrue(names.contains("NO_PROPERTY"));
-		assertTrue(names.contains("YES_PROPERTY"));
+		Set<String> names = c.getNamesForSuffix("_PROPERTY");
+		assertThat(names).hasSize(2);
+		assertThat(names).contains("NO_PROPERTY");
+		assertThat(names).contains("YES_PROPERTY");
 
-		Set<?> values = c.getValuesForSuffix("_PROPERTY");
-		assertEquals(2, values.size());
-		assertTrue(values.contains(new Integer(3)));
-		assertTrue(values.contains(new Integer(4)));
+		Set<Object> values = c.getValuesForSuffix("_PROPERTY");
+		assertThat(values).hasSize(2);
+		assertThat(values).contains(3);
+		assertThat(values).contains(4);
 	}
 
 	@Test
-	public void toCode() {
+	void toCode() {
 		Constants c = new Constants(A.class);
 
-		assertEquals(c.toCode(new Integer(0), ""), "DOG");
-		assertEquals(c.toCode(new Integer(0), "D"), "DOG");
-		assertEquals(c.toCode(new Integer(0), "DO"), "DOG");
-		assertEquals(c.toCode(new Integer(0), "DoG"), "DOG");
-		assertEquals(c.toCode(new Integer(0), null), "DOG");
-		assertEquals(c.toCode(new Integer(66), ""), "CAT");
-		assertEquals(c.toCode(new Integer(66), "C"), "CAT");
-		assertEquals(c.toCode(new Integer(66), "ca"), "CAT");
-		assertEquals(c.toCode(new Integer(66), "cAt"), "CAT");
-		assertEquals(c.toCode(new Integer(66), null), "CAT");
-		assertEquals(c.toCode("", ""), "S1");
-		assertEquals(c.toCode("", "s"), "S1");
-		assertEquals(c.toCode("", "s1"), "S1");
-		assertEquals(c.toCode("", null), "S1");
-		try {
-			c.toCode("bogus", "bogus");
-			fail("Should have thrown ConstantException");
-		}
-		catch (ConstantException expected) {
-		}
-		try {
-			c.toCode("bogus", null);
-			fail("Should have thrown ConstantException");
-		}
-		catch (ConstantException expected) {
-		}
+		assertThat(c.toCode(0, "")).isEqualTo("DOG");
+		assertThat(c.toCode(0, "D")).isEqualTo("DOG");
+		assertThat(c.toCode(0, "DO")).isEqualTo("DOG");
+		assertThat(c.toCode(0, "DoG")).isEqualTo("DOG");
+		assertThat(c.toCode(0, null)).isEqualTo("DOG");
+		assertThat(c.toCode(66, "")).isEqualTo("CAT");
+		assertThat(c.toCode(66, "C")).isEqualTo("CAT");
+		assertThat(c.toCode(66, "ca")).isEqualTo("CAT");
+		assertThat(c.toCode(66, "cAt")).isEqualTo("CAT");
+		assertThat(c.toCode(66, null)).isEqualTo("CAT");
+		assertThat(c.toCode("", "")).isEqualTo("S1");
+		assertThat(c.toCode("", "s")).isEqualTo("S1");
+		assertThat(c.toCode("", "s1")).isEqualTo("S1");
+		assertThat(c.toCode("", null)).isEqualTo("S1");
+		assertThatExceptionOfType(Constants.ConstantException.class).isThrownBy(() ->
+				c.toCode("bogus", "bogus"));
+		assertThatExceptionOfType(Constants.ConstantException.class).isThrownBy(() ->
+				c.toCode("bogus", null));
 
-		assertEquals(c.toCodeForProperty(new Integer(1), "myProperty"), "MY_PROPERTY_NO");
-		assertEquals(c.toCodeForProperty(new Integer(2), "myProperty"), "MY_PROPERTY_YES");
-		try {
-			c.toCodeForProperty("bogus", "bogus");
-			fail("Should have thrown ConstantException");
-		}
-		catch (ConstantException expected) {
-		}
+		assertThat(c.toCodeForProperty(1, "myProperty")).isEqualTo("MY_PROPERTY_NO");
+		assertThat(c.toCodeForProperty(2, "myProperty")).isEqualTo("MY_PROPERTY_YES");
+		assertThatExceptionOfType(Constants.ConstantException.class).isThrownBy(() ->
+				c.toCodeForProperty("bogus", "bogus"));
 
-		assertEquals(c.toCodeForSuffix(new Integer(0), ""), "DOG");
-		assertEquals(c.toCodeForSuffix(new Integer(0), "G"), "DOG");
-		assertEquals(c.toCodeForSuffix(new Integer(0), "OG"), "DOG");
-		assertEquals(c.toCodeForSuffix(new Integer(0), "DoG"), "DOG");
-		assertEquals(c.toCodeForSuffix(new Integer(0), null), "DOG");
-		assertEquals(c.toCodeForSuffix(new Integer(66), ""), "CAT");
-		assertEquals(c.toCodeForSuffix(new Integer(66), "T"), "CAT");
-		assertEquals(c.toCodeForSuffix(new Integer(66), "at"), "CAT");
-		assertEquals(c.toCodeForSuffix(new Integer(66), "cAt"), "CAT");
-		assertEquals(c.toCodeForSuffix(new Integer(66), null), "CAT");
-		assertEquals(c.toCodeForSuffix("", ""), "S1");
-		assertEquals(c.toCodeForSuffix("", "1"), "S1");
-		assertEquals(c.toCodeForSuffix("", "s1"), "S1");
-		assertEquals(c.toCodeForSuffix("", null), "S1");
-		try {
-			c.toCodeForSuffix("bogus", "bogus");
-			fail("Should have thrown ConstantException");
-		}
-		catch (ConstantException expected) {
-		}
-		try {
-			c.toCodeForSuffix("bogus", null);
-			fail("Should have thrown ConstantException");
-		}
-		catch (ConstantException expected) {
-		}
+		assertThat(c.toCodeForSuffix(0, "")).isEqualTo("DOG");
+		assertThat(c.toCodeForSuffix(0, "G")).isEqualTo("DOG");
+		assertThat(c.toCodeForSuffix(0, "OG")).isEqualTo("DOG");
+		assertThat(c.toCodeForSuffix(0, "DoG")).isEqualTo("DOG");
+		assertThat(c.toCodeForSuffix(0, null)).isEqualTo("DOG");
+		assertThat(c.toCodeForSuffix(66, "")).isEqualTo("CAT");
+		assertThat(c.toCodeForSuffix(66, "T")).isEqualTo("CAT");
+		assertThat(c.toCodeForSuffix(66, "at")).isEqualTo("CAT");
+		assertThat(c.toCodeForSuffix(66, "cAt")).isEqualTo("CAT");
+		assertThat(c.toCodeForSuffix(66, null)).isEqualTo("CAT");
+		assertThat(c.toCodeForSuffix("", "")).isEqualTo("S1");
+		assertThat(c.toCodeForSuffix("", "1")).isEqualTo("S1");
+		assertThat(c.toCodeForSuffix("", "s1")).isEqualTo("S1");
+		assertThat(c.toCodeForSuffix("", null)).isEqualTo("S1");
+		assertThatExceptionOfType(Constants.ConstantException.class).isThrownBy(() ->
+				c.toCodeForSuffix("bogus", "bogus"));
+		assertThatExceptionOfType(Constants.ConstantException.class).isThrownBy(() ->
+				c.toCodeForSuffix("bogus", null));
 	}
 
 	@Test
-	public void getValuesWithNullPrefix() throws Exception {
+	void getValuesWithNullPrefix() {
 		Constants c = new Constants(A.class);
 		Set<?> values = c.getValues(null);
-		assertEquals("Must have returned *all* public static final values", 7, values.size());
+		assertThat(values).as("Must have returned *all* public static final values").hasSize(7);
 	}
 
 	@Test
-	public void getValuesWithEmptyStringPrefix() throws Exception {
+	void getValuesWithEmptyStringPrefix() {
 		Constants c = new Constants(A.class);
 		Set<Object> values = c.getValues("");
-		assertEquals("Must have returned *all* public static final values", 7, values.size());
+		assertThat(values).as("Must have returned *all* public static final values").hasSize(7);
 	}
 
 	@Test
-	public void getValuesWithWhitespacedStringPrefix() throws Exception {
+	void getValuesWithWhitespacedStringPrefix() {
 		Constants c = new Constants(A.class);
 		Set<?> values = c.getValues(" ");
-		assertEquals("Must have returned *all* public static final values", 7, values.size());
+		assertThat(values).as("Must have returned *all* public static final values").hasSize(7);
 	}
 
 	@Test
-	public void withClassThatExposesNoConstants() throws Exception {
+	void withClassThatExposesNoConstants() {
 		Constants c = new Constants(NoConstants.class);
-		assertEquals(0, c.getSize());
+		assertThat(c.getSize()).isEqualTo(0);
 		final Set<?> values = c.getValues("");
-		assertNotNull(values);
-		assertEquals(0, values.size());
+		assertThat(values).isNotNull();
+		assertThat(values).isEmpty();
 	}
 
 	@Test
-	public void ctorWithNullClass() throws Exception {
-		try {
-			new Constants(null);
-			fail("Must have thrown IllegalArgumentException");
-		}
-		catch (IllegalArgumentException expected) {}
+	void ctorWithNullClass() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				new Constants(null));
 	}
 
 

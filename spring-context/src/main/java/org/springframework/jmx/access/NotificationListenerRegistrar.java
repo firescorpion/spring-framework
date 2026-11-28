@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jmx.access;
@@ -20,12 +9,14 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.util.Arrays;
 import java.util.Map;
+
 import javax.management.MBeanServerConnection;
 import javax.management.ObjectName;
 import javax.management.remote.JMXServiceURL;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
@@ -48,20 +39,20 @@ import org.springframework.util.CollectionUtils;
 public class NotificationListenerRegistrar extends NotificationListenerHolder
 		implements InitializingBean, DisposableBean {
 
-	/** Logger available to subclasses */
+	/** Logger available to subclasses. */
 	protected final Log logger = LogFactory.getLog(getClass());
-
-	private MBeanServerConnection server;
-
-	private JMXServiceURL serviceUrl;
-
-	private Map<String, ?> environment;
-
-	private String agentId;
 
 	private final ConnectorDelegate connector = new ConnectorDelegate();
 
-	private ObjectName[] actualObjectNames;
+	private @Nullable MBeanServerConnection server;
+
+	private @Nullable JMXServiceURL serviceUrl;
+
+	private @Nullable Map<String, ?> environment;
+
+	private @Nullable String agentId;
+
+	private ObjectName @Nullable [] actualObjectNames;
 
 
 	/**
@@ -76,18 +67,18 @@ public class NotificationListenerRegistrar extends NotificationListenerHolder
 	 * Specify the environment for the JMX connector.
 	 * @see javax.management.remote.JMXConnectorFactory#connect(javax.management.remote.JMXServiceURL, java.util.Map)
 	 */
-	public void setEnvironment(Map<String, ?> environment) {
+	public void setEnvironment(@Nullable Map<String, ?> environment) {
 		this.environment = environment;
 	}
 
 	/**
-	 * Allow Map access to the environment to be set for the connector,
+	 * Allow {@code Map} access to the environment to be set for the connector,
 	 * with the option to add or override specific entries.
 	 * <p>Useful for specifying entries directly, for example via
-	 * "environment[myKey]". This is particularly useful for
+	 * {@code environment[myKey]}. This is particularly useful for
 	 * adding or overriding entries in child bean definitions.
 	 */
-	public Map<String, ?> getEnvironment() {
+	public @Nullable Map<String, ?> getEnvironment() {
 		return this.environment;
 	}
 
@@ -133,12 +124,14 @@ public class NotificationListenerRegistrar extends NotificationListenerHolder
 		}
 		try {
 			this.actualObjectNames = getResolvedObjectNames();
-			if (logger.isDebugEnabled()) {
-				logger.debug("Registering NotificationListener for MBeans " + Arrays.asList(this.actualObjectNames));
-			}
-			for (ObjectName actualObjectName : this.actualObjectNames) {
-				this.server.addNotificationListener(
-						actualObjectName, getNotificationListener(), getNotificationFilter(), getHandback());
+			if (this.actualObjectNames != null) {
+				if (logger.isDebugEnabled()) {
+					logger.debug("Registering NotificationListener for MBeans " + Arrays.toString(this.actualObjectNames));
+				}
+				for (ObjectName actualObjectName : this.actualObjectNames) {
+					this.server.addNotificationListener(
+							actualObjectName, getNotificationListener(), getNotificationFilter(), getHandback());
+				}
 			}
 		}
 		catch (IOException ex) {
@@ -156,7 +149,7 @@ public class NotificationListenerRegistrar extends NotificationListenerHolder
 	@Override
 	public void destroy() {
 		try {
-			if (this.actualObjectNames != null) {
+			if (this.server != null && this.actualObjectNames != null) {
 				for (ObjectName actualObjectName : this.actualObjectNames) {
 					try {
 						this.server.removeNotificationListener(

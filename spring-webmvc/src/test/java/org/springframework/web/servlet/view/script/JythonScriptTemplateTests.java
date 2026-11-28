@@ -1,68 +1,59 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.view.script;
 
-import java.util.HashMap;
 import java.util.Map;
-import javax.servlet.ServletContext;
 
-import static org.junit.Assert.assertEquals;
-import org.junit.Before;
-import org.junit.Test;
-import static org.mockito.Mockito.mock;
+import jakarta.servlet.ServletContext;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.mock.web.test.MockHttpServletResponse;
-import org.springframework.mock.web.test.MockServletContext;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
+import org.springframework.web.testfixture.servlet.MockServletContext;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
- * Unit tests for String templates running on Jython.
+ * Tests for String templates running on Jython.
  *
  * @author Sebastien Deleuze
+ * @author Sam Brannen
  */
-public class JythonScriptTemplateTests {
+class JythonScriptTemplateTests {
 
-	private WebApplicationContext webAppContext;
+	private WebApplicationContext webAppContext = mock();
 
-	private ServletContext servletContext;
+	private ServletContext servletContext = new MockServletContext();
 
 
-	@Before
-	public void setup() {
-		this.webAppContext = mock(WebApplicationContext.class);
-		this.servletContext = new MockServletContext();
+	@BeforeEach
+	void setup() {
 		this.servletContext.setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, this.webAppContext);
 	}
 
 	@Test
-	public void renderTemplate() throws Exception {
-		Map<String, Object> model = new HashMap<>();
-		model.put("title", "Layout example");
-		model.put("body", "This is the body");
-		MockHttpServletResponse response = renderViewWithModel("org/springframework/web/servlet/view/script/jython/template.html", model);
-		assertEquals("<html><head><title>Layout example</title></head><body><p>This is the body</p></body></html>",
-				response.getContentAsString());
+	void renderTemplate() throws Exception {
+		Map<String, Object> model = Map.of(
+			"title", "Layout example",
+			"body", "This is the body"
+		);
+		String url = "org/springframework/web/servlet/view/script/jython/template.html";
+		MockHttpServletResponse response = render(url, model);
+		assertThat(response.getContentAsString())
+			.isEqualTo("<html><head><title>Layout example</title></head><body><p>This is the body</p></body></html>");
 	}
 
-	private MockHttpServletResponse renderViewWithModel(String viewUrl, Map<String, Object> model) throws Exception {
+	private static MockHttpServletResponse render(String viewUrl, Map<String, Object> model) throws Exception {
 		ScriptTemplateView view = createViewWithUrl(viewUrl);
 		MockHttpServletResponse response = new MockHttpServletResponse();
 		MockHttpServletRequest request = new MockHttpServletRequest();
@@ -70,10 +61,8 @@ public class JythonScriptTemplateTests {
 		return response;
 	}
 
-	private ScriptTemplateView createViewWithUrl(String viewUrl) throws Exception {
-		AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext();
-		ctx.register(ScriptTemplatingConfiguration.class);
-		ctx.refresh();
+	private static ScriptTemplateView createViewWithUrl(String viewUrl) throws Exception {
+		ApplicationContext ctx = new AnnotationConfigApplicationContext(ScriptTemplatingConfiguration.class);
 
 		ScriptTemplateView view = new ScriptTemplateView();
 		view.setApplicationContext(ctx);
@@ -87,7 +76,7 @@ public class JythonScriptTemplateTests {
 	static class ScriptTemplatingConfiguration {
 
 		@Bean
-		public ScriptTemplateConfigurer jythonConfigurer() {
+		ScriptTemplateConfigurer jythonConfigurer() {
 			ScriptTemplateConfigurer configurer = new ScriptTemplateConfigurer();
 			configurer.setScripts("org/springframework/web/servlet/view/script/jython/render.py");
 			configurer.setEngineName("jython");

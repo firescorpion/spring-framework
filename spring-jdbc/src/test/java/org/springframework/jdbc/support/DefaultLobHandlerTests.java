@@ -1,23 +1,11 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.support;
 
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
 import java.io.StringReader;
@@ -25,23 +13,25 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.jdbc.support.lob.DefaultLobHandler;
 import org.springframework.jdbc.support.lob.LobCreator;
 import org.springframework.jdbc.support.lob.LobHandler;
 
-import static org.mockito.BDDMockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
  * @author Juergen Hoeller
  * @since 17.12.2003
  */
-public class DefaultLobHandlerTests {
+@SuppressWarnings("deprecation")
+class DefaultLobHandlerTests {
 
-	private ResultSet rs = mock(ResultSet.class);
+	private ResultSet rs = mock();
 
-	private PreparedStatement ps = mock(PreparedStatement.class);
+	private PreparedStatement ps = mock();
 
 	private LobHandler lobHandler = new DefaultLobHandler();
 
@@ -49,86 +39,86 @@ public class DefaultLobHandlerTests {
 
 
 	@Test
-	public void testGetBlobAsBytes() throws SQLException {
+	void getBlobAsBytes() throws SQLException {
 		lobHandler.getBlobAsBytes(rs, 1);
 		verify(rs).getBytes(1);
 	}
 
 	@Test
-	public void testGetBlobAsBinaryStream() throws SQLException {
+	void getBlobAsBinaryStream() throws SQLException {
 		lobHandler.getBlobAsBinaryStream(rs, 1);
 		verify(rs).getBinaryStream(1);
 	}
 
 	@Test
-	public void testGetClobAsString() throws SQLException {
+	void getClobAsString() throws SQLException {
 		lobHandler.getClobAsString(rs, 1);
 		verify(rs).getString(1);
 	}
 
 	@Test
-	public void testGetClobAsAsciiStream() throws SQLException {
+	void getClobAsAsciiStream() throws SQLException {
 		lobHandler.getClobAsAsciiStream(rs, 1);
 		verify(rs).getAsciiStream(1);
 	}
 
 	@Test
-	public void testGetClobAsCharacterStream() throws SQLException {
+	void getClobAsCharacterStream() throws SQLException {
 		lobHandler.getClobAsCharacterStream(rs, 1);
 		verify(rs).getCharacterStream(1);
 	}
 
 	@Test
-	public void testSetBlobAsBytes() throws SQLException {
+	void setBlobAsBytes() throws SQLException {
 		byte[] content = "testContent".getBytes();
 		lobCreator.setBlobAsBytes(ps, 1, content);
 		verify(ps).setBytes(1, content);
 	}
 
 	@Test
-	public void testSetBlobAsBinaryStream() throws SQLException, IOException {
+	void setBlobAsBinaryStream() throws SQLException {
 		InputStream bis = new ByteArrayInputStream("testContent".getBytes());
 		lobCreator.setBlobAsBinaryStream(ps, 1, bis, 11);
 		verify(ps).setBinaryStream(1, bis, 11);
 	}
 
 	@Test
-	public void testSetBlobAsBinaryStreamWithoutLength() throws SQLException, IOException {
+	void setBlobAsBinaryStreamWithoutLength() throws SQLException {
 		InputStream bis = new ByteArrayInputStream("testContent".getBytes());
 		lobCreator.setBlobAsBinaryStream(ps, 1, bis, -1);
 		verify(ps).setBinaryStream(1, bis);
 	}
 
 	@Test
-	public void testSetClobAsString() throws SQLException, IOException {
+	void setClobAsString() throws SQLException {
 		String content = "testContent";
 		lobCreator.setClobAsString(ps, 1, content);
 		verify(ps).setString(1, content);
 	}
 
 	@Test
-	public void testSetClobAsAsciiStream() throws SQLException, IOException {
+	void setClobAsAsciiStream() throws SQLException {
 		InputStream bis = new ByteArrayInputStream("testContent".getBytes());
 		lobCreator.setClobAsAsciiStream(ps, 1, bis, 11);
 		verify(ps).setAsciiStream(1, bis, 11);
 	}
 
 	@Test
-	public void testSetClobAsAsciiStreamWithoutLength() throws SQLException, IOException {
+	void setClobAsAsciiStreamWithoutLength() throws SQLException {
 		InputStream bis = new ByteArrayInputStream("testContent".getBytes());
 		lobCreator.setClobAsAsciiStream(ps, 1, bis, -1);
 		verify(ps).setAsciiStream(1, bis);
 	}
 
 	@Test
-	public void testSetClobAsCharacterStream() throws SQLException, IOException {
+	void setClobAsCharacterStream() throws SQLException {
 		Reader str = new StringReader("testContent");
 		lobCreator.setClobAsCharacterStream(ps, 1, str, 11);
 		verify(ps).setCharacterStream(1, str, 11);
 	}
 
 	@Test
-	public void testSetClobAsCharacterStreamWithoutLength() throws SQLException, IOException {
+	void setClobAsCharacterStreamWithoutLength() throws SQLException {
 		Reader str = new StringReader("testContent");
 		lobCreator.setClobAsCharacterStream(ps, 1, str, -1);
 		verify(ps).setCharacterStream(1, str);

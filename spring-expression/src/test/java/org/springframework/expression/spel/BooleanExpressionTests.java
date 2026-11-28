@@ -1,22 +1,11 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.expression.spel;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.core.convert.TypeDescriptor;
 import org.springframework.core.convert.support.GenericConversionService;
@@ -28,20 +17,20 @@ import org.springframework.expression.spel.support.StandardTypeConverter;
  * @author Andy Clement
  * @author Oliver Becker
  */
-public class BooleanExpressionTests extends AbstractExpressionTests {
+class BooleanExpressionTests extends AbstractExpressionTests {
 
 	@Test
-	public void testBooleanTrue() {
+	void booleanTrue() {
 		evaluate("true", Boolean.TRUE, Boolean.class);
 	}
 
 	@Test
-	public void testBooleanFalse() {
+	void booleanFalse() {
 		evaluate("false", Boolean.FALSE, Boolean.class);
 	}
 
 	@Test
-	public void testOr() {
+	void or() {
 		evaluate("false or false", Boolean.FALSE, Boolean.class);
 		evaluate("false or true", Boolean.TRUE, Boolean.class);
 		evaluate("true or false", Boolean.TRUE, Boolean.class);
@@ -49,7 +38,7 @@ public class BooleanExpressionTests extends AbstractExpressionTests {
 	}
 
 	@Test
-	public void testAnd() {
+	void and() {
 		evaluate("false and false", Boolean.FALSE, Boolean.class);
 		evaluate("false and true", Boolean.FALSE, Boolean.class);
 		evaluate("true and false", Boolean.FALSE, Boolean.class);
@@ -57,7 +46,7 @@ public class BooleanExpressionTests extends AbstractExpressionTests {
 	}
 
 	@Test
-	public void testNot() {
+	void not() {
 		evaluate("!false", Boolean.TRUE, Boolean.class);
 		evaluate("!true", Boolean.FALSE, Boolean.class);
 
@@ -66,21 +55,21 @@ public class BooleanExpressionTests extends AbstractExpressionTests {
 	}
 
 	@Test
-	public void testCombinations01() {
+	void combinations01() {
 		evaluate("false and false or true", Boolean.TRUE, Boolean.class);
 		evaluate("true and false or true", Boolean.TRUE, Boolean.class);
 		evaluate("true and false or false", Boolean.FALSE, Boolean.class);
 	}
 
 	@Test
-	public void testWritability() {
+	void writability() {
 		evaluate("true and true", Boolean.TRUE, Boolean.class, false);
 		evaluate("true or true", Boolean.TRUE, Boolean.class, false);
 		evaluate("!false", Boolean.TRUE, Boolean.class, false);
 	}
 
 	@Test
-	public void testBooleanErrors01() {
+	void booleanErrors01() {
 		evaluateAndCheckError("1.0 or false", SpelMessage.TYPE_CONVERSION_ERROR, 0);
 		evaluateAndCheckError("false or 39.4", SpelMessage.TYPE_CONVERSION_ERROR, 9);
 		evaluateAndCheckError("true and 'hello'", SpelMessage.TYPE_CONVERSION_ERROR, 9);
@@ -90,7 +79,7 @@ public class BooleanExpressionTests extends AbstractExpressionTests {
 	}
 
 	@Test
-	public void testConvertAndHandleNull() { // SPR-9445
+	void convertAndHandleNull() { // SPR-9445
 		// without null conversion
 		evaluateAndCheckError("null or true", SpelMessage.TYPE_CONVERSION_ERROR, 0, "null", "boolean");
 		evaluateAndCheckError("null and true", SpelMessage.TYPE_CONVERSION_ERROR, 0, "null", "boolean");
@@ -104,11 +93,12 @@ public class BooleanExpressionTests extends AbstractExpressionTests {
 				return targetType.getType() == Boolean.class ? false : null;
 			}
 		};
-		eContext.setTypeConverter(new StandardTypeConverter(conversionService));
+		context.setTypeConverter(new StandardTypeConverter(conversionService));
 
 		evaluate("null or true", Boolean.TRUE, Boolean.class, false);
 		evaluate("null and true", Boolean.FALSE, Boolean.class, false);
 		evaluate("!null", Boolean.TRUE, Boolean.class, false);
 		evaluate("null ? 'foo' : 'bar'", "bar", String.class, false);
 	}
+
 }

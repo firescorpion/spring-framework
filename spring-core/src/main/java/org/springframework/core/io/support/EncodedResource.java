@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.io.support;
@@ -22,10 +11,14 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.Charset;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.core.io.InputStreamSource;
 import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.util.Assert;
 import org.springframework.util.ObjectUtils;
+import org.springframework.util.function.IOConsumer;
 
 /**
  * Holder that combines a {@link Resource} descriptor with a specific encoding
@@ -36,7 +29,9 @@ import org.springframework.util.ObjectUtils;
  *
  * @author Juergen Hoeller
  * @author Sam Brannen
+ * @author Arjen Poutsma
  * @since 1.2.6
+ * @see Resource#getInputStream()
  * @see java.io.Reader
  * @see java.nio.charset.Charset
  */
@@ -44,9 +39,9 @@ public class EncodedResource implements InputStreamSource {
 
 	private final Resource resource;
 
-	private final String encoding;
+	private final @Nullable String encoding;
 
-	private final Charset charset;
+	private final @Nullable Charset charset;
 
 
 	/**
@@ -64,7 +59,7 @@ public class EncodedResource implements InputStreamSource {
 	 * @param resource the {@code Resource} to hold (never {@code null})
 	 * @param encoding the encoding to use for reading from the resource
 	 */
-	public EncodedResource(Resource resource, String encoding) {
+	public EncodedResource(Resource resource, @Nullable String encoding) {
 		this(resource, encoding, null);
 	}
 
@@ -74,12 +69,11 @@ public class EncodedResource implements InputStreamSource {
 	 * @param resource the {@code Resource} to hold (never {@code null})
 	 * @param charset the {@code Charset} to use for reading from the resource
 	 */
-	public EncodedResource(Resource resource, Charset charset) {
+	public EncodedResource(Resource resource, @Nullable Charset charset) {
 		this(resource, null, charset);
 	}
 
-	private EncodedResource(Resource resource, String encoding, Charset charset) {
-		super();
+	private EncodedResource(Resource resource, @Nullable String encoding, @Nullable Charset charset) {
 		Assert.notNull(resource, "Resource must not be null");
 		this.resource = resource;
 		this.encoding = encoding;
@@ -98,7 +92,7 @@ public class EncodedResource implements InputStreamSource {
 	 * Return the encoding to use for reading from the {@linkplain #getResource() resource},
 	 * or {@code null} if none specified.
 	 */
-	public final String getEncoding() {
+	public final @Nullable String getEncoding() {
 		return this.encoding;
 	}
 
@@ -106,7 +100,7 @@ public class EncodedResource implements InputStreamSource {
 	 * Return the {@code Charset} to use for reading from the {@linkplain #getResource() resource},
 	 * or {@code null} if none specified.
 	 */
-	public final Charset getCharset() {
+	public final @Nullable Charset getCharset() {
 		return this.charset;
 	}
 
@@ -122,28 +116,8 @@ public class EncodedResource implements InputStreamSource {
 	}
 
 	/**
-	 * Open a {@code java.io.Reader} for the specified resource, using the specified
-	 * {@link #getCharset() Charset} or {@linkplain #getEncoding() encoding}
-	 * (if any).
-	 * @throws IOException if opening the Reader failed
-	 * @see #requiresReader()
-	 * @see #getInputStream()
-	 */
-	public Reader getReader() throws IOException {
-		if (this.charset != null) {
-			return new InputStreamReader(this.resource.getInputStream(), this.charset);
-		}
-		else if (this.encoding != null) {
-			return new InputStreamReader(this.resource.getInputStream(), this.encoding);
-		}
-		else {
-			return new InputStreamReader(this.resource.getInputStream());
-		}
-	}
-
-	/**
-	 * Open a {@code java.io.InputStream} for the specified resource, ignoring any
-	 * specified {@link #getCharset() Charset} or {@linkplain #getEncoding() encoding}.
+	 * Open an {@code InputStream} for the specified resource, ignoring any specified
+	 * {@link #getCharset() Charset} or {@linkplain #getEncoding() encoding}.
 	 * @throws IOException if opening the InputStream failed
 	 * @see #requiresReader()
 	 * @see #getReader()
@@ -153,19 +127,75 @@ public class EncodedResource implements InputStreamSource {
 		return this.resource.getInputStream();
 	}
 
+	/**
+	 * Open a {@code java.io.Reader} for the specified resource, using the specified
+	 * {@link #getCharset() Charset} or {@linkplain #getEncoding() encoding}
+	 * (if any).
+	 * @throws IOException if opening the Reader failed
+	 * @see #requiresReader()
+	 * @see #getInputStream()
+	 */
+	public Reader getReader() throws IOException {
+		return getReader(this.resource.getInputStream());
+	}
+
+	private Reader getReader(InputStream inputStream) throws IOException {
+		if (this.charset != null) {
+			return new InputStreamReader(inputStream, this.charset);
+		}
+		else if (this.encoding != null) {
+			return new InputStreamReader(inputStream, this.encoding);
+		}
+		else {
+			return new InputStreamReader(inputStream);
+		}
+	}
+
+	/**
+	 * Process the contents of this resource through the given consumer callback.
+	 * <p>The given consumer will be invoked a single time by default - but may
+	 * also be invoked multiple times in case of a multi-content resource handle,
+	 * for example returned from a
+	 * {@link ResourceLoader#getResource getResource("classpath*:...")} call.
+	 * While {@link #getReader()} returns a merged sequence of content
+	 * in such a case, this method performs one callback per file content.
+	 * @param consumer a consumer for each Reader
+	 * @throws IOException in case of general resolution/reading failures
+	 * @since 7.1
+	 * @see Resource#consumeContent
+	 */
+	public void consumeContent(IOConsumer<Reader> consumer) throws IOException {
+		this.resource.consumeContent(inputStream -> consumer.accept(getReader(inputStream)));
+	}
+
+	/**
+	 * Returns the contents of the specified resource as a string, using the specified
+	 * {@link #getCharset() Charset} or {@linkplain #getEncoding() encoding} (if any).
+	 * @throws IOException if opening the resource failed
+	 * @since 6.0.5
+	 * @see Resource#getContentAsString(Charset)
+	 */
+	public String getContentAsString() throws IOException {
+		Charset charset;
+		if (this.charset != null) {
+			charset = this.charset;
+		}
+		else if (this.encoding != null) {
+			charset = Charset.forName(this.encoding);
+		}
+		else {
+			charset = Charset.defaultCharset();
+		}
+		return this.resource.getContentAsString(charset);
+	}
+
 
 	@Override
-	public boolean equals(Object other) {
-		if (this == other) {
-			return true;
-		}
-		if (!(other instanceof EncodedResource)) {
-			return false;
-		}
-		EncodedResource otherResource = (EncodedResource) other;
-		return (this.resource.equals(otherResource.resource) &&
-				ObjectUtils.nullSafeEquals(this.charset, otherResource.charset) &&
-				ObjectUtils.nullSafeEquals(this.encoding, otherResource.encoding));
+	public boolean equals(@Nullable Object other) {
+		return (this == other || (other instanceof EncodedResource that &&
+				this.resource.equals(that.resource) &&
+				ObjectUtils.nullSafeEquals(this.charset, that.charset) &&
+				ObjectUtils.nullSafeEquals(this.encoding, that.encoding)));
 	}
 
 	@Override

@@ -1,27 +1,19 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.convert.support;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.convert.ConversionService;
 import org.springframework.core.convert.TypeDescriptor;
@@ -70,7 +62,7 @@ class StreamConverter implements ConditionalGenericConverter {
 	 * @param elementType the type of the stream elements
 	 * @param targetType the type to convert to
 	 */
-	public boolean matchesFromStream(TypeDescriptor elementType, TypeDescriptor targetType) {
+	public boolean matchesFromStream(@Nullable TypeDescriptor elementType, TypeDescriptor targetType) {
 		TypeDescriptor collectionOfElement = TypeDescriptor.collection(Collection.class, elementType);
 		return this.conversionService.canConvert(collectionOfElement, targetType);
 	}
@@ -81,13 +73,13 @@ class StreamConverter implements ConditionalGenericConverter {
 	 * @param elementType the type of the stream elements
 	 * @param sourceType the type to convert from
 	 */
-	public boolean matchesToStream(TypeDescriptor elementType, TypeDescriptor sourceType) {
+	public boolean matchesToStream(@Nullable TypeDescriptor elementType, TypeDescriptor sourceType) {
 		TypeDescriptor collectionOfElement = TypeDescriptor.collection(Collection.class, elementType);
 		return this.conversionService.canConvert(sourceType, collectionOfElement);
 	}
 
 	@Override
-	public Object convert(Object source, TypeDescriptor sourceType, TypeDescriptor targetType) {
+	public @Nullable Object convert(@Nullable Object source, TypeDescriptor sourceType, TypeDescriptor targetType) {
 		if (sourceType.isAssignableTo(STREAM_TYPE)) {
 			return convertFromStream((Stream<?>) source, sourceType, targetType);
 		}
@@ -98,15 +90,18 @@ class StreamConverter implements ConditionalGenericConverter {
 		throw new IllegalStateException("Unexpected source/target types");
 	}
 
-	private Object convertFromStream(Stream<?> source, TypeDescriptor streamType, TypeDescriptor targetType) {
-		List<Object> content = source.collect(Collectors.<Object>toList());
+	private @Nullable Object convertFromStream(@Nullable Stream<?> source, TypeDescriptor streamType, TypeDescriptor targetType) {
+		List<Object> content = (source != null ? source.collect(Collectors.<Object>toList()) : Collections.emptyList());
 		TypeDescriptor listType = TypeDescriptor.collection(List.class, streamType.getElementTypeDescriptor());
 		return this.conversionService.convert(content, listType, targetType);
 	}
 
-	private Object convertToStream(Object source, TypeDescriptor sourceType, TypeDescriptor streamType) {
+	private Object convertToStream(@Nullable Object source, TypeDescriptor sourceType, TypeDescriptor streamType) {
 		TypeDescriptor targetCollection = TypeDescriptor.collection(List.class, streamType.getElementTypeDescriptor());
 		List<?> target = (List<?>) this.conversionService.convert(source, sourceType, targetCollection);
+		if (target == null) {
+			target = Collections.emptyList();
+		}
 		return target.stream();
 	}
 

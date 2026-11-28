@@ -1,22 +1,12 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jmx.support;
 
 import java.util.Hashtable;
+
 import javax.management.MalformedObjectNameException;
 import javax.management.ObjectName;
 
@@ -28,26 +18,29 @@ import javax.management.ObjectName;
  * @since 1.2
  * @see javax.management.ObjectName#getInstance(String)
  */
-public class ObjectNameManager {
+public final class ObjectNameManager {
+
+	private ObjectNameManager() {
+	}
+
 
 	/**
-	 * Retrieve the {@code ObjectName} instance corresponding to the supplied name.
-	 * @param objectName the {@code ObjectName} in {@code ObjectName} or
-	 * {@code String} format
+	 * Retrieve the {@link ObjectName} instance corresponding to the supplied name.
+	 * @param name the name in {@code ObjectName} or {@code String} format
 	 * @return the {@code ObjectName} instance
 	 * @throws MalformedObjectNameException in case of an invalid object name specification
 	 * @see ObjectName#ObjectName(String)
 	 * @see ObjectName#getInstance(String)
 	 */
-	public static ObjectName getInstance(Object objectName) throws MalformedObjectNameException {
-		if (objectName instanceof ObjectName) {
-			return (ObjectName) objectName;
+	public static ObjectName getInstance(Object name) throws MalformedObjectNameException {
+		if (name instanceof ObjectName objectName) {
+			return objectName;
 		}
-		if (!(objectName instanceof String)) {
+		if (!(name instanceof String text)) {
 			throw new MalformedObjectNameException("Invalid ObjectName value type [" +
-					objectName.getClass().getName() + "]: only ObjectName and String supported.");
+					name.getClass().getName() + "]: only ObjectName and String supported.");
 		}
-		return getInstance((String) objectName);
+		return getInstance(text);
 	}
 
 	/**

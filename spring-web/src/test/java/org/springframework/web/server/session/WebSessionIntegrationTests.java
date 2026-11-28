@@ -1,137 +1,171 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.server.session;
 
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.junit.Test;
 import reactor.core.publisher.Mono;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.server.reactive.AbstractHttpHandlerIntegrationTests;
 import org.springframework.http.server.reactive.HttpHandler;
-import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.web.server.WebHandler;
 import org.springframework.web.server.ServerWebExchange;
+import org.springframework.web.server.WebHandler;
+import org.springframework.web.server.WebSession;
 import org.springframework.web.server.adapter.WebHttpHandlerBuilder;
+import org.springframework.web.testfixture.http.server.reactive.bootstrap.AbstractHttpHandlerIntegrationTests;
+import org.springframework.web.testfixture.http.server.reactive.bootstrap.HttpServer;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Integration tests for with a server-side session.
+ * Integration tests for {@link DefaultWebSessionManager} with a server-side session.
  *
  * @author Rossen Stoyanchev
+ * @author Sam Brannen
  */
-public class WebSessionIntegrationTests extends AbstractHttpHandlerIntegrationTests {
+class WebSessionIntegrationTests extends AbstractHttpHandlerIntegrationTests {
 
-	private RestTemplate restTemplate;
+	private final DefaultWebSessionManager sessionManager = new DefaultWebSessionManager();
 
-	private DefaultWebSessionManager sessionManager;
+	private final TestWebHandler handler = new TestWebHandler();
 
-	private TestWebHandler handler;
-
-
-	@Override
-	public void setup() throws Exception {
-		super.setup();
-		this.restTemplate = new RestTemplate();
-	}
-
-	protected URI createUri(String pathAndQuery) throws URISyntaxException {
-		boolean prefix = !StringUtils.hasText(pathAndQuery) || !pathAndQuery.startsWith("/");
-		pathAndQuery = (prefix ? "/" + pathAndQuery : pathAndQuery);
-		return new URI("http://localhost:" + port + pathAndQuery);
-	}
 
 	@Override
 	protected HttpHandler createHttpHandler() {
-		this.sessionManager = new DefaultWebSessionManager();
-		this.handler = new TestWebHandler();
 		return WebHttpHandlerBuilder.webHandler(this.handler).sessionManager(this.sessionManager).build();
 	}
 
-	@Test
-	public void createSession() throws Exception {
-		RequestEntity<Void> request = RequestEntity.get(createUri("/")).build();
-		ResponseEntity<Void> response = this.restTemplate.exchange(request, Void.class);
 
-		assertEquals(HttpStatus.OK, response.getStatusCode());
+	@ParameterizedHttpServerTest
+	public void createSession(HttpServer httpServer) throws Exception {
+		startServer(httpServer);
+
+		ResponseEntity<Void> response = getRestClient().get().retrieve().toBodilessEntity();
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		String id = extractSessionId(response.getHeaders());
-		assertNotNull(id);
-		assertEquals(1, this.handler.getCount());
+		assertThat(id).isNotNull();
+		assertThat(this.handler.getSessionRequestCount()).isEqualTo(1);
 
-		request = RequestEntity.get(createUri("/")).header("Cookie", "SESSION=" + id).build();
-		response = this.restTemplate.exchange(request, Void.class);
+		response = getRestClient().get().cookie("SESSION", id).retrieve().toBodilessEntity();
 
-		assertEquals(HttpStatus.OK, response.getStatusCode());
-		assertNull(response.getHeaders().get("Set-Cookie"));
-		assertEquals(2, this.handler.getCount());
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(response.getHeaders().get("Set-Cookie")).isNull();
+		assertThat(this.handler.getSessionRequestCount()).isEqualTo(2);
 	}
 
-	@Test
-	public void expiredSession() throws Exception {
+	@ParameterizedHttpServerTest
+	public void expiredSessionIsRecreated(HttpServer httpServer) throws Exception {
+		startServer(httpServer);
 
 		// First request: no session yet, new session created
-		RequestEntity<Void> request = RequestEntity.get(createUri("/")).build();
-		ResponseEntity<Void> response = this.restTemplate.exchange(request, Void.class);
+		ResponseEntity<Void> response = getRestClient().get().retrieve().toBodilessEntity();
 
-		assertEquals(HttpStatus.OK, response.getStatusCode());
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		String id = extractSessionId(response.getHeaders());
-		assertNotNull(id);
-		assertEquals(1, this.handler.getCount());
+		assertThat(id).isNotNull();
+		assertThat(this.handler.getSessionRequestCount()).isEqualTo(1);
 
-		// Set (server-side) clock back 31 minutes
-		Clock clock = this.sessionManager.getClock();
-		this.sessionManager.setClock(Clock.offset(clock, Duration.ofMinutes(-31)));
+		// Second request: same session
+		response = getRestClient().get().cookie("SESSION", id).retrieve().toBodilessEntity();
 
-		// Second request: lastAccessTime updated (with offset clock)
-		request = RequestEntity.get(createUri("/")).header("Cookie", "SESSION=" + id).build();
-		response = this.restTemplate.exchange(request, Void.class);
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(response.getHeaders().get("Set-Cookie")).isNull();
+		assertThat(this.handler.getSessionRequestCount()).isEqualTo(2);
 
-		assertEquals(HttpStatus.OK, response.getStatusCode());
-		assertNull(response.getHeaders().get("Set-Cookie"));
-		assertEquals(2, this.handler.getCount());
+		// Now fast-forward by 31 minutes
+		InMemoryWebSessionStore store = (InMemoryWebSessionStore) this.sessionManager.getSessionStore();
+		WebSession session = store.retrieveSession(id).block();
+		assertThat(session).isNotNull();
+		store.setClock(Clock.offset(store.getClock(), Duration.ofMinutes(31)));
 
-		// Third request: new session replaces expired session
-		request = RequestEntity.get(createUri("/")).header("Cookie", "SESSION=" + id).build();
-		response = this.restTemplate.exchange(request, Void.class);
+		// Third request: expired session, new session created
+		response = getRestClient().get().cookie("SESSION", id).retrieve().toBodilessEntity();
 
-		assertEquals(HttpStatus.OK, response.getStatusCode());
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		id = extractSessionId(response.getHeaders());
-		assertNotNull("Expected new session id", id);
-		assertEquals("Expected new session attribute", 1, this.handler.getCount());
+		assertThat(id).as("Expected new session id").isNotNull();
+		assertThat(this.handler.getSessionRequestCount()).isEqualTo(1);
+	}
+
+	@ParameterizedHttpServerTest
+	public void expiredSessionEnds(HttpServer httpServer) throws Exception {
+		startServer(httpServer);
+
+		// First request: no session yet, new session created
+		ResponseEntity<Void> response = getRestClient().get().retrieve().toBodilessEntity();
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		String id = extractSessionId(response.getHeaders());
+		assertThat(id).isNotNull();
+
+		// Now fast-forward by 31 minutes
+		InMemoryWebSessionStore store = (InMemoryWebSessionStore) this.sessionManager.getSessionStore();
+		store.setClock(Clock.offset(store.getClock(), Duration.ofMinutes(31)));
+
+		// Second request: session expires
+		response = getRestClient().get().uri("/?expire").cookie("SESSION", id).retrieve().toBodilessEntity();
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		String value = response.getHeaders().getFirst("Set-Cookie");
+		assertThat(value).isNotNull();
+		assertThat(value).as("Actual value: " + value).containsAnyOf("Expires=Thu, 01 Jan 1970", "Max-Age=0");
+	}
+
+	@ParameterizedHttpServerTest
+	public void changeSessionId(HttpServer httpServer) throws Exception {
+		startServer(httpServer);
+
+		// First request: no session yet, new session created
+		ResponseEntity<Void> response = getRestClient().get().retrieve().toBodilessEntity();
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		String oldId = extractSessionId(response.getHeaders());
+		assertThat(oldId).isNotNull();
+		assertThat(this.handler.getSessionRequestCount()).isEqualTo(1);
+
+		// Second request: session id changes
+		response = getRestClient().get().uri("/?changeId").cookie("SESSION", oldId).retrieve().toBodilessEntity();
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		String newId = extractSessionId(response.getHeaders());
+		assertThat(newId).as("Expected new session id").isNotNull();
+		assertThat(newId).isNotEqualTo(oldId);
+		assertThat(this.handler.getSessionRequestCount()).isEqualTo(2);
+	}
+
+	@ParameterizedHttpServerTest
+	public void invalidate(HttpServer httpServer) throws Exception {
+		startServer(httpServer);
+
+		// First request: no session yet, new session created
+		ResponseEntity<Void> response = getRestClient().get().retrieve().toBodilessEntity();
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		String id = extractSessionId(response.getHeaders());
+		assertThat(id).isNotNull();
+
+		// Second request: invalidates session
+		response = getRestClient().get().uri("/?invalidate").cookie("SESSION", id).retrieve().toBodilessEntity();
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		String value = response.getHeaders().getFirst("Set-Cookie");
+		assertThat(value).isNotNull();
+		assertThat(value).as("Actual value: " + value).containsAnyOf("Expires=Thu, 01 Jan 1970", "Max-Age=0");
 	}
 
 	private String extractSessionId(HttpHeaders headers) {
 		List<String> headerValues = headers.get("Set-Cookie");
-		assertNotNull(headerValues);
-		assertEquals(1, headerValues.size());
+		assertThat(headerValues).isNotNull();
+		assertThat(headerValues).hasSize(1);
 
 		for (String s : headerValues.get(0).split(";")){
 			if (s.startsWith("SESSION=")) {
@@ -141,25 +175,39 @@ public class WebSessionIntegrationTests extends AbstractHttpHandlerIntegrationTe
 		return null;
 	}
 
+
 	private static class TestWebHandler implements WebHandler {
 
 		private AtomicInteger currentValue = new AtomicInteger();
 
 
-		public int getCount() {
+		public int getSessionRequestCount() {
 			return this.currentValue.get();
 		}
 
 		@Override
 		public Mono<Void> handle(ServerWebExchange exchange) {
-			return exchange.getSession().map(session -> {
-				Map<String, Object> map = session.getAttributes();
-				int value = (map.get("counter") != null ? (int) map.get("counter") : 0);
-				value++;
-				map.put("counter", value);
-				this.currentValue.set(value);
-				return session;
-			}).then();
+			if (exchange.getRequest().getQueryParams().containsKey("expire")) {
+				return exchange.getSession().doOnNext(session -> {
+					// Don't do anything, leave it expired...
+				}).then();
+			}
+			else if (exchange.getRequest().getQueryParams().containsKey("changeId")) {
+				return exchange.getSession().flatMap(session ->
+						session.changeSessionId().doOnSuccess(aVoid -> updateSessionAttribute(session)));
+			}
+			else if (exchange.getRequest().getQueryParams().containsKey("invalidate")) {
+				return exchange.getSession().doOnNext(WebSession::invalidate).then();
+			}
+			else {
+				return exchange.getSession().doOnSuccess(this::updateSessionAttribute).then();
+			}
+		}
+
+		private void updateSessionAttribute(WebSession session) {
+			int value = session.getAttributeOrDefault("counter", 0);
+			session.getAttributes().put("counter", ++value);
+			this.currentValue.set(value);
 		}
 	}
 

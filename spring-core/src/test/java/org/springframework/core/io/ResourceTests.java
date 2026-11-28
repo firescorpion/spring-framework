@@ -1,276 +1,617 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.io;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.channels.ReadableByteChannel;
-import java.util.HashSet;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Base64;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 
-import org.junit.Ignore;
-import org.junit.Test;
+import mockwebserver3.Dispatcher;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import org.springframework.util.FileCopyUtils;
 
-import static org.hamcrest.CoreMatchers.*;
-import static org.junit.Assert.*;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.junit.jupiter.params.provider.Arguments.argumentSet;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 /**
- * Unit tests for various {@link Resource} implementations.
+ * Tests for various {@link Resource} implementations.
  *
  * @author Juergen Hoeller
  * @author Chris Beams
  * @author Sam Brannen
- * @since 09.09.2004
+ * @author Brian Clozel
  */
-public class ResourceTests {
+class ResourceTests {
 
-	@Test
-	public void testByteArrayResource() throws IOException {
-		Resource resource = new ByteArrayResource("testString".getBytes());
-		assertTrue(resource.exists());
-		assertFalse(resource.isOpen());
-		String content = FileCopyUtils.copyToString(new InputStreamReader(resource.getInputStream()));
-		assertEquals("testString", content);
-		assertEquals(resource, new ByteArrayResource("testString".getBytes()));
+	@ParameterizedTest
+	@MethodSource("resource")
+	void resourceIsValid(Resource resource) throws Exception {
+		assertThat(resource.getFilename()).isEqualTo("ResourceTests.class");
+		assertThat(resource.getURL().getFile()).endsWith("ResourceTests.class");
+		assertThat(resource.exists()).isTrue();
+		assertThat(resource.isReadable()).isTrue();
+		assertThat(resource.contentLength()).isGreaterThan(0);
+		assertThat(resource.lastModified()).isGreaterThan(0);
+		assertThat(resource.getContentAsByteArray()).containsExactly(Files.readAllBytes(Path.of(resource.getURI())));
 	}
 
-	@Test
-	public void testByteArrayResourceWithDescription() throws IOException {
-		Resource resource = new ByteArrayResource("testString".getBytes(), "my description");
-		assertTrue(resource.exists());
-		assertFalse(resource.isOpen());
-		String content = FileCopyUtils.copyToString(new InputStreamReader(resource.getInputStream()));
-		assertEquals("testString", content);
-		assertTrue(resource.getDescription().contains("my description"));
-		assertEquals(resource, new ByteArrayResource("testString".getBytes()));
+	@ParameterizedTest
+	@MethodSource("resource")
+	void resourceCreateRelative(Resource resource) throws Exception {
+		Resource relative1 = resource.createRelative("ClassPathResourceTests.class");
+		assertThat(relative1.getFilename()).isEqualTo("ClassPathResourceTests.class");
+		assertThat(relative1.getURL().getFile().endsWith("ClassPathResourceTests.class")).isTrue();
+		assertThat(relative1.exists()).isTrue();
+		assertThat(relative1.isReadable()).isTrue();
+		assertThat(relative1.contentLength()).isGreaterThan(0);
+		assertThat(relative1.lastModified()).isGreaterThan(0);
 	}
 
-	@Test
-	public void testInputStreamResource() throws IOException {
-		InputStream is = new ByteArrayInputStream("testString".getBytes());
-		Resource resource = new InputStreamResource(is);
-		assertTrue(resource.exists());
-		assertTrue(resource.isOpen());
-		String content = FileCopyUtils.copyToString(new InputStreamReader(resource.getInputStream()));
-		assertEquals("testString", content);
-		assertEquals(resource, new InputStreamResource(is));
+	@ParameterizedTest
+	@MethodSource("resource")
+	void resourceCreateRelativeWithFolder(Resource resource) throws Exception {
+		Resource relative2 = resource.createRelative("support/PathMatchingResourcePatternResolverTests.class");
+		assertThat(relative2.getFilename()).isEqualTo("PathMatchingResourcePatternResolverTests.class");
+		assertThat(relative2.getURL().getFile()).endsWith("PathMatchingResourcePatternResolverTests.class");
+		assertThat(relative2.exists()).isTrue();
+		assertThat(relative2.isReadable()).isTrue();
+		assertThat(relative2.contentLength()).isGreaterThan(0);
+		assertThat(relative2.lastModified()).isGreaterThan(0);
 	}
 
-	@Test
-	public void testInputStreamResourceWithDescription() throws IOException {
-		InputStream is = new ByteArrayInputStream("testString".getBytes());
-		Resource resource = new InputStreamResource(is, "my description");
-		assertTrue(resource.exists());
-		assertTrue(resource.isOpen());
-		String content = FileCopyUtils.copyToString(new InputStreamReader(resource.getInputStream()));
-		assertEquals("testString", content);
-		assertTrue(resource.getDescription().contains("my description"));
-		assertEquals(resource, new InputStreamResource(is));
+	@ParameterizedTest
+	@MethodSource("resource")
+	void resourceCreateRelativeWithDotPath(Resource resource) throws Exception {
+		Resource relative3 = resource.createRelative("../CollectionFactoryTests.class");
+		assertThat(relative3.getFilename()).isEqualTo("CollectionFactoryTests.class");
+		assertThat(relative3.getURL().getFile()).endsWith("CollectionFactoryTests.class");
+		assertThat(relative3.exists()).isTrue();
+		assertThat(relative3.isReadable()).isTrue();
+		assertThat(relative3.contentLength()).isGreaterThan(0);
+		assertThat(relative3.lastModified()).isGreaterThan(0);
 	}
 
-	@Test
-	public void testClassPathResource() throws IOException {
-		Resource resource = new ClassPathResource("org/springframework/core/io/Resource.class");
-		doTestResource(resource);
-		Resource resource2 = new ClassPathResource("org/springframework/core/../core/io/./Resource.class");
-		assertEquals(resource, resource2);
-		Resource resource3 = new ClassPathResource("org/springframework/core/").createRelative("../core/io/./Resource.class");
-		assertEquals(resource, resource3);
-
-		// Check whether equal/hashCode works in a HashSet.
-		HashSet<Resource> resources = new HashSet<>();
-		resources.add(resource);
-		resources.add(resource2);
-		assertEquals(1, resources.size());
+	@ParameterizedTest
+	@MethodSource("resource")
+	void resourceCreateRelativeUnknown(Resource resource) throws Exception {
+		Resource relative4 = resource.createRelative("X.class");
+		assertThat(relative4.exists()).isFalse();
+		assertThat(relative4.isReadable()).isFalse();
+		assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(relative4::contentLength);
+		assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(relative4::lastModified);
+		assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(relative4::getInputStream);
+		assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(relative4::readableChannel);
+		assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(relative4::getContentAsByteArray);
+		assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(() -> relative4.getContentAsString(UTF_8));
 	}
 
-	@Test
-	public void testClassPathResourceWithClassLoader() throws IOException {
-		Resource resource =
-				new ClassPathResource("org/springframework/core/io/Resource.class", getClass().getClassLoader());
-		doTestResource(resource);
-		assertEquals(resource,
-				new ClassPathResource("org/springframework/core/../core/io/./Resource.class", getClass().getClassLoader()));
+	private static Stream<Arguments> resource() throws URISyntaxException {
+		URL resourceClass = ResourceTests.class.getResource("ResourceTests.class");
+		Path resourceClassFilePath = Paths.get(resourceClass.toURI());
+		return Stream.of(
+				argumentSet("ClassPathResource", new ClassPathResource("org/springframework/core/io/ResourceTests.class")),
+				argumentSet("ClassPathResource with ClassLoader", new ClassPathResource("org/springframework/core/io/ResourceTests.class", ResourceTests.class.getClassLoader())),
+				argumentSet("ClassPathResource with Class", new ClassPathResource("ResourceTests.class", ResourceTests.class)),
+				argumentSet("FileSystemResource", new FileSystemResource(resourceClass.getFile())),
+				argumentSet("FileSystemResource with File", new FileSystemResource(new File(resourceClass.getFile()))),
+				argumentSet("FileSystemResource with File path", new FileSystemResource(resourceClassFilePath)),
+				argumentSet("UrlResource", new UrlResource(resourceClass))
+		);
 	}
 
-	@Test
-	public void testClassPathResourceWithClass() throws IOException {
-		Resource resource = new ClassPathResource("Resource.class", getClass());
-		doTestResource(resource);
-		assertEquals(resource, new ClassPathResource("Resource.class", getClass()));
+
+	@Nested
+	class ByteArrayResourceTests {
+
+		@Test
+		void hasContent() throws Exception {
+			String testString = "testString";
+			byte[] testBytes = testString.getBytes();
+			Resource resource = new ByteArrayResource(testBytes);
+			assertThat(resource.exists()).isTrue();
+			assertThat(resource.isOpen()).isFalse();
+			byte[] contentBytes = resource.getContentAsByteArray();
+			assertThat(contentBytes).containsExactly(testBytes);
+			String contentString = resource.getContentAsString(StandardCharsets.US_ASCII);
+			assertThat(contentString).isEqualTo(testString);
+			contentString = FileCopyUtils.copyToString(new InputStreamReader(resource.getInputStream()));
+			assertThat(contentString).isEqualTo(testString);
+			assertThat(new ByteArrayResource(testBytes)).isEqualTo(resource);
+		}
+
+		@Test
+		void isNotOpen() {
+			Resource resource = new ByteArrayResource("testString".getBytes());
+			assertThat(resource.exists()).isTrue();
+			assertThat(resource.isOpen()).isFalse();
+		}
+
+		@Test
+		void hasDescription() {
+			Resource resource = new ByteArrayResource("testString".getBytes(), "my description");
+			assertThat(resource.getDescription()).contains("my description");
+		}
 	}
 
-	@Test
-	public void testFileSystemResource() throws IOException {
-		Resource resource = new FileSystemResource(getClass().getResource("Resource.class").getFile());
-		doTestResource(resource);
-		assertEquals(new FileSystemResource(getClass().getResource("Resource.class").getFile()), resource);
-		Resource resource2 = new FileSystemResource("core/io/Resource.class");
-		assertEquals(resource2, new FileSystemResource("core/../core/io/./Resource.class"));
+
+	@Nested
+	class InputStreamResourceTests {
+
+		@Test
+		void hasContent() throws Exception {
+			String testString = "testString";
+			byte[] testBytes = testString.getBytes();
+			InputStream is = new ByteArrayInputStream(testBytes);
+			Resource resource1 = new InputStreamResource(is);
+			String content = FileCopyUtils.copyToString(new InputStreamReader(resource1.getInputStream()));
+			assertThat(content).isEqualTo(testString);
+			assertThat(new InputStreamResource(is)).isEqualTo(resource1);
+			assertThat(new InputStreamResource(() -> is)).isNotEqualTo(resource1);
+			assertThatIllegalStateException().isThrownBy(resource1::getInputStream);
+
+			Resource resource2 = new InputStreamResource(new ByteArrayInputStream(testBytes));
+			assertThat(resource2.getContentAsByteArray()).containsExactly(testBytes);
+			assertThatIllegalStateException().isThrownBy(resource2::getContentAsByteArray);
+
+			AtomicBoolean obtained = new AtomicBoolean();
+			Resource resource3 = new InputStreamResource(() -> {
+				obtained.set(true);
+				return new ByteArrayInputStream(testBytes);
+			});
+			assertThat(obtained).isFalse();
+			assertThat(resource3.getContentAsString(StandardCharsets.US_ASCII)).isEqualTo(testString);
+			assertThat(obtained).isTrue();
+			assertThatIllegalStateException().isThrownBy(() -> resource3.getContentAsString(StandardCharsets.US_ASCII));
+		}
+
+		@Test
+		void isOpen() {
+			InputStream is = new ByteArrayInputStream("testString".getBytes());
+			Resource resource = new InputStreamResource(is);
+			assertThat(resource.exists()).isTrue();
+			assertThat(resource.isOpen()).isTrue();
+
+			resource = new InputStreamResource(() -> is);
+			assertThat(resource.exists()).isTrue();
+			assertThat(resource.isOpen()).isTrue();
+		}
+
+		@Test
+		void hasDescription() {
+			InputStream is = new ByteArrayInputStream("testString".getBytes());
+			Resource resource = new InputStreamResource(is, "my description");
+			assertThat(resource.getDescription()).contains("my description");
+
+			resource = new InputStreamResource(() -> is, "my description");
+			assertThat(resource.getDescription()).contains("my description");
+		}
 	}
 
-	@Test
-	public void testUrlResource() throws IOException {
-		Resource resource = new UrlResource(getClass().getResource("Resource.class"));
-		doTestResource(resource);
-		assertEquals(new UrlResource(getClass().getResource("Resource.class")), resource);
-		Resource resource2 = new UrlResource("file:core/io/Resource.class");
-		assertEquals(resource2, new UrlResource("file:core/../core/io/./Resource.class"));
+
+	@Nested
+	class FileSystemResourceTests {
+
+		@Test
+		void sameResourceIsEqual() {
+			String file = getClass().getResource("ResourceTests.class").getFile();
+			Resource resource = new FileSystemResource(file);
+			assertThat(resource).isEqualTo(new FileSystemResource(file));
+		}
+
+		@Test
+		void sameResourceFromFileIsEqual() {
+			File file = new File(getClass().getResource("ResourceTests.class").getFile());
+			Resource resource = new FileSystemResource(file);
+			assertThat(resource).isEqualTo(new FileSystemResource(file));
+		}
+
+		@Test
+		void sameResourceFromFilePathIsEqual() throws Exception {
+			Path filePath = Paths.get(getClass().getResource("ResourceTests.class").toURI());
+			Resource resource = new FileSystemResource(filePath);
+			assertThat(resource).isEqualTo(new FileSystemResource(filePath));
+		}
+
+		@Test
+		void sameResourceFromDotPathIsEqual() {
+			Resource resource = new FileSystemResource("core/io/ResourceTests.class");
+			assertThat(new FileSystemResource("core/../core/io/./ResourceTests.class")).isEqualTo(resource);
+		}
+
+		@Test
+		void relativeResourcesAreEqual() throws Exception {
+			Resource resource = new FileSystemResource("dir/");
+			Resource relative = resource.createRelative("subdir");
+			assertThat(relative).isEqualTo(new FileSystemResource("dir/subdir"));
+		}
+
+		@Test
+		void isReadableChecksExistsFirst() {
+			AtomicBoolean existsCalled = new AtomicBoolean();
+			AtomicBoolean canReadCalled = new AtomicBoolean();
+			File file = new File("/dev/my.txt") {
+				@Override
+				public boolean exists() {
+					existsCalled.set(true);
+					return false;
+				}
+				@Override
+				public boolean canRead() {
+					canReadCalled.set(true);
+					return false;
+				}
+			};
+			Resource resource = new FileSystemResource(file);
+			assertThat(resource.isReadable()).isFalse();
+			assertThat(existsCalled).isTrue();
+			assertThat(canReadCalled).isFalse();
+		}
+
+		@Test
+		void isReadableChecksCanReadAfterExists() {
+			AtomicBoolean existsCalled = new AtomicBoolean();
+			AtomicBoolean canReadCalled = new AtomicBoolean();
+			File file = new File("/dev/my.txt") {
+				@Override
+				public boolean exists() {
+					existsCalled.set(true);
+					return true;
+				}
+				@Override
+				public boolean canRead() {
+					canReadCalled.set(true);
+					return false;
+				}
+			};
+			Resource resource = new FileSystemResource(file);
+			assertThat(resource.isReadable()).isFalse();
+			assertThat(existsCalled).isTrue();
+			assertThat(canReadCalled).isTrue();
+		}
+
+		@Test
+		void getFilePath() throws Exception {
+			Path path = mock();
+			given(path.normalize()).willReturn(path);
+			given(path.toFile()).willThrow(new UnsupportedOperationException());
+			Resource resource = new FileSystemResource(path);
+			assertThat(resource.getFilePath()).isSameAs(path);
+			assertThatExceptionOfType(UnsupportedOperationException.class).isThrownBy(resource::getFile);
+		}
+
+		@Test
+		void readableChannelProvidesContent() throws Exception {
+			Resource resource = new FileSystemResource(getClass().getResource("ResourceTests.class").getFile());
+			try (ReadableByteChannel channel = resource.readableChannel()) {
+				ByteBuffer buffer = ByteBuffer.allocate((int) resource.contentLength());
+				channel.read(buffer);
+				buffer.rewind();
+				assertThat(buffer.limit()).isGreaterThan(0);
+			}
+		}
+
+		@Test
+		void urlAndUriAreNormalizedWhenCreatedFromFile() throws Exception {
+			Path path = Path.of("src/test/resources/scanned-resources/resource#test1.txt").toAbsolutePath();
+			assertUrlAndUriBehavior(new FileSystemResource(path.toFile()));
+		}
+
+		@Test
+		void urlAndUriAreNormalizedWhenCreatedFromPath() throws Exception {
+			Path path = Path.of("src/test/resources/scanned-resources/resource#test1.txt").toAbsolutePath();
+			assertUrlAndUriBehavior(new FileSystemResource(path));
+		}
+
+		/**
+		 * The following assertions serve as regression tests for the lack of the
+		 * "authority component" (//) in the returned URI/URL. For example, we are
+		 * expecting file:/my/path (or file:/C:/My/Path) instead of file:///my/path.
+		 */
+		private void assertUrlAndUriBehavior(Resource resource) throws IOException {
+			assertThat(resource.getURL().toString()).matches("^file:\\/[^\\/].+test1\\.txt$");
+			assertThat(resource.getURI().toString()).matches("^file:\\/[^\\/].+test1\\.txt$");
+		}
 	}
 
-	private void doTestResource(Resource resource) throws IOException {
-		assertEquals("Resource.class", resource.getFilename());
-		assertTrue(resource.getURL().getFile().endsWith("Resource.class"));
 
-		Resource relative1 = resource.createRelative("ClassPathResource.class");
-		assertEquals("ClassPathResource.class", relative1.getFilename());
-		assertTrue(relative1.getURL().getFile().endsWith("ClassPathResource.class"));
-		assertTrue(relative1.exists());
+	@Nested
+	class UrlResourceTests {
 
-		Resource relative2 = resource.createRelative("support/ResourcePatternResolver.class");
-		assertEquals("ResourcePatternResolver.class", relative2.getFilename());
-		assertTrue(relative2.getURL().getFile().endsWith("ResourcePatternResolver.class"));
-		assertTrue(relative2.exists());
+		private static final String LAST_MODIFIED = "Wed, 09 Apr 2014 09:57:42 GMT";
 
-		/*
-		Resource relative3 = resource.createRelative("../SpringVersion.class");
-		assertEquals("SpringVersion.class", relative3.getFilename());
-		assertTrue(relative3.getURL().getFile().endsWith("SpringVersion.class"));
-		assertTrue(relative3.exists());
-		*/
-	}
+		private final MockWebServer server = new MockWebServer();
 
-	@Test
-	public void testClassPathResourceWithRelativePath() throws IOException {
-		Resource resource = new ClassPathResource("dir/");
-		Resource relative = resource.createRelative("subdir");
-		assertEquals(new ClassPathResource("dir/subdir"), relative);
-	}
+		@Test
+		void sameResourceWithRelativePathIsEqual() throws Exception {
+			Resource resource = new UrlResource("file:core/io/ResourceTests.class");
+			assertThat(new UrlResource("file:core/../core/io/./ResourceTests.class")).isEqualTo(resource);
+		}
 
-	@Test
-	public void testFileSystemResourceWithRelativePath() throws IOException {
-		Resource resource = new FileSystemResource("dir/");
-		Resource relative = resource.createRelative("subdir");
-		assertEquals(new FileSystemResource("dir/subdir"), relative);
-	}
+		@Test
+		void filenameIsExtractedFromFilePath() throws Exception {
+			assertThat(new UrlResource("file:test?argh").getFilename()).isEqualTo("test");
+			assertThat(new UrlResource("file:/test?argh").getFilename()).isEqualTo("test");
+			assertThat(new UrlResource("file:test.txt?argh").getFilename()).isEqualTo("test.txt");
+			assertThat(new UrlResource("file:/test.txt?argh").getFilename()).isEqualTo("test.txt");
+			assertThat(new UrlResource("file:/dir/test?argh").getFilename()).isEqualTo("test");
+			assertThat(new UrlResource("file:/dir/test.txt?argh").getFilename()).isEqualTo("test.txt");
+			assertThat(new UrlResource("file:\\dir\\test.txt?argh").getFilename()).isEqualTo("test.txt");
+			assertThat(new UrlResource("file:\\dir/test.txt?argh").getFilename()).isEqualTo("test.txt");
+		}
 
-	@Test
-	public void testUrlResourceWithRelativePath() throws IOException {
-		Resource resource = new UrlResource("file:dir/");
-		Resource relative = resource.createRelative("subdir");
-		assertEquals(new UrlResource("file:dir/subdir"), relative);
-	}
+		@Test
+		@SuppressWarnings("deprecation")  // for deprecated URL constructor on JDK 20
+		void filenameIsExtractedFromURL() throws Exception {
+			assertThat(new UrlResource(new URL("file:test?argh")).getFilename()).isEqualTo("test");
+			assertThat(new UrlResource(new URL("file:/test?argh")).getFilename()).isEqualTo("test");
+			assertThat(new UrlResource(new URL("file:test.txt?argh")).getFilename()).isEqualTo("test.txt");
+			assertThat(new UrlResource(new URL("file:/test.txt?argh")).getFilename()).isEqualTo("test.txt");
+			assertThat(new UrlResource(new URL("file:/dir/test?argh")).getFilename()).isEqualTo("test");
+			assertThat(new UrlResource(new URL("file:/dir/test.txt?argh")).getFilename()).isEqualTo("test.txt");
+			assertThat(new UrlResource(new URL("file:\\dir\\test.txt?argh")).getFilename()).isEqualTo("test.txt");
+			assertThat(new UrlResource(new URL("file:\\dir/test.txt?argh")).getFilename()).isEqualTo("test.txt");
+		}
 
-	@Ignore @Test // this test is quite slow. TODO: re-enable with JUnit categories
-	public void testNonFileResourceExists() throws Exception {
-		Resource resource = new UrlResource("http://www.springframework.org");
-		assertTrue(resource.exists());
-	}
+		@Test
+		void filenameContainingHashTagIsExtractedFromFilePathUnencoded() throws Exception {
+			String unencodedPath = "/dir/test#1.txt";
+			String encodedPath = "/dir/test%231.txt";
 
-	@Test
-	public void testAbstractResourceExceptions() throws Exception {
-		final String name = "test-resource";
+			URI uri = new URI("file", unencodedPath, null);
+			URL url = uri.toURL();
+			assertThat(uri.getPath()).isEqualTo(unencodedPath);
+			assertThat(uri.getRawPath()).isEqualTo(encodedPath);
+			assertThat(url.getPath()).isEqualTo(encodedPath);
 
-		Resource resource = new AbstractResource() {
+			UrlResource urlResource = new UrlResource(url);
+			assertThat(urlResource.getURI().getPath()).isEqualTo(unencodedPath);
+			assertThat(urlResource.getFilename()).isEqualTo("test#1.txt");
+		}
+
+		@Test
+		void factoryMethodsProduceEqualResources() throws Exception {
+			Resource resource1 = new UrlResource("file:core/io/ResourceTests.class");
+			Resource resource2 = UrlResource.from("file:core/io/ResourceTests.class");
+			Resource resource3 = UrlResource.from(resource1.getURI());
+
+			assertThat(resource2.getURL()).isEqualTo(resource1.getURL());
+			assertThat(resource3.getURL()).isEqualTo(resource1.getURL());
+
+			assertThat(UrlResource.from("file:core/../core/io/./ResourceTests.class")).isEqualTo(resource1);
+			assertThat(UrlResource.from("file:/dir/test.txt?argh").getFilename()).isEqualTo("test.txt");
+			assertThat(UrlResource.from("file:\\dir\\test.txt?argh").getFilename()).isEqualTo("test.txt");
+			assertThat(UrlResource.from("file:\\dir/test.txt?argh").getFilename()).isEqualTo("test.txt");
+		}
+
+		@Test
+		void relativeResourcesAreEqual() throws Exception {
+			Resource resource = new UrlResource("file:dir/");
+			Resource relative = resource.createRelative("subdir");
+			assertThat(relative).isEqualTo(new UrlResource("file:dir/subdir"));
+		}
+
+		@Test
+		void unusualRelativeResourcesAreEqual() throws Exception {
+			Resource resource = new UrlResource("file:dir/");
+			Resource relative = resource.createRelative("https://spring.io");
+			assertThat(relative).isEqualTo(new UrlResource("file:dir/https://spring.io"));
+		}
+
+		@Test
+		void missingRemoteResourceDoesNotExist() throws Exception {
+			String baseUrl = startServer(true);
+			UrlResource resource = new UrlResource(baseUrl + "/missing");
+			assertThat(resource.exists()).isFalse();
+		}
+
+		@Test
+		void remoteResourceExists() throws Exception {
+			String baseUrl = startServer(true);
+			UrlResource resource = new UrlResource(baseUrl + "/resource");
+			assertThat(resource.exists()).isTrue();
+			assertThat(resource.isReadable()).isTrue();
+			assertThat(resource.contentLength()).isEqualTo(6);
+			assertThat(resource.lastModified()).isGreaterThan(0);
+		}
+
+		@Test
+		void remoteResourceExistsFallback() throws Exception {
+			String baseUrl = startServer(false);
+			UrlResource resource = new UrlResource(baseUrl + "/resource");
+			assertThat(resource.exists()).isTrue();
+			assertThat(resource.isReadable()).isTrue();
+			assertThat(resource.contentLength()).isEqualTo(6);
+			assertThat(resource.lastModified()).isGreaterThan(0);
+		}
+
+		@Test
+		void canCustomizeHttpUrlConnectionForExists() throws Exception {
+			String baseUrl = startServer(true);
+			CustomResource resource = new CustomResource(baseUrl + "/resource");
+			assertThat(resource.exists()).isTrue();
+			RecordedRequest request = this.server.takeRequest();
+			assertThat(request.getMethod()).isEqualTo("HEAD");
+			assertThat(request.getHeaders().get("Framework-Name")).isEqualTo("Spring");
+		}
+
+		@Test
+		void canCustomizeHttpUrlConnectionForExistsFallback() throws Exception {
+			String baseUrl = startServer(false);
+			CustomResource resource = new CustomResource(baseUrl + "/resource");
+			assertThat(resource.exists()).isTrue();
+			RecordedRequest request = this.server.takeRequest();
+			assertThat(request.getMethod()).isEqualTo("HEAD");
+			assertThat(request.getHeaders().get("Framework-Name")).isEqualTo("Spring");
+		}
+
+		@Test
+		void canCustomizeHttpUrlConnectionForRead() throws Exception {
+			String baseUrl = startServer(true);
+			CustomResource resource = new CustomResource(baseUrl + "/resource");
+			assertThat(resource.getInputStream()).hasContent("Spring");
+			RecordedRequest request = this.server.takeRequest();
+			assertThat(request.getMethod()).isEqualTo("GET");
+			assertThat(request.getHeaders().get("Framework-Name")).isEqualTo("Spring");
+		}
+
+		@Test
+		void useUserInfoToSetBasicAuth() throws Exception {
+			startServer(true);
+			UrlResource resource = new UrlResource(
+					"http://alice:secret@localhost:" + this.server.getPort() + "/resource");
+			assertThat(resource.getInputStream()).hasContent("Spring");
+			RecordedRequest request = this.server.takeRequest();
+			String authorization = request.getHeaders().get("Authorization");
+			assertThat(authorization).isNotNull().startsWith("Basic ");
+			assertThat(new String(Base64.getDecoder().decode(authorization.substring(6)),
+					StandardCharsets.ISO_8859_1)).isEqualTo("alice:secret");
+		}
+
+		@Test
+		void useUserInfoToSetBasicAuthWithStandardBase64Alphabet() throws Exception {
+			startServer(true);
+			// "alice:se~cret" encodes to "YWxpY2U6c2V+Y3JldA==" in the standard alphabet
+			UrlResource resource = new UrlResource(
+					"http://alice:se~cret@localhost:" + this.server.getPort() + "/resource");
+			assertThat(resource.getInputStream()).hasContent("Spring");
+			RecordedRequest request = this.server.takeRequest();
+			assertThat(request.getHeaders().get("Authorization")).isEqualTo("Basic YWxpY2U6c2V+Y3JldA==");
+		}
+
+		@AfterEach
+		void shutdown() {
+			this.server.close();
+		}
+
+		private String startServer(boolean withHeadSupport) throws Exception {
+			this.server.setDispatcher(new ResourceDispatcher(withHeadSupport));
+			this.server.start();
+			return "http://localhost:" + this.server.getPort();
+		}
+
+		class CustomResource extends UrlResource {
+
+			public CustomResource(String path) throws MalformedURLException {
+				super(path);
+			}
+
 			@Override
-			public String getDescription() {
-				return name;
+			protected void customizeConnection(HttpURLConnection con) {
+				con.setRequestProperty("Framework-Name", "Spring");
 			}
+		}
+
+		class ResourceDispatcher extends Dispatcher {
+
+			boolean withHeadSupport;
+
+			public ResourceDispatcher(boolean withHeadSupport) {
+				this.withHeadSupport = withHeadSupport;
+			}
+
 			@Override
-			public InputStream getInputStream() {
-				return null;
+			public MockResponse dispatch(RecordedRequest request) {
+				if (request.getTarget().equals("/resource")) {
+					return switch (request.getMethod()) {
+						case "HEAD" -> (this.withHeadSupport ?
+								new MockResponse.Builder()
+										.addHeader("Content-Type", "text/plain")
+										.addHeader("Content-Length", "6")
+										.addHeader("Last-Modified", LAST_MODIFIED)
+										.build() :
+								new MockResponse.Builder().code(405).build());
+						case "GET" -> new MockResponse.Builder()
+									.addHeader("Content-Type", "text/plain")
+									.addHeader("Content-Length", "6")
+									.addHeader("Last-Modified", LAST_MODIFIED)
+									.body("Spring")
+									.build();
+						default -> new MockResponse.Builder().code(404).build();
+					};
+				}
+				return new MockResponse.Builder().code(404).build();
 			}
-		};
-
-		try {
-			resource.getURL();
-			fail("FileNotFoundException should have been thrown");
 		}
-		catch (FileNotFoundException ex) {
-			assertTrue(ex.getMessage().indexOf(name) != -1);
-		}
-		try {
-			resource.getFile();
-			fail("FileNotFoundException should have been thrown");
-		}
-		catch (FileNotFoundException ex) {
-			assertTrue(ex.getMessage().indexOf(name) != -1);
-		}
-		try {
-			resource.createRelative("/testing");
-			fail("FileNotFoundException should have been thrown");
-		}
-		catch (FileNotFoundException ex) {
-			assertTrue(ex.getMessage().indexOf(name) != -1);
-		}
-
-		assertThat(resource.getFilename(), nullValue());
 	}
 
-	@Test
-	public void testContentLength() throws IOException {
-		AbstractResource resource = new AbstractResource() {
-			@Override
-			public InputStream getInputStream() throws IOException {
-				return new ByteArrayInputStream(new byte[] { 'a', 'b', 'c' });
-			}
-			@Override
-			public String getDescription() {
-				return null;
-			}
-		};
-		assertThat(resource.contentLength(), is(3L));
-	}
 
-	@Test(expected = IllegalStateException.class)
-	public void testContentLength_withNullInputStream() throws IOException {
-		AbstractResource resource = new AbstractResource() {
-			@Override
-			public InputStream getInputStream() throws IOException {
-				return null;
-			}
-			@Override
-			public String getDescription() {
-				return null;
-			}
-		};
-		resource.contentLength();
-	}
+	@Nested
+	class AbstractResourceTests {
 
-	@Test
-	public void testGetReadableByteChannel() throws IOException {
-		Resource resource = new FileSystemResource(getClass().getResource("Resource.class").getFile());
-		ReadableByteChannel channel = null;
-		try {
-			channel = resource.readableChannel();
-			ByteBuffer buffer = ByteBuffer.allocate((int) resource.contentLength());
-			channel.read(buffer);
-			buffer.rewind();
-			assertTrue(buffer.limit() > 0);
+		@Test
+		void missingResourceIsNotReadable() {
+			final String name = "test-resource";
+
+			Resource resource = new AbstractResource() {
+				@Override
+				public String getDescription() {
+					return name;
+				}
+				@Override
+				public InputStream getInputStream() throws IOException {
+					throw new FileNotFoundException();
+				}
+			};
+
+			assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(resource::getURL)
+					.withMessageContaining(name);
+			assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(resource::getFile)
+					.withMessageContaining(name);
+			assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(() ->
+					resource.createRelative("/testing")).withMessageContaining(name);
+			assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(resource::getContentAsByteArray);
+			assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(
+					() -> resource.getContentAsString(StandardCharsets.US_ASCII));
+			assertThat(resource.getFilename()).isNull();
 		}
-		finally {
-			if (channel != null) {
-				channel.close();
-			}
+
+		@Test
+		void hasContentLength() throws Exception {
+			AbstractResource resource = new AbstractResource() {
+				@Override
+				public InputStream getInputStream() {
+					return new ByteArrayInputStream(new byte[] {'a', 'b', 'c'});
+				}
+				@Override
+				public String getDescription() {
+					return "";
+				}
+			};
+			assertThat(resource.contentLength()).isEqualTo(3L);
 		}
 	}
 

@@ -1,37 +1,27 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.transaction.jta;
 
-import javax.transaction.NotSupportedException;
-import javax.transaction.SystemException;
-import javax.transaction.Transaction;
+import jakarta.transaction.NotSupportedException;
+import jakarta.transaction.SystemException;
+import jakarta.transaction.Transaction;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Strategy interface for creating JTA {@link javax.transaction.Transaction}
+ * Strategy interface for creating JTA {@link jakarta.transaction.Transaction}
  * objects based on specified transactional characteristics.
  *
  * <p>The default implementation, {@link SimpleTransactionFactory}, simply
- * wraps a standard JTA {@link javax.transaction.TransactionManager}.
+ * wraps a standard JTA {@link jakarta.transaction.TransactionManager}.
  * This strategy interface allows for more sophisticated implementations
  * that adapt to vendor-specific JTA extensions.
  *
  * @author Juergen Hoeller
  * @since 2.5
- * @see javax.transaction.TransactionManager#getTransaction()
+ * @see jakarta.transaction.TransactionManager#getTransaction()
  * @see SimpleTransactionFactory
  * @see JtaTransactionManager
  */
@@ -47,7 +37,7 @@ public interface TransactionFactory {
 	 * @throws SystemException if the transaction manager failed to create the
 	 * transaction
 	 */
-	Transaction createTransaction(String name, int timeout) throws NotSupportedException, SystemException;
+	Transaction createTransaction(@Nullable String name, int timeout) throws NotSupportedException, SystemException;
 
 	/**
 	 * Determine whether the underlying transaction manager supports XA transactions
@@ -56,8 +46,8 @@ public interface TransactionFactory {
 	 * {@link org.springframework.jca.endpoint.AbstractMessageEndpointFactory}
 	 * in order to differentiate between invalid configuration and valid
 	 * ResourceAdapter-managed transactions.
-	 * @see javax.resource.spi.ResourceAdapter#endpointActivation
-	 * @see javax.resource.spi.endpoint.MessageEndpointFactory#isDeliveryTransacted
+	 * @see jakarta.resource.spi.ResourceAdapter#endpointActivation
+	 * @see jakarta.resource.spi.endpoint.MessageEndpointFactory#isDeliveryTransacted
 	 */
 	boolean supportsResourceAdapterManagedTransactions();
 

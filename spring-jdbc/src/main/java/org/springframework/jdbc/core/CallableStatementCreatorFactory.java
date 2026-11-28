@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.core;
@@ -20,17 +9,18 @@ import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.dao.InvalidDataAccessApiUsageException;
-import org.springframework.jdbc.support.nativejdbc.NativeJdbcExtractor;
 
 /**
  * Helper class that efficiently creates multiple {@link CallableStatementCreator}
- * objects with different parameters based on a SQL statement and a single
+ * objects with different parameters based on an SQL statement and a single
  * set of parameter declarations.
  *
  * @author Rod Johnson
@@ -49,16 +39,15 @@ public class CallableStatementCreatorFactory {
 
 	private boolean updatableResults = false;
 
-	private NativeJdbcExtractor nativeJdbcExtractor;
-
 
 	/**
 	 * Create a new factory. Will need to add parameters via the
 	 * {@link #addParameter} method or have no parameters.
+	 * @param callString the SQL call string
 	 */
 	public CallableStatementCreatorFactory(String callString) {
 		this.callString = callString;
-		this.declaredParameters = new LinkedList<>();
+		this.declaredParameters = new ArrayList<>();
 	}
 
 	/**
@@ -71,6 +60,14 @@ public class CallableStatementCreatorFactory {
 		this.declaredParameters = declaredParameters;
 	}
 
+
+	/**
+	 * Return the SQL call string.
+	 * @since 5.1.3
+	 */
+	public final String getCallString() {
+		return this.callString;
+	}
 
 	/**
 	 * Add a new declared parameter.
@@ -100,25 +97,18 @@ public class CallableStatementCreatorFactory {
 		this.updatableResults = updatableResults;
 	}
 
-	/**
-	 * Specify the NativeJdbcExtractor to use for unwrapping CallableStatements, if any.
-	 */
-	public void setNativeJdbcExtractor(NativeJdbcExtractor nativeJdbcExtractor) {
-		this.nativeJdbcExtractor = nativeJdbcExtractor;
-	}
-
 
 	/**
-	 * Return a new CallableStatementCreator instance given this parameters.
+	 * Return a new CallableStatementCreator instance given these parameters.
 	 * @param params list of parameters (may be {@code null})
 	 */
-	public CallableStatementCreator newCallableStatementCreator(Map<String, ?> params) {
+	public CallableStatementCreator newCallableStatementCreator(@Nullable Map<String, ?> params) {
 		return new CallableStatementCreatorImpl(params != null ? params : new HashMap<>());
 	}
 
 	/**
 	 * Return a new CallableStatementCreator instance given this parameter mapper.
-	 * @param inParamMapper ParameterMapper implementation that will return a Map of parameters
+	 * @param inParamMapper the ParameterMapper implementation that will return a Map of parameters
 	 */
 	public CallableStatementCreator newCallableStatementCreator(ParameterMapper inParamMapper) {
 		return new CallableStatementCreatorImpl(inParamMapper);
@@ -130,13 +120,13 @@ public class CallableStatementCreatorFactory {
 	 */
 	private class CallableStatementCreatorImpl implements CallableStatementCreator, SqlProvider, ParameterDisposer {
 
-		private ParameterMapper inParameterMapper;
+		private @Nullable ParameterMapper inParameterMapper;
 
-		private Map<String, ?> inParameters;
+		private @Nullable Map<String, ?> inParameters;
 
 		/**
 		 * Create a new CallableStatementCreatorImpl.
-		 * @param inParamMapper ParameterMapper implementation for mapping input parameters
+		 * @param inParamMapper the ParameterMapper implementation for mapping input parameters
 		 */
 		public CallableStatementCreatorImpl(ParameterMapper inParamMapper) {
 			this.inParameterMapper = inParamMapper;
@@ -172,12 +162,6 @@ public class CallableStatementCreatorFactory {
 						updatableResults ? ResultSet.CONCUR_UPDATABLE : ResultSet.CONCUR_READ_ONLY);
 			}
 
-			// Determine CallabeStatement to pass to custom types.
-			CallableStatement csToUse = cs;
-			if (nativeJdbcExtractor != null) {
-				csToUse = nativeJdbcExtractor.getNativeCallableStatement(cs);
-			}
-
 			int sqlColIndx = 1;
 			for (SqlParameter declaredParam : declaredParameters) {
 				if (!declaredParam.isResultsParameter()) {
@@ -188,19 +172,22 @@ public class CallableStatementCreatorFactory {
 						// It's an output parameter: SqlReturnResultSet parameters already excluded.
 						// It need not (but may be) supplied by the caller.
 						if (declaredParam instanceof SqlOutParameter) {
-							if (declaredParam.getTypeName() != null) {
-								cs.registerOutParameter(sqlColIndx, declaredParam.getSqlType(), declaredParam.getTypeName());
+							int sqlType = declaredParam.getSqlType();
+							String typeName = declaredParam.getTypeName();
+							if (typeName != null) {
+								cs.registerOutParameter(sqlColIndx, sqlType, typeName);
 							}
 							else {
-								if (declaredParam.getScale() != null) {
-									cs.registerOutParameter(sqlColIndx, declaredParam.getSqlType(), declaredParam.getScale());
+								Integer scale = declaredParam.getScale();
+								if (scale != null) {
+									cs.registerOutParameter(sqlColIndx, sqlType, scale);
 								}
 								else {
-									cs.registerOutParameter(sqlColIndx, declaredParam.getSqlType());
+									cs.registerOutParameter(sqlColIndx, sqlType);
 								}
 							}
 							if (declaredParam.isInputValueProvided()) {
-								StatementCreatorUtils.setParameterValue(csToUse, sqlColIndx, declaredParam, inValue);
+								StatementCreatorUtils.setParameterValue(cs, sqlColIndx, declaredParam, inValue);
 							}
 						}
 					}
@@ -210,7 +197,7 @@ public class CallableStatementCreatorFactory {
 							throw new InvalidDataAccessApiUsageException(
 									"Required input parameter '" + declaredParam.getName() + "' is missing");
 						}
-						StatementCreatorUtils.setParameterValue(csToUse, sqlColIndx, declaredParam, inValue);
+						StatementCreatorUtils.setParameterValue(cs, sqlColIndx, declaredParam, inValue);
 					}
 					sqlColIndx++;
 				}
@@ -233,10 +220,7 @@ public class CallableStatementCreatorFactory {
 
 		@Override
 		public String toString() {
-			StringBuilder sb = new StringBuilder();
-			sb.append("CallableStatementCreatorFactory.CallableStatementCreatorImpl: sql=[");
-			sb.append(callString).append("]; parameters=").append(this.inParameters);
-			return sb.toString();
+			return "CallableStatementCreator: sql=[" + callString + "]; parameters=" + this.inParameters;
 		}
 	}
 

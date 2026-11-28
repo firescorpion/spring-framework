@@ -1,26 +1,19 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.scripting.support;
 
 import java.io.IOException;
+import java.lang.reflect.InaccessibleObjectException;
 import java.lang.reflect.InvocationTargetException;
+
 import javax.script.Invocable;
 import javax.script.ScriptEngine;
 import javax.script.ScriptEngineManager;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.BeanClassLoaderAware;
 import org.springframework.scripting.ScriptCompilationException;
@@ -34,8 +27,8 @@ import org.springframework.util.StringUtils;
 
 /**
  * {@link org.springframework.scripting.ScriptFactory} implementation based
- * on the JSR-223 script engine abstraction (as included in Java 6+).
- * Supports JavaScript, Groovy, JRuby and other JSR-223 compliant engines.
+ * on the JSR-223 script engine abstraction (as included in Java).
+ * Supports JavaScript, Groovy, JRuby, and other JSR-223 compliant engines.
  *
  * <p>Typically used in combination with a
  * {@link org.springframework.scripting.support.ScriptFactoryPostProcessor};
@@ -47,15 +40,15 @@ import org.springframework.util.StringUtils;
  */
 public class StandardScriptFactory implements ScriptFactory, BeanClassLoaderAware {
 
-	private final String scriptEngineName;
+	private final @Nullable String scriptEngineName;
 
 	private final String scriptSourceLocator;
 
-	private final Class<?>[] scriptInterfaces;
+	private final Class<?> @Nullable [] scriptInterfaces;
 
-	private ClassLoader beanClassLoader = ClassUtils.getDefaultClassLoader();
+	private @Nullable ClassLoader beanClassLoader = ClassUtils.getDefaultClassLoader();
 
-	private volatile ScriptEngine scriptEngine;
+	private volatile @Nullable ScriptEngine scriptEngine;
 
 
 	/**
@@ -98,7 +91,9 @@ public class StandardScriptFactory implements ScriptFactory, BeanClassLoaderAwar
 	 * @param scriptInterfaces the Java interfaces that the scripted object
 	 * is supposed to implement
 	 */
-	public StandardScriptFactory(String scriptEngineName, String scriptSourceLocator, Class<?>... scriptInterfaces) {
+	public StandardScriptFactory(
+			@Nullable String scriptEngineName, String scriptSourceLocator, Class<?> @Nullable ... scriptInterfaces) {
+
 		Assert.hasText(scriptSourceLocator, "'scriptSourceLocator' must not be empty");
 		this.scriptEngineName = scriptEngineName;
 		this.scriptSourceLocator = scriptSourceLocator;
@@ -117,7 +112,7 @@ public class StandardScriptFactory implements ScriptFactory, BeanClassLoaderAwar
 	}
 
 	@Override
-	public Class<?>[] getScriptInterfaces() {
+	public Class<?> @Nullable [] getScriptInterfaces() {
 		return this.scriptInterfaces;
 	}
 
@@ -131,7 +126,7 @@ public class StandardScriptFactory implements ScriptFactory, BeanClassLoaderAwar
 	 * Load and parse the script via JSR-223's ScriptEngine.
 	 */
 	@Override
-	public Object getScriptedObject(ScriptSource scriptSource, Class<?>... actualInterfaces)
+	public @Nullable Object getScriptedObject(ScriptSource scriptSource, Class<?> @Nullable ... actualInterfaces)
 			throws IOException, ScriptCompilationException {
 
 		Object script = evaluateScript(scriptSource);
@@ -139,9 +134,10 @@ public class StandardScriptFactory implements ScriptFactory, BeanClassLoaderAwar
 		if (!ObjectUtils.isEmpty(actualInterfaces)) {
 			boolean adaptationRequired = false;
 			for (Class<?> requestedIfc : actualInterfaces) {
-				if (script instanceof Class ? !requestedIfc.isAssignableFrom((Class<?>) script) :
+				if (script instanceof Class<?> clazz ? !requestedIfc.isAssignableFrom(clazz) :
 						!requestedIfc.isInstance(script)) {
 					adaptationRequired = true;
+					break;
 				}
 			}
 			if (adaptationRequired) {
@@ -149,8 +145,7 @@ public class StandardScriptFactory implements ScriptFactory, BeanClassLoaderAwar
 			}
 		}
 
-		if (script instanceof Class) {
-			Class<?> scriptClass = (Class<?>) script;
+		if (script instanceof Class<?> scriptClass) {
 			try {
 				return ReflectionUtils.accessibleConstructor(scriptClass).newInstance();
 			}
@@ -162,7 +157,7 @@ public class StandardScriptFactory implements ScriptFactory, BeanClassLoaderAwar
 				throw new ScriptCompilationException(
 						scriptSource, "Unable to instantiate script class: " + scriptClass.getName(), ex);
 			}
-			catch (IllegalAccessException ex) {
+			catch (IllegalAccessException | InaccessibleObjectException ex) {
 				throw new ScriptCompilationException(
 						scriptSource, "Could not access script constructor: " + scriptClass.getName(), ex);
 			}
@@ -177,28 +172,30 @@ public class StandardScriptFactory implements ScriptFactory, BeanClassLoaderAwar
 
 	protected Object evaluateScript(ScriptSource scriptSource) {
 		try {
-			if (this.scriptEngine == null) {
-				this.scriptEngine = retrieveScriptEngine(scriptSource);
-				if (this.scriptEngine == null) {
+			ScriptEngine scriptEngine = this.scriptEngine;
+			if (scriptEngine == null) {
+				scriptEngine = retrieveScriptEngine(scriptSource);
+				if (scriptEngine == null) {
 					throw new IllegalStateException("Could not determine script engine for " + scriptSource);
 				}
+				this.scriptEngine = scriptEngine;
 			}
-			return this.scriptEngine.eval(scriptSource.getScriptAsString());
+			return scriptEngine.eval(scriptSource.getScriptAsString());
 		}
 		catch (Exception ex) {
 			throw new ScriptCompilationException(scriptSource, ex);
 		}
 	}
 
-	protected ScriptEngine retrieveScriptEngine(ScriptSource scriptSource) {
+	protected @Nullable ScriptEngine retrieveScriptEngine(ScriptSource scriptSource) {
 		ScriptEngineManager scriptEngineManager = new ScriptEngineManager(this.beanClassLoader);
 
 		if (this.scriptEngineName != null) {
 			return StandardScriptUtils.retrieveEngineByName(scriptEngineManager, this.scriptEngineName);
 		}
 
-		if (scriptSource instanceof ResourceScriptSource) {
-			String filename = ((ResourceScriptSource) scriptSource).getResource().getFilename();
+		if (scriptSource instanceof ResourceScriptSource resourceScriptSource) {
+			String filename = resourceScriptSource.getResource().getFilename();
 			if (filename != null) {
 				String extension = StringUtils.getFilenameExtension(filename);
 				if (extension != null) {
@@ -213,7 +210,9 @@ public class StandardScriptFactory implements ScriptFactory, BeanClassLoaderAwar
 		return null;
 	}
 
-	protected Object adaptToInterfaces(Object script, ScriptSource scriptSource, Class<?>... actualInterfaces) {
+	protected @Nullable Object adaptToInterfaces(
+			@Nullable Object script, ScriptSource scriptSource, Class<?>... actualInterfaces) {
+
 		Class<?> adaptedIfc;
 		if (actualInterfaces.length == 1) {
 			adaptedIfc = actualInterfaces[0];
@@ -223,12 +222,11 @@ public class StandardScriptFactory implements ScriptFactory, BeanClassLoaderAwar
 		}
 
 		if (adaptedIfc != null) {
-			if (!(this.scriptEngine instanceof Invocable)) {
+			ScriptEngine scriptEngine = this.scriptEngine;
+			if (!(scriptEngine instanceof Invocable invocable)) {
 				throw new ScriptCompilationException(scriptSource,
-						"ScriptEngine must implement Invocable in order to adapt it to an interface: " +
-								this.scriptEngine);
+						"ScriptEngine must implement Invocable in order to adapt it to an interface: " + scriptEngine);
 			}
-			Invocable invocable = (Invocable) this.scriptEngine;
 			if (script != null) {
 				script = invocable.getInterface(script, adaptedIfc);
 			}
@@ -245,7 +243,7 @@ public class StandardScriptFactory implements ScriptFactory, BeanClassLoaderAwar
 	}
 
 	@Override
-	public Class<?> getScriptedObjectType(ScriptSource scriptSource)
+	public @Nullable Class<?> getScriptedObjectType(ScriptSource scriptSource)
 			throws IOException, ScriptCompilationException {
 
 		return null;

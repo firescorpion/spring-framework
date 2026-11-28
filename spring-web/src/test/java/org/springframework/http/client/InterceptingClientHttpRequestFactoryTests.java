@@ -1,234 +1,231 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.client;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpRequest;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.client.support.HttpRequestWrapper;
+import org.springframework.web.testfixture.http.client.MockClientHttpRequest;
+import org.springframework.web.testfixture.http.client.MockClientHttpResponse;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/** @author Arjen Poutsma */
-public class InterceptingClientHttpRequestFactoryTests {
+/**
+ * Tests for {@link InterceptingClientHttpRequestFactory}
+ * @author Arjen Poutsma
+ * @author Juergen Hoeller
+ * @author Brian Clozel
+ */
+class InterceptingClientHttpRequestFactoryTests {
+
+	private RequestFactoryMock requestFactoryMock = new RequestFactoryMock();
+
+	private MockClientHttpRequest requestMock = new MockClientHttpRequest();
+
+	private MockClientHttpResponse responseMock = new MockClientHttpResponse();
 
 	private InterceptingClientHttpRequestFactory requestFactory;
 
-	private RequestFactoryMock requestFactoryMock;
-
-	private RequestMock requestMock;
-
-	private ResponseMock responseMock;
-
-	@Before
-	public void setUp() throws Exception {
-
-		requestFactoryMock = new RequestFactoryMock();
-		requestMock = new RequestMock();
-		responseMock = new ResponseMock();
-
+	@BeforeEach
+	void beforeEach() {
+		this.requestMock.setResponse(this.responseMock);
 	}
 
 	@Test
-	public void basic() throws Exception {
+	void invokeInterceptors() throws Exception {
 		List<ClientHttpRequestInterceptor> interceptors = new ArrayList<>();
 		interceptors.add(new NoOpInterceptor());
 		interceptors.add(new NoOpInterceptor());
 		interceptors.add(new NoOpInterceptor());
 		requestFactory = new InterceptingClientHttpRequestFactory(requestFactoryMock, interceptors);
 
-		ClientHttpRequest request = requestFactory.createRequest(new URI("http://example.com"), HttpMethod.GET);
+		ClientHttpRequest request = requestFactory.createRequest(URI.create("https://example.com"), HttpMethod.GET);
 		ClientHttpResponse response = request.execute();
 
-		assertTrue(((NoOpInterceptor) interceptors.get(0)).invoked);
-		assertTrue(((NoOpInterceptor) interceptors.get(1)).invoked);
-		assertTrue(((NoOpInterceptor) interceptors.get(2)).invoked);
-		assertTrue(requestMock.executed);
-		assertSame(responseMock, response);
+		assertThat(((NoOpInterceptor) interceptors.get(0)).invocationCount).isEqualTo(1);
+		assertThat(((NoOpInterceptor) interceptors.get(1)).invocationCount).isEqualTo(1);
+		assertThat(((NoOpInterceptor) interceptors.get(2)).invocationCount).isEqualTo(1);
+		assertThat(requestMock.isExecuted()).isTrue();
+		assertThat(response).isSameAs(responseMock);
 	}
 
 	@Test
-	public void noExecution() throws Exception {
+	void skipInterceptor() throws Exception {
 		List<ClientHttpRequestInterceptor> interceptors = new ArrayList<>();
-		interceptors.add(new ClientHttpRequestInterceptor() {
-			@Override
-			public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
-					throws IOException {
-				return responseMock;
-			}
-		});
-
+		interceptors.add((request, body, execution) -> responseMock);
 		interceptors.add(new NoOpInterceptor());
 		requestFactory = new InterceptingClientHttpRequestFactory(requestFactoryMock, interceptors);
 
-		ClientHttpRequest request = requestFactory.createRequest(new URI("http://example.com"), HttpMethod.GET);
+		ClientHttpRequest request = requestFactory.createRequest(URI.create("https://example.com"), HttpMethod.GET);
 		ClientHttpResponse response = request.execute();
 
-		assertFalse(((NoOpInterceptor) interceptors.get(1)).invoked);
-		assertFalse(requestMock.executed);
-		assertSame(responseMock, response);
+		assertThat(((NoOpInterceptor) interceptors.get(1)).invocationCount).isZero();
+		assertThat(requestMock.isExecuted()).isFalse();
+		assertThat(response).isSameAs(responseMock);
 	}
 
 	@Test
-	public void changeHeaders() throws Exception {
+	void updateRequestHeader() throws Exception {
 		final String headerName = "Foo";
 		final String headerValue = "Bar";
-		ClientHttpRequestInterceptor interceptor = new ClientHttpRequestInterceptor() {
-			@Override
-			public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
-					throws IOException {
+		final String otherValue = "Baz";
 
-				return execution.execute(new HttpRequestWrapper(request) {
-					@Override
-					public HttpHeaders getHeaders() {
-						HttpHeaders headers = new HttpHeaders();
-						headers.set(headerName, headerValue);
-						return headers;
-					}
-				}, body);
+		ClientHttpRequestInterceptor interceptor = (request, body, execution) -> {
+			HttpRequestWrapper wrapper = new HttpRequestWrapper(request);
+			wrapper.getHeaders().add(headerName, otherValue);
+			return execution.execute(wrapper, body);
+		};
+		requestMock = new MockClientHttpRequest() {
+			@Override
+			protected ClientHttpResponse executeInternal() {
+				List<String> headerValues = getHeaders().get(headerName);
+				assertThat(headerValues).containsExactly(headerValue, otherValue);
+				return responseMock;
 			}
 		};
+		requestMock.getHeaders().add(headerName, headerValue);
 
-		requestMock = new RequestMock() {
-			@Override
-			public ClientHttpResponse execute() throws IOException {
-				assertEquals(headerValue, getHeaders().getFirst(headerName));
-				return super.execute();
-			}
-		};
-
-		requestFactory =
-				new InterceptingClientHttpRequestFactory(requestFactoryMock, Collections.singletonList(interceptor));
-
-		ClientHttpRequest request = requestFactory.createRequest(new URI("http://example.com"), HttpMethod.GET);
+		requestFactory = new InterceptingClientHttpRequestFactory(requestFactoryMock, Collections.singletonList(interceptor));
+		ClientHttpRequest request = requestFactory.createRequest(URI.create("https://example.com"), HttpMethod.GET);
 		request.execute();
 	}
 
 	@Test
-	public void changeURI() throws Exception {
-		final URI changedUri = new URI("http://example.com/2");
-		ClientHttpRequestInterceptor interceptor = new ClientHttpRequestInterceptor() {
+	void updateRequestAttribute() throws Exception {
+		final String attrName = "Foo";
+		final String attrValue = "Bar";
+
+		ClientHttpRequestInterceptor interceptor = (request, body, execution) -> {
+			request.getAttributes().put(attrName, attrValue);
+			return execution.execute(request, body);
+		};
+		requestMock = new MockClientHttpRequest() {
 			@Override
-			public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
-					throws IOException {
-
-				return execution.execute(new HttpRequestWrapper(request) {
-					@Override
-					public URI getURI() {
-						return changedUri;
-					}
-
-				}, body);
+			protected ClientHttpResponse executeInternal() {
+				assertThat(getAttributes()).containsEntry(attrName, attrValue);
+				return responseMock;
 			}
 		};
+		requestFactory = new InterceptingClientHttpRequestFactory(requestFactoryMock, Collections.singletonList(interceptor));
 
+		ClientHttpRequest request = requestFactory.createRequest(URI.create("https://example.com"), HttpMethod.GET);
+		request.execute();
+	}
+
+	@Test
+	void updateRequestURI() throws Exception {
+		final URI changedUri = URI.create("https://example.com/2");
+
+		ClientHttpRequestInterceptor interceptor = (request, body, execution) -> execution.execute(new HttpRequestWrapper(request) {
+			@Override
+			public URI getURI() {
+				return changedUri;
+			}
+
+		}, body);
 		requestFactoryMock = new RequestFactoryMock() {
 			@Override
 			public ClientHttpRequest createRequest(URI uri, HttpMethod httpMethod) throws IOException {
-				assertEquals(changedUri, uri);
+				assertThat(uri).isEqualTo(changedUri);
 				return super.createRequest(uri, httpMethod);
 			}
 		};
+		requestFactory = new InterceptingClientHttpRequestFactory(requestFactoryMock, Collections.singletonList(interceptor));
 
-		requestFactory =
-				new InterceptingClientHttpRequestFactory(requestFactoryMock, Collections.singletonList(interceptor));
-
-		ClientHttpRequest request = requestFactory.createRequest(new URI("http://example.com"), HttpMethod.GET);
+		ClientHttpRequest request = requestFactory.createRequest(URI.create("https://example.com"), HttpMethod.GET);
 		request.execute();
 	}
 
 	@Test
-	public void changeMethod() throws Exception {
+	void updateRequestMethod() throws Exception {
 		final HttpMethod changedMethod = HttpMethod.POST;
-		ClientHttpRequestInterceptor interceptor = new ClientHttpRequestInterceptor() {
+
+		ClientHttpRequestInterceptor interceptor = (request, body, execution) -> execution.execute(new HttpRequestWrapper(request) {
 			@Override
-			public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
-					throws IOException {
-
-				return execution.execute(new HttpRequestWrapper(request) {
-					@Override
-					public HttpMethod getMethod() {
-						return changedMethod;
-					}
-
-				}, body);
+			public HttpMethod getMethod() {
+				return changedMethod;
 			}
-		};
 
+		}, body);
 		requestFactoryMock = new RequestFactoryMock() {
 			@Override
 			public ClientHttpRequest createRequest(URI uri, HttpMethod httpMethod) throws IOException {
-				assertEquals(changedMethod, httpMethod);
+				assertThat(httpMethod).isEqualTo(changedMethod);
 				return super.createRequest(uri, httpMethod);
 			}
 		};
+		requestFactory = new InterceptingClientHttpRequestFactory(requestFactoryMock, Collections.singletonList(interceptor));
 
-		requestFactory =
-				new InterceptingClientHttpRequestFactory(requestFactoryMock, Collections.singletonList(interceptor));
-
-		ClientHttpRequest request = requestFactory.createRequest(new URI("http://example.com"), HttpMethod.GET);
+		ClientHttpRequest request = requestFactory.createRequest(URI.create("https://example.com"), HttpMethod.GET);
 		request.execute();
 	}
 
 	@Test
-	public void changeBody() throws Exception {
+	void updateRequestBody() throws Exception {
 		final byte[] changedBody = "Foo".getBytes();
-		ClientHttpRequestInterceptor interceptor = new ClientHttpRequestInterceptor() {
-			@Override
-			public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
-					throws IOException {
-
-				return execution.execute(request, changedBody);
-			}
-		};
-
-		requestFactory =
-				new InterceptingClientHttpRequestFactory(requestFactoryMock, Collections.singletonList(interceptor));
-
-		ClientHttpRequest request = requestFactory.createRequest(new URI("http://example.com"), HttpMethod.GET);
+		ClientHttpRequestInterceptor interceptor = (request, body, execution) -> execution.execute(request, changedBody);
+		requestFactory = new InterceptingClientHttpRequestFactory(requestFactoryMock, Collections.singletonList(interceptor));
+		ClientHttpRequest request = requestFactory.createRequest(URI.create("https://example.com"), HttpMethod.GET);
 		request.execute();
-		assertTrue(Arrays.equals(changedBody, requestMock.body.toByteArray()));
+
+		assertThat(requestMock.getBodyAsBytes()).isEqualTo(changedBody);
+		assertThat(requestMock.getHeaders().getContentLength()).isEqualTo(changedBody.length);
 	}
+
+	@Test
+	void multipleExecutions() throws Exception {
+		List<ClientHttpRequestInterceptor> interceptors = new ArrayList<>();
+		interceptors.add(new MultipleExecutionInterceptor());
+		interceptors.add(new NoOpInterceptor());
+		requestFactory = new InterceptingClientHttpRequestFactory(requestFactoryMock, interceptors);
+
+		ClientHttpRequest request = requestFactory.createRequest(URI.create("https://example.com"), HttpMethod.GET);
+		ClientHttpResponse response = request.execute();
+
+		assertThat(((NoOpInterceptor) interceptors.get(1)).invocationCount).isEqualTo(2);
+		assertThat(requestMock.isExecuted()).isTrue();
+		assertThat(response).isSameAs(responseMock);
+	}
+
 
 	private static class NoOpInterceptor implements ClientHttpRequestInterceptor {
 
-		private boolean invoked = false;
+		private int invocationCount = 0;
 
 		@Override
-		public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
-				throws IOException {
-			invoked = true;
+		public ClientHttpResponse intercept(
+				HttpRequest request, byte[] body, ClientHttpRequestExecution execution) throws IOException {
+
+			invocationCount++;
 			return execution.execute(request, body);
 		}
 	}
+
+
+	private static class MultipleExecutionInterceptor implements ClientHttpRequestInterceptor {
+
+		@Override
+		public ClientHttpResponse intercept(
+				HttpRequest request, byte[] body, ClientHttpRequestExecution execution) throws IOException {
+
+			// execute another request first
+			execution.execute(new MockClientHttpRequest(), body);
+			return execution.execute(request, body);
+		}
+	}
+
 
 	private class RequestFactoryMock implements ClientHttpRequestFactory {
 
@@ -241,91 +238,4 @@ public class InterceptingClientHttpRequestFactoryTests {
 
 	}
 
-	private class RequestMock implements ClientHttpRequest {
-
-		private URI uri;
-
-		private HttpMethod method;
-
-		private HttpHeaders headers = new HttpHeaders();
-
-		private ByteArrayOutputStream body = new ByteArrayOutputStream();
-
-		private boolean executed = false;
-
-		private RequestMock() {
-		}
-
-		@Override
-		public URI getURI() {
-			return uri;
-		}
-
-		public void setURI(URI uri) {
-			this.uri = uri;
-		}
-
-		@Override
-		public HttpMethod getMethod() {
-			return method;
-		}
-
-		public void setMethod(HttpMethod method) {
-			this.method = method;
-		}
-
-		@Override
-		public HttpHeaders getHeaders() {
-			return headers;
-		}
-
-		@Override
-		public OutputStream getBody() throws IOException {
-			return body;
-		}
-
-		@Override
-		public ClientHttpResponse execute() throws IOException {
-			executed = true;
-			return responseMock;
-		}
-	}
-
-	private static class ResponseMock implements ClientHttpResponse {
-
-		private HttpStatus statusCode = HttpStatus.OK;
-
-		private String statusText = "";
-
-		private HttpHeaders headers = new HttpHeaders();
-
-		@Override
-		public HttpStatus getStatusCode() throws IOException {
-			return statusCode;
-		}
-
-		@Override
-		public int getRawStatusCode() throws IOException {
-			return statusCode.value();
-		}
-
-		@Override
-		public String getStatusText() throws IOException {
-			return statusText;
-		}
-
-		@Override
-		public HttpHeaders getHeaders() {
-			return headers;
-		}
-
-		@Override
-		public InputStream getBody() throws IOException {
-			return null;
-		}
-
-		@Override
-		public void close() {
-		}
-	}
 }

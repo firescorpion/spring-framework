@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.web.client;
@@ -19,8 +8,9 @@ package org.springframework.test.web.client;
 import java.io.IOException;
 import java.util.Iterator;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.http.client.ClientHttpRequest;
-import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.util.Assert;
 
 /**
@@ -32,44 +22,36 @@ import org.springframework.util.Assert;
  * Subsequent request executions may be inserted anywhere thereafter.
  *
  * @author Rossen Stoyanchev
+ * @author Juergen Hoeller
  * @since 4.3
  */
 public class SimpleRequestExpectationManager extends AbstractRequestExpectationManager {
 
-	private Iterator<RequestExpectation> expectationIterator;
+	/** Expectations in the order of declaration (count may be > 1). */
+	private @Nullable Iterator<RequestExpectation> expectationIterator;
 
+	/** Track expectations that have a remaining count. */
 	private final RequestExpectationGroup repeatExpectations = new RequestExpectationGroup();
 
 
 	@Override
 	protected void afterExpectationsDeclared() {
-		Assert.state(this.expectationIterator == null);
+		Assert.state(this.expectationIterator == null, "Expectations already declared");
 		this.expectationIterator = getExpectations().iterator();
 	}
 
 	@Override
-	public ClientHttpResponse validateRequestInternal(ClientHttpRequest request) throws IOException {
-		RequestExpectation expectation;
-		try {
-			expectation = next(request);
+	protected RequestExpectation matchRequest(ClientHttpRequest request) throws IOException {
+		RequestExpectation expectation = this.repeatExpectations.findExpectation(request);
+		if (expectation == null) {
+			if (this.expectationIterator == null || !this.expectationIterator.hasNext()) {
+				throw createUnexpectedRequestError(request);
+			}
+			expectation = this.expectationIterator.next();
 			expectation.match(request);
 		}
-		catch (AssertionError error) {
-			expectation = this.repeatExpectations.findExpectation(request);
-			if (expectation == null) {
-				throw error;
-			}
-		}
-		ClientHttpResponse response = expectation.createResponse(request);
 		this.repeatExpectations.update(expectation);
-		return response;
-	}
-
-	private RequestExpectation next(ClientHttpRequest request) {
-		if (this.expectationIterator.hasNext()) {
-			return this.expectationIterator.next();
-		}
-		throw createUnexpectedRequestError(request);
+		return expectation;
 	}
 
 	@Override

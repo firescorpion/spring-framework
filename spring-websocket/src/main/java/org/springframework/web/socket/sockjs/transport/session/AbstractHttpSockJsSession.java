@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.sockjs.transport.session;
@@ -26,13 +15,15 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.LinkedBlockingQueue;
 
-import javax.servlet.ServletRequest;
+import jakarta.servlet.ServletRequest;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.ServerHttpAsyncRequestControl;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
+import org.springframework.util.Assert;
 import org.springframework.web.filter.ShallowEtagHeaderFilter;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketExtension;
@@ -51,33 +42,27 @@ import org.springframework.web.socket.sockjs.transport.SockJsServiceConfig;
  */
 public abstract class AbstractHttpSockJsSession extends AbstractSockJsSession {
 
-
-	private volatile URI uri;
-
-	private volatile HttpHeaders handshakeHeaders;
-
-	private volatile Principal principal;
-
-	private volatile InetSocketAddress localAddress;
-
-	private volatile InetSocketAddress remoteAddress;
-
-	private volatile String acceptedProtocol;
-
-
-	private volatile ServerHttpResponse response;
-
-	private volatile SockJsFrameFormat frameFormat;
-
-
-	private volatile ServerHttpAsyncRequestControl asyncRequestControl;
-
-	private final Object responseLock = new Object();
-
-	private volatile boolean readyToSend;
-
-
 	private final Queue<String> messageCache;
+
+	private volatile @Nullable URI uri;
+
+	private volatile @Nullable HttpHeaders handshakeHeaders;
+
+	private volatile @Nullable Principal principal;
+
+	private volatile @Nullable InetSocketAddress localAddress;
+
+	private volatile @Nullable InetSocketAddress remoteAddress;
+
+	private volatile @Nullable String acceptedProtocol;
+
+	private volatile @Nullable ServerHttpResponse response;
+
+	private volatile @Nullable SockJsFrameFormat frameFormat;
+
+	private volatile @Nullable ServerHttpAsyncRequestControl asyncRequestControl;
+
+	private boolean readyToSend;
 
 
 	public AbstractHttpSockJsSession(String id, SockJsServiceConfig config,
@@ -90,26 +75,30 @@ public abstract class AbstractHttpSockJsSession extends AbstractSockJsSession {
 
 	@Override
 	public URI getUri() {
-		return this.uri;
+		URI uri = this.uri;
+		Assert.state(uri != null, "No initial request yet");
+		return uri;
 	}
 
 	@Override
 	public HttpHeaders getHandshakeHeaders() {
-		return this.handshakeHeaders;
+		HttpHeaders headers = this.handshakeHeaders;
+		Assert.state(headers != null, "No initial request yet");
+		return headers;
 	}
 
 	@Override
-	public Principal getPrincipal() {
+	public @Nullable Principal getPrincipal() {
 		return this.principal;
 	}
 
 	@Override
-	public InetSocketAddress getLocalAddress() {
+	public @Nullable InetSocketAddress getLocalAddress() {
 		return this.localAddress;
 	}
 
 	@Override
-	public InetSocketAddress getRemoteAddress() {
+	public @Nullable InetSocketAddress getRemoteAddress() {
 		return this.remoteAddress;
 	}
 
@@ -119,14 +108,15 @@ public abstract class AbstractHttpSockJsSession extends AbstractSockJsSession {
 	 * the selected protocol set through this setter.
 	 * @param protocol the sub-protocol to set
 	 */
-	public void setAcceptedProtocol(String protocol) {
+	public void setAcceptedProtocol(@Nullable String protocol) {
 		this.acceptedProtocol = protocol;
 	}
 
 	/**
 	 * Return the selected sub-protocol to use.
 	 */
-	public String getAcceptedProtocol() {
+	@Override
+	public @Nullable String getAcceptedProtocol() {
 		return this.acceptedProtocol;
 	}
 
@@ -139,6 +129,7 @@ public abstract class AbstractHttpSockJsSession extends AbstractSockJsSession {
 	protected Queue<String> getMessageCache() {
 		return this.messageCache;
 	}
+
 
 	@Override
 	public boolean isActive() {
@@ -175,7 +166,7 @@ public abstract class AbstractHttpSockJsSession extends AbstractSockJsSession {
 	/**
 	 * Handle the first request for receiving messages on a SockJS HTTP transport
 	 * based session.
-	 * <p>Long polling-based transports (e.g. "xhr", "jsonp") complete the request
+	 * <p>Long polling-based transports (for example, "xhr", "jsonp") complete the request
 	 * after writing the open frame. Streaming-based transports ("xhr_streaming",
 	 * "eventsource", and "htmlfile") leave the response open longer for further
 	 * streaming of message frames but will also close it eventually after some
@@ -207,17 +198,14 @@ public abstract class AbstractHttpSockJsSession extends AbstractSockJsSession {
 			try {
 				this.response = response;
 				this.frameFormat = frameFormat;
-				this.asyncRequestControl = request.getAsyncRequestControl(response);
-				this.asyncRequestControl.start(-1);
-
+				ServerHttpAsyncRequestControl control = request.getAsyncRequestControl(response);
+				this.asyncRequestControl = control;
+				control.start(-1);
 				disableShallowEtagHeaderFilter(request);
-
 				// Let "our" handler know before sending the open frame to the remote handler
 				delegateConnectionEstablished();
-
 				handleRequestInternal(request, response, true);
-
-				// Request might have been reset (e.g. polling sessions do after writing)
+				// Request might have been reset (for example, polling sessions do after writing)
 				this.readyToSend = isActive();
 			}
 			catch (Throwable ex) {
@@ -230,7 +218,7 @@ public abstract class AbstractHttpSockJsSession extends AbstractSockJsSession {
 	/**
 	 * Handle all requests, except the first one, to receive messages on a SockJS
 	 * HTTP transport based session.
-	 * <p>Long polling-based transports (e.g. "xhr", "jsonp") complete the request
+	 * <p>Long polling-based transports (for example, "xhr", "jsonp") complete the request
 	 * after writing any buffered message frames (or the next one). Streaming-based
 	 * transports ("xhr_streaming", "eventsource", and "htmlfile") leave the
 	 * response open longer for further streaming of message frames but will also
@@ -245,16 +233,16 @@ public abstract class AbstractHttpSockJsSession extends AbstractSockJsSession {
 		synchronized (this.responseLock) {
 			try {
 				if (isClosed()) {
-					response.getBody().write(SockJsFrame.closeFrameGoAway().getContentBytes());
+					String formattedFrame = frameFormat.format(SockJsFrame.closeFrameGoAway());
+					response.getBody().write(formattedFrame.getBytes(SockJsFrame.CHARSET));
 					return;
 				}
 				this.response = response;
 				this.frameFormat = frameFormat;
-				this.asyncRequestControl = request.getAsyncRequestControl(response);
-				this.asyncRequestControl.start(-1);
-
+				ServerHttpAsyncRequestControl control = request.getAsyncRequestControl(response);
+				this.asyncRequestControl = control;
+				control.start(-1);
 				disableShallowEtagHeaderFilter(request);
-
 				handleRequestInternal(request, response, false);
 				this.readyToSend = isActive();
 			}
@@ -266,8 +254,8 @@ public abstract class AbstractHttpSockJsSession extends AbstractSockJsSession {
 	}
 
 	private void disableShallowEtagHeaderFilter(ServerHttpRequest request) {
-		if (request instanceof ServletServerHttpRequest) {
-			ServletRequest servletRequest = ((ServletServerHttpRequest) request).getServletRequest();
+		if (request instanceof ServletServerHttpRequest servletServerHttpRequest) {
+			ServletRequest servletRequest = servletServerHttpRequest.getServletRequest();
 			ShallowEtagHeaderFilter.disableContentCaching(servletRequest);
 		}
 	}
@@ -286,7 +274,7 @@ public abstract class AbstractHttpSockJsSession extends AbstractSockJsSession {
 		synchronized (this.responseLock) {
 			this.messageCache.add(message);
 			if (logger.isTraceEnabled()) {
-				logger.trace(this.messageCache.size() + " message(s) to flush in session " + this.getId());
+				logger.trace(this.messageCache.size() + " message(s) to flush in session " + getId());
 			}
 			if (isActive() && this.readyToSend) {
 				if (logger.isTraceEnabled()) {
@@ -318,23 +306,18 @@ public abstract class AbstractHttpSockJsSession extends AbstractSockJsSession {
 
 	protected void resetRequest() {
 		synchronized (this.responseLock) {
-
 			ServerHttpAsyncRequestControl control = this.asyncRequestControl;
 			this.asyncRequestControl = null;
 			this.readyToSend = false;
 			this.response = null;
-
 			updateLastActiveTime();
-
-			if (control != null && !control.isCompleted()) {
-				if (control.isStarted()) {
-					try {
-						control.complete();
-					}
-					catch (Throwable ex) {
-						// Could be part of normal workflow (e.g. browser tab closed)
-						logger.debug("Failed to complete request: " + ex.getMessage());
-					}
+			if (control != null && !control.isCompleted() && control.isStarted()) {
+				try {
+					control.complete();
+				}
+				catch (Throwable ex) {
+					// Could be part of normal workflow (for example, browser tab closed)
+					logger.debug("Failed to complete request: " + ex.getMessage());
 				}
 			}
 		}
@@ -343,12 +326,16 @@ public abstract class AbstractHttpSockJsSession extends AbstractSockJsSession {
 	@Override
 	protected void writeFrameInternal(SockJsFrame frame) throws IOException {
 		if (isActive()) {
-			String formattedFrame = this.frameFormat.format(frame);
-			if (logger.isTraceEnabled()) {
-				logger.trace("Writing to HTTP response: " + formattedFrame);
+			SockJsFrameFormat frameFormat = this.frameFormat;
+			ServerHttpResponse response = this.response;
+			if (frameFormat != null && response != null) {
+				String formattedFrame = frameFormat.format(frame);
+				if (logger.isTraceEnabled()) {
+					logger.trace("Writing to HTTP response: " + formattedFrame);
+				}
+				response.getBody().write(formattedFrame.getBytes(SockJsFrame.CHARSET));
+				response.flush();
 			}
-			this.response.getBody().write(formattedFrame.getBytes(SockJsFrame.CHARSET));
-			this.response.flush();
 		}
 	}
 

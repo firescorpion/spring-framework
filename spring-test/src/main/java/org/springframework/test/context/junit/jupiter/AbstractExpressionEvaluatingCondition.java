@@ -1,47 +1,39 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.context.junit.jupiter;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.AnnotatedElement;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-
 import org.junit.jupiter.api.extension.ConditionEvaluationResult;
-import org.junit.jupiter.api.extension.ContainerExecutionCondition;
+import org.junit.jupiter.api.extension.ExecutionCondition;
 import org.junit.jupiter.api.extension.ExtensionContext;
-import org.junit.jupiter.api.extension.TestExecutionCondition;
 
 import org.springframework.beans.factory.config.BeanExpressionContext;
 import org.springframework.beans.factory.config.BeanExpressionResolver;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.annotation.DirtiesContext.HierarchyMode;
+import org.springframework.test.context.TestContextAnnotationUtils;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 /**
- * Abstract base class for implementations of {@link ContainerExecutionCondition}
- * and {@link TestExecutionCondition} that evaluate expressions configured via
- * annotations to determine if a container or test is enabled.
+ * Abstract base class for implementations of {@link ExecutionCondition} that
+ * evaluate expressions configured via annotations to determine if a container
+ * or test is enabled.
  *
  * <p>Expressions can be any of the following.
  *
@@ -61,7 +53,7 @@ import org.springframework.util.StringUtils;
  * @see EnabledIf
  * @see DisabledIf
  */
-abstract class AbstractExpressionEvaluatingCondition implements ContainerExecutionCondition, TestExecutionCondition {
+abstract class AbstractExpressionEvaluatingCondition implements ExecutionCondition {
 
 	private static final Log logger = LogFactory.getLog(AbstractExpressionEvaluatingCondition.class);
 
@@ -69,27 +61,28 @@ abstract class AbstractExpressionEvaluatingCondition implements ContainerExecuti
 	/**
 	 * Evaluate the expression configured via the supplied annotation type on
 	 * the {@link AnnotatedElement} for the supplied {@link ExtensionContext}.
-	 *
 	 * @param annotationType the type of annotation to process
 	 * @param expressionExtractor a function that extracts the expression from
 	 * the annotation
 	 * @param reasonExtractor a function that extracts the reason from the
 	 * annotation
+	 * @param loadContextExtractor a function that extracts the {@code loadContext}
+	 * flag from the annotation
 	 * @param enabledOnTrue indicates whether the returned {@code ConditionEvaluationResult}
-	 * should be {@link ConditionEvaluationResult#enabled enabled} if the expression
+	 * should be {@link ConditionEvaluationResult#enabled(String) enabled} if the expression
 	 * evaluates to {@code true}
 	 * @param context the {@code ExtensionContext}
-	 * @return {@link ConditionEvaluationResult#enabled enabled} if the container
-	 * or test should be enabled; otherwise {@link ConditionEvaluationResult#disabled disabled}
+	 * @return {@link ConditionEvaluationResult#enabled(String) enabled} if the container
+	 * or test should be enabled; otherwise {@link ConditionEvaluationResult#disabled(String) disabled}
 	 */
 	protected <A extends Annotation> ConditionEvaluationResult evaluateAnnotation(Class<A> annotationType,
-			Function<A, String> expressionExtractor, Function<A, String> reasonExtractor, boolean enabledOnTrue,
-			ExtensionContext context) {
+			Function<A, String> expressionExtractor, Function<A, String> reasonExtractor,
+			Function<A, Boolean> loadContextExtractor, boolean enabledOnTrue, ExtensionContext context) {
 
-		AnnotatedElement element = context.getElement().get();
+		AnnotatedElement element = context.getElement().orElseThrow(() -> new IllegalStateException("No AnnotatedElement"));
 		Optional<A> annotation = findMergedAnnotation(element, annotationType);
 
-		if (!annotation.isPresent()) {
+		if (annotation.isEmpty()) {
 			String reason = String.format("%s is enabled since @%s is not present", element,
 					annotationType.getSimpleName());
 			if (logger.isDebugEnabled()) {
@@ -98,13 +91,13 @@ abstract class AbstractExpressionEvaluatingCondition implements ContainerExecuti
 			return ConditionEvaluationResult.enabled(reason);
 		}
 
-		// @formatter:off
 		String expression = annotation.map(expressionExtractor).map(String::trim).filter(StringUtils::hasLength)
 				.orElseThrow(() -> new IllegalStateException(String.format(
 						"The expression in @%s on [%s] must not be blank", annotationType.getSimpleName(), element)));
-		// @formatter:on
 
-		boolean evaluatedToTrue = evaluateExpression(expression, annotationType, context);
+		boolean loadContext = loadContextExtractor.apply(annotation.get());
+		boolean evaluatedToTrue = evaluateExpression(expression, loadContext, annotationType, context);
+		ConditionEvaluationResult result;
 
 		if (evaluatedToTrue) {
 			String adjective = (enabledOnTrue ? "enabled" : "disabled");
@@ -114,8 +107,8 @@ abstract class AbstractExpressionEvaluatingCondition implements ContainerExecuti
 			if (logger.isInfoEnabled()) {
 				logger.info(reason);
 			}
-			return (enabledOnTrue ? ConditionEvaluationResult.enabled(reason)
-					: ConditionEvaluationResult.disabled(reason));
+			result = (enabledOnTrue ? ConditionEvaluationResult.enabled(reason) :
+					ConditionEvaluationResult.disabled(reason));
 		}
 		else {
 			String adjective = (enabledOnTrue ? "disabled" : "enabled");
@@ -124,43 +117,89 @@ abstract class AbstractExpressionEvaluatingCondition implements ContainerExecuti
 			if (logger.isDebugEnabled()) {
 				logger.debug(reason);
 			}
-			return (enabledOnTrue ? ConditionEvaluationResult.disabled(reason)
-					: ConditionEvaluationResult.enabled(reason));
+			result = (enabledOnTrue ? ConditionEvaluationResult.disabled(reason) :
+					ConditionEvaluationResult.enabled(reason));
 		}
+
+		// If we eagerly loaded the ApplicationContext to evaluate SpEL expressions
+		// and the test class ends up being disabled, we have to check if the
+		// user asked for the ApplicationContext to be closed via @DirtiesContext,
+		// since the DirtiesContextTestExecutionListener will never be invoked for
+		// a disabled test class.
+		// See https://github.com/spring-projects/spring-framework/issues/26694
+		if (loadContext && result.isDisabled() && element instanceof Class<?> testClass) {
+			DirtiesContext dirtiesContext = TestContextAnnotationUtils.findMergedAnnotation(testClass, DirtiesContext.class);
+			if (dirtiesContext != null) {
+				HierarchyMode hierarchyMode = dirtiesContext.hierarchyMode();
+				SpringExtension.getTestContextManager(context).getTestContext().markApplicationContextDirty(hierarchyMode);
+			}
+		}
+
+		return result;
 	}
 
-	private <A extends Annotation> boolean evaluateExpression(String expression, Class<A> annotationType,
-			ExtensionContext extensionContext) {
+	private <A extends Annotation> boolean evaluateExpression(String expression, boolean loadContext,
+			Class<A> annotationType, ExtensionContext context) {
 
-		ApplicationContext applicationContext = SpringExtension.getApplicationContext(extensionContext);
+		AnnotatedElement element = context.getElement().orElseThrow(() -> new IllegalStateException("No AnnotatedElement"));
+		GenericApplicationContext gac = null;
+		ApplicationContext applicationContext;
 
-		if (!(applicationContext instanceof ConfigurableApplicationContext)) {
+		if (loadContext) {
+			applicationContext = SpringExtension.getApplicationContext(context);
+		}
+		else {
+			gac = new GenericApplicationContext();
+			gac.refresh();
+			applicationContext = gac;
+		}
+
+		if (!(applicationContext instanceof ConfigurableApplicationContext cac)) {
 			if (logger.isWarnEnabled()) {
-				String contextType = (applicationContext != null ? applicationContext.getClass().getName() : "null");
+				String contextType = applicationContext.getClass().getName();
 				logger.warn(String.format("@%s(\"%s\") could not be evaluated on [%s] since the test " +
 						"ApplicationContext [%s] is not a ConfigurableApplicationContext",
-						annotationType.getSimpleName(), expression, extensionContext.getElement(), contextType));
+						annotationType.getSimpleName(), expression, element, contextType));
 			}
 			return false;
 		}
 
-		ConfigurableBeanFactory configurableBeanFactory = ((ConfigurableApplicationContext) applicationContext).getBeanFactory();
+		ConfigurableBeanFactory configurableBeanFactory = cac.getBeanFactory();
 		BeanExpressionResolver expressionResolver = configurableBeanFactory.getBeanExpressionResolver();
+		Assert.state(expressionResolver != null, "No BeanExpressionResolver");
 		BeanExpressionContext beanExpressionContext = new BeanExpressionContext(configurableBeanFactory, null);
 
-		Object result = expressionResolver.evaluate(configurableBeanFactory.resolveEmbeddedValue(expression),
-			beanExpressionContext);
+		Object result = expressionResolver.evaluate(
+				configurableBeanFactory.resolveEmbeddedValue(expression), beanExpressionContext);
 
-		Assert.state((result instanceof Boolean || result instanceof String),
-			() -> String.format("@%s(\"%s\") must evaluate to a String or a Boolean, not %s",
-				annotationType.getSimpleName(), expression, (result != null ? result.getClass().getName() : "null")));
+		if (gac != null) {
+			gac.close();
+		}
 
-		return (result instanceof Boolean && ((Boolean) result).booleanValue())
-				|| (result instanceof String && Boolean.parseBoolean((String) result));
+		if (result instanceof Boolean b) {
+			return b;
+		}
+		else if (result instanceof String str) {
+			str = str.trim().toLowerCase(Locale.ROOT);
+			if ("true".equals(str)) {
+				return true;
+			}
+			Assert.state("false".equals(str),
+				() -> String.format("@%s(\"%s\") on %s must evaluate to \"true\" or \"false\", not \"%s\"",
+					annotationType.getSimpleName(), expression, element, result));
+			return false;
+		}
+		else {
+			String message = String.format("@%s(\"%s\") on %s must evaluate to a String or a Boolean, not %s",
+					annotationType.getSimpleName(), expression, element,
+					(result != null ? result.getClass().getName() : "null"));
+			throw new IllegalStateException(message);
+		}
 	}
 
-	private static <A extends Annotation> Optional<A> findMergedAnnotation(AnnotatedElement element,
-			Class<A> annotationType) {
+	private static <A extends Annotation> Optional<A> findMergedAnnotation(
+			AnnotatedElement element, Class<A> annotationType) {
+
 		return Optional.ofNullable(AnnotatedElementUtils.findMergedAnnotation(element, annotationType));
 	}
 

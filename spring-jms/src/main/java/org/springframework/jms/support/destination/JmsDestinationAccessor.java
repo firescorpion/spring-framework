@@ -1,26 +1,16 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.support.destination;
 
-import javax.jms.Destination;
-import javax.jms.JMSException;
-import javax.jms.Message;
-import javax.jms.MessageConsumer;
-import javax.jms.Session;
+import jakarta.jms.Destination;
+import jakarta.jms.JMSException;
+import jakarta.jms.Message;
+import jakarta.jms.MessageConsumer;
+import jakarta.jms.Session;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.jms.support.JmsAccessor;
 import org.springframework.util.Assert;
@@ -54,21 +44,21 @@ public abstract class JmsDestinationAccessor extends JmsAccessor {
 	public static final long RECEIVE_TIMEOUT_INDEFINITE_WAIT = 0;
 
 
-	private DestinationResolver destinationResolver = new DynamicDestinationResolver();
+	private DestinationResolver destinationResolver = new SimpleDestinationResolver();
 
 	private boolean pubSubDomain = false;
 
 
 	/**
 	 * Set the {@link DestinationResolver} that is to be used to resolve
-	 * {@link javax.jms.Destination} references for this accessor.
-	 * <p>The default resolver is a DynamicDestinationResolver. Specify a
+	 * {@link jakarta.jms.Destination} references for this accessor.
+	 * <p>The default resolver is a SimpleDestinationResolver. Specify a
 	 * JndiDestinationResolver for resolving destination names as JNDI locations.
-	 * @see org.springframework.jms.support.destination.DynamicDestinationResolver
+	 * @see org.springframework.jms.support.destination.SimpleDestinationResolver
 	 * @see org.springframework.jms.support.destination.JndiDestinationResolver
 	 */
 	public void setDestinationResolver(DestinationResolver destinationResolver) {
-		Assert.notNull(destinationResolver, "'destinationResolver' must not be null");
+		Assert.notNull(destinationResolver, "DestinationResolver must not be null");
 		this.destinationResolver = destinationResolver;
 	}
 
@@ -84,8 +74,8 @@ public abstract class JmsDestinationAccessor extends JmsAccessor {
 	 * Default is Point-to-Point (Queues).
 	 * <p>This setting primarily indicates what type of destination to resolve
 	 * if dynamic destinations are enabled.
-	 * @param pubSubDomain "true" for the Publish/Subscribe domain ({@link javax.jms.Topic Topics}),
-	 * "false" for the Point-to-Point domain ({@link javax.jms.Queue Queues})
+	 * @param pubSubDomain "true" for the Publish/Subscribe domain ({@link jakarta.jms.Topic Topics}),
+	 * "false" for the Point-to-Point domain ({@link jakarta.jms.Queue Queues})
 	 * @see #setDestinationResolver
 	 */
 	public void setPubSubDomain(boolean pubSubDomain) {
@@ -93,8 +83,8 @@ public abstract class JmsDestinationAccessor extends JmsAccessor {
 	}
 
 	/**
-	 * Return whether the Publish/Subscribe domain ({@link javax.jms.Topic Topics}) is used.
-	 * Otherwise, the Point-to-Point domain ({@link javax.jms.Queue Queues}) is used.
+	 * Return whether the Publish/Subscribe domain ({@link jakarta.jms.Topic Topics}) is used.
+	 * Otherwise, the Point-to-Point domain ({@link jakarta.jms.Queue Queues}) is used.
 	 */
 	public boolean isPubSubDomain() {
 		return this.pubSubDomain;
@@ -107,7 +97,7 @@ public abstract class JmsDestinationAccessor extends JmsAccessor {
 	 * @param session the current JMS {@link Session}
 	 * @param destinationName the name of the destination
 	 * @return the located {@link Destination}
-	 * @throws javax.jms.JMSException if resolution failed
+	 * @throws jakarta.jms.JMSException if resolution failed
 	 * @see #setDestinationResolver
 	 */
 	protected Destination resolveDestinationName(Session session, String destinationName) throws JMSException {
@@ -125,7 +115,7 @@ public abstract class JmsDestinationAccessor extends JmsAccessor {
 	 * @see #RECEIVE_TIMEOUT_NO_WAIT
 	 * @see #RECEIVE_TIMEOUT_INDEFINITE_WAIT
 	 */
-	protected Message receiveFromConsumer(MessageConsumer consumer, long timeout) throws JMSException {
+	protected @Nullable Message receiveFromConsumer(MessageConsumer consumer, long timeout) throws JMSException {
 		if (timeout > 0) {
 			return consumer.receive(timeout);
 		}

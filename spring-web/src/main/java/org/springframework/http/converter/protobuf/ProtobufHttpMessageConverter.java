@@ -1,134 +1,139 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.converter.protobuf;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.lang.reflect.Method;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Arrays;
+import java.util.Map;
 
 import com.google.protobuf.CodedOutputStream;
 import com.google.protobuf.ExtensionRegistry;
 import com.google.protobuf.Message;
 import com.google.protobuf.TextFormat;
-import com.googlecode.protobuf.format.FormatFactory;
-import com.googlecode.protobuf.format.ProtobufFormatter;
+import com.google.protobuf.util.JsonFormat;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpOutputMessage;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.AbstractHttpMessageConverter;
+import org.springframework.http.converter.HttpMessageConversionException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.util.ClassUtils;
+import org.springframework.util.ConcurrentReferenceHashMap;
+
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.http.MediaType.TEXT_PLAIN;
 
 /**
- * An {@code HttpMessageConverter} that reads and writes {@link com.google.protobuf.Message}s
- * using <a href="https://developers.google.com/protocol-buffers/">Google Protocol Buffers</a>.
- *
- * <p>This converter supports by default {@code "application/x-protobuf"} and {@code "text/plain"}
- * with the official {@code "com.google.protobuf:protobuf-java"} library.
- *
- * <p>Other formats can be supported with additional libraries:
- * <ul>
- *     <li>{@code "application/json"} with the official library
- *     {@code "com.google.protobuf:protobuf-java-util"}
- *     <li>{@code "application/json"}, {@code "application/xml"} and {@code "text/html"} (write only)
- *     can be supported with the 3rd party library
- *     {@code "com.googlecode.protobuf-java-format:protobuf-java-format"}
- * </ul>
+ * An {@code HttpMessageConverter} that reads and writes
+ * {@link com.google.protobuf.Message com.google.protobuf.Messages} using
+ * <a href="https://developers.google.com/protocol-buffers/">Google Protocol Buffers</a>.
  *
  * <p>To generate {@code Message} Java classes, you need to install the {@code protoc} binary.
  *
- * <p>Requires Protobuf 2.6 and Protobuf Java Format 1.4, as of Spring 4.3.
- * Supports up to Protobuf 3.0.0.
+ * <p>This converter supports by default {@code "application/x-protobuf"}, {@code "application/*+x-protobuf"}
+ * and {@code "text/plain"} with the official {@code "com.google.protobuf:protobuf-java"} library.
+ * The {@code "application/json"} format is also supported with the {@code "com.google.protobuf:protobuf-java-util"}
+ * dependency. See {@link ProtobufJsonFormatHttpMessageConverter} for a configurable variant.
+ *
+ * <p>This converter requires Protobuf 3 or higher.
  *
  * @author Alex Antonov
  * @author Brian Clozel
  * @author Juergen Hoeller
+ * @author Sebastien Deleuze
+ * @author Kamil Doroszkiewicz
  * @since 4.1
+ * @see JsonFormat
+ * @see ProtobufJsonFormatHttpMessageConverter
  */
 public class ProtobufHttpMessageConverter extends AbstractHttpMessageConverter<Message> {
 
+	/**
+	 * The default charset used by the converter.
+	 */
 	public static final Charset DEFAULT_CHARSET = StandardCharsets.UTF_8;
 
+	/**
+	 * The media-type for protobuf {@code application/x-protobuf}.
+	 */
 	public static final MediaType PROTOBUF = new MediaType("application", "x-protobuf", DEFAULT_CHARSET);
 
+	/**
+	 * The media-type for protobuf {@code application/*+x-protobuf}.
+	 */
+	public static final MediaType PLUS_PROTOBUF = new MediaType("application", "*+x-protobuf", DEFAULT_CHARSET);
+
+	/**
+	 * The HTTP header containing the protobuf schema.
+	 */
 	public static final String X_PROTOBUF_SCHEMA_HEADER = "X-Protobuf-Schema";
 
+	/**
+	 * The HTTP header containing the protobuf message.
+	 */
 	public static final String X_PROTOBUF_MESSAGE_HEADER = "X-Protobuf-Message";
 
-	private static final boolean isProtobufJavaUtilPresent =
+	private static final boolean PROTOBUF_JSON_FORMAT_PRESENT =
 			ClassUtils.isPresent("com.google.protobuf.util.JsonFormat", ProtobufHttpMessageConverter.class.getClassLoader());
 
-	private static final boolean isProtobufJavaFormatPresent =
-			ClassUtils.isPresent("com.googlecode.protobuf.format.JsonFormat", ProtobufHttpMessageConverter.class.getClassLoader());
 
-	private static final MediaType[] SUPPORTED_MEDIATYPES;
+	private static final Map<Class<?>, Method> methodCache = new ConcurrentReferenceHashMap<>();
 
-	private final ProtobufFormatsSupport protobufFormatsSupport;
+	private final ProtobufHttpMessageConverter.@Nullable ProtobufFormatDelegate protobufFormatDelegate;
 
-	private static final ConcurrentHashMap<Class<?>, Method> methodCache = new ConcurrentHashMap<>();
+	final ExtensionRegistry extensionRegistry;
 
-	private final ExtensionRegistry extensionRegistry = ExtensionRegistry.newInstance();
-
-	static {
-		if (isProtobufJavaFormatPresent) {
-			SUPPORTED_MEDIATYPES = new MediaType[] {PROTOBUF, MediaType.TEXT_PLAIN, MediaType.APPLICATION_XML,
-					MediaType.APPLICATION_JSON};
-		}
-		else if (isProtobufJavaUtilPresent) {
-			SUPPORTED_MEDIATYPES = new MediaType[] {PROTOBUF, MediaType.TEXT_PLAIN, MediaType.APPLICATION_JSON};
-		}
-		else {
-			SUPPORTED_MEDIATYPES = new MediaType[] {PROTOBUF, MediaType.TEXT_PLAIN};
-		}
-	}
 
 	/**
-	 * Construct a new instance.
+	 * Construct a new {@code ProtobufHttpMessageConverter}.
 	 */
 	public ProtobufHttpMessageConverter() {
-		this(null);
+		this(null, null);
 	}
 
 	/**
-	 * Construct a new instance with an {@link ExtensionRegistryInitializer}
-	 * that allows the registration of message extensions.
+	 * Construct a new {@code ProtobufHttpMessageConverter} with a registry that specifies
+	 * protocol message extensions.
+	 * @param extensionRegistry the registry to populate
 	 */
-	public ProtobufHttpMessageConverter(ExtensionRegistryInitializer registryInitializer) {
-		super(SUPPORTED_MEDIATYPES);
-		if (isProtobufJavaFormatPresent) {
-			this.protobufFormatsSupport = new ProtobufJavaFormatSupport();
+	public ProtobufHttpMessageConverter(ExtensionRegistry extensionRegistry) {
+		this(null, extensionRegistry);
+	}
+
+	/**
+	 * Constructor for a subclass that supports additional formats.
+	 * @param formatDelegate delegate to read and write additional formats
+	 * @param extensionRegistry the registry to populate
+	 */
+	protected ProtobufHttpMessageConverter(
+			ProtobufHttpMessageConverter.@Nullable ProtobufFormatDelegate formatDelegate,
+			@Nullable ExtensionRegistry extensionRegistry) {
+
+		if (formatDelegate != null) {
+			this.protobufFormatDelegate = formatDelegate;
 		}
-		else if (isProtobufJavaUtilPresent) {
-			this.protobufFormatsSupport = new ProtobufJavaUtilSupport();
+		else if (PROTOBUF_JSON_FORMAT_PRESENT) {
+			this.protobufFormatDelegate = new ProtobufJavaUtilDelegate(null, null);
 		}
 		else {
-			this.protobufFormatsSupport = null;
+			this.protobufFormatDelegate = null;
 		}
-		if (registryInitializer != null) {
-			registryInitializer.initializeExtensionRegistry(this.extensionRegistry);
-		}
+
+		setSupportedMediaTypes(Arrays.asList(this.protobufFormatDelegate != null ?
+				this.protobufFormatDelegate.supportedMediaTypes() : new MediaType[] {PROTOBUF, PLUS_PROTOBUF, TEXT_PLAIN}));
+
+		this.extensionRegistry = (extensionRegistry == null ? ExtensionRegistry.newInstance() : extensionRegistry);
 	}
 
 
@@ -155,34 +160,46 @@ public class ProtobufHttpMessageConverter extends AbstractHttpMessageConverter<M
 			charset = DEFAULT_CHARSET;
 		}
 
-		try {
-			Message.Builder builder = getMessageBuilder(clazz);
-			if (PROTOBUF.isCompatibleWith(contentType)) {
-				builder.mergeFrom(inputMessage.getBody(), this.extensionRegistry);
-			}
-			else if (MediaType.TEXT_PLAIN.isCompatibleWith(contentType)) {
-				InputStreamReader reader = new InputStreamReader(inputMessage.getBody(), charset);
-				TextFormat.merge(reader, this.extensionRegistry, builder);
-			}
-			else if (isProtobufJavaUtilPresent || isProtobufJavaFormatPresent) {
-				this.protobufFormatsSupport.merge(inputMessage.getBody(), charset, contentType,
-						this.extensionRegistry, builder);
-			}
-			return builder.build();
+		Message.Builder builder = getMessageBuilder(clazz);
+		if (PROTOBUF.isCompatibleWith(contentType) ||
+				PLUS_PROTOBUF.isCompatibleWith(contentType)) {
+			builder.mergeFrom(inputMessage.getBody(), this.extensionRegistry);
 		}
-		catch (Exception ex) {
-			throw new HttpMessageNotReadableException("Could not read Protobuf message: " + ex.getMessage(), ex);
+		else if (MediaType.TEXT_PLAIN.isCompatibleWith(contentType)) {
+			InputStreamReader reader = new InputStreamReader(inputMessage.getBody(), charset);
+			TextFormat.merge(reader, this.extensionRegistry, builder);
 		}
+		else if (this.protobufFormatDelegate != null) {
+			this.protobufFormatDelegate.merge(
+					inputMessage, contentType, charset, builder, this.extensionRegistry);
+		}
+		return builder.build();
 	}
 
 	/**
-	 * This method overrides the parent implementation, since this HttpMessageConverter
-	 * can also produce {@code MediaType.HTML "text/html"} ContentType.
+	 * Create a new {@code Message.Builder} instance for the given class.
+	 * <p>This method uses a ConcurrentReferenceHashMap for caching method lookups.
 	 */
+	private Message.Builder getMessageBuilder(Class<? extends Message> clazz) {
+		try {
+			Method method = methodCache.get(clazz);
+			if (method == null) {
+				method = clazz.getMethod("newBuilder");
+				methodCache.put(clazz, method);
+			}
+			return (Message.Builder) method.invoke(clazz);
+		}
+		catch (Exception ex) {
+			throw new HttpMessageConversionException(
+					"Invalid Protobuf Message type: no invocable newBuilder() method on " + clazz, ex);
+		}
+	}
+
+
 	@Override
-	protected boolean canWrite(MediaType mediaType) {
+	protected boolean canWrite(@Nullable MediaType mediaType) {
 		return (super.canWrite(mediaType) ||
-				(isProtobufJavaFormatPresent && MediaType.TEXT_HTML.isCompatibleWith(mediaType)));
+				(this.protobufFormatDelegate != null && this.protobufFormatDelegate.supportsWriteOnly(mediaType)));
 	}
 
 	@Override
@@ -198,21 +215,20 @@ public class ProtobufHttpMessageConverter extends AbstractHttpMessageConverter<M
 			charset = DEFAULT_CHARSET;
 		}
 
-		if (PROTOBUF.isCompatibleWith(contentType)) {
+		if (PROTOBUF.isCompatibleWith(contentType) ||
+				PLUS_PROTOBUF.isCompatibleWith(contentType)) {
 			setProtoHeader(outputMessage, message);
 			CodedOutputStream codedOutputStream = CodedOutputStream.newInstance(outputMessage.getBody());
 			message.writeTo(codedOutputStream);
 			codedOutputStream.flush();
 		}
-		else if (MediaType.TEXT_PLAIN.isCompatibleWith(contentType)) {
-			final OutputStreamWriter outputStreamWriter = new OutputStreamWriter(outputMessage.getBody(), charset);
-			TextFormat.print(message, outputStreamWriter);
+		else if (TEXT_PLAIN.isCompatibleWith(contentType)) {
+			OutputStreamWriter outputStreamWriter = new OutputStreamWriter(outputMessage.getBody(), charset);
+			TextFormat.printer().print(message, outputStreamWriter);
 			outputStreamWriter.flush();
-			outputMessage.getBody().flush();
 		}
-		else if (isProtobufJavaUtilPresent || isProtobufJavaFormatPresent) {
-			this.protobufFormatsSupport.print(message, outputMessage.getBody(), contentType, charset);
-			outputMessage.getBody().flush();
+		else if (this.protobufFormatDelegate != null) {
+			this.protobufFormatDelegate.print(message, outputMessage, contentType, charset);
 		}
 	}
 
@@ -227,112 +243,105 @@ public class ProtobufHttpMessageConverter extends AbstractHttpMessageConverter<M
 		response.getHeaders().set(X_PROTOBUF_MESSAGE_HEADER, message.getDescriptorForType().getFullName());
 	}
 
+	@Override
+	public boolean canWriteRepeatedly(Message message, @Nullable MediaType contentType) {
+		return true;
+	}
+
+	@Override
+	@SuppressWarnings("removal")
+	protected boolean supportsRepeatableWrites(Message message) {
+		return true;
+	}
+
 
 	/**
-	 * Create a new {@code Message.Builder} instance for the given class.
-	 * <p>This method uses a ConcurrentHashMap for caching method lookups.
+	 * Contract to enable subclasses to plug in support for additional formats.
 	 */
-	private static Message.Builder getMessageBuilder(Class<? extends Message> clazz) throws Exception {
-		Method method = methodCache.get(clazz);
-		if (method == null) {
-			method = clazz.getMethod("newBuilder");
-			methodCache.put(clazz, method);
-		}
-		return (Message.Builder) method.invoke(clazz);
+	protected interface ProtobufFormatDelegate {
+
+		/**
+		 * Return the supported media types for the converter.
+		 * <p>Note that {@link #PROTOBUF}, {@link #PLUS_PROTOBUF}, and {@link MediaType#TEXT_PLAIN}
+		 * have built-in support and can be listed in addition to formats
+		 * specific to this delegate.
+		 */
+		MediaType[] supportedMediaTypes();
+
+		/**
+		 * Whether the media type is supported for writing.
+		 */
+		boolean supportsWriteOnly(@Nullable MediaType mediaType);
+
+		/**
+		 * Use merge methods on {@link Message.Builder} to read a message from
+		 * the given {@code HttpInputMessage}.
+		 */
+		void merge(HttpInputMessage inputMessage, MediaType contentType, Charset charset,
+				Message.Builder builder, ExtensionRegistry extensionRegistry)
+				throws IOException, HttpMessageConversionException;
+
+		/**
+		 * Use print methods on {@link Message.Builder} to write the message to
+		 * the given {@code HttpOutputMessage}.
+		 */
+		void print(Message message, HttpOutputMessage outputMessage, MediaType contentType, Charset charset)
+				throws IOException, HttpMessageConversionException;
 	}
 
-	private interface ProtobufFormatsSupport {
 
-		void merge(InputStream input, Charset cs, MediaType contentType, ExtensionRegistry extensionRegistry,
-				Message.Builder builder) throws IOException;
+	/**
+	 * {@link ProtobufFormatDelegate} implementation used when
+	 * {@code com.google.protobuf.util.JsonFormat} is available.
+	 */
+	static class ProtobufJavaUtilDelegate implements ProtobufFormatDelegate {
 
-		void print(Message message, OutputStream output, MediaType contentType, Charset cs) throws IOException;
-	}
+		private final JsonFormat.Parser parser;
 
-	private class ProtobufJavaUtilSupport implements ProtobufFormatsSupport {
+		private final JsonFormat.Printer printer;
 
-		private final com.google.protobuf.util.JsonFormat.Parser parser;
-
-		private final com.google.protobuf.util.JsonFormat.Printer printer;
-
-		public ProtobufJavaUtilSupport() {
-			this.parser = com.google.protobuf.util.JsonFormat.parser();
-			this.printer = com.google.protobuf.util.JsonFormat.printer();
+		public ProtobufJavaUtilDelegate(JsonFormat.@Nullable Parser parser, JsonFormat.@Nullable Printer printer) {
+			this.parser = (parser != null ? parser : JsonFormat.parser());
+			this.printer = (printer != null ? printer : JsonFormat.printer());
 		}
 
 		@Override
-		public void merge(InputStream input, Charset cs, MediaType contentType,
-				ExtensionRegistry extensionRegistry, Message.Builder builder) throws IOException {
+		public MediaType[] supportedMediaTypes() {
+			return new MediaType[] {PROTOBUF, PLUS_PROTOBUF, TEXT_PLAIN, APPLICATION_JSON};
+		}
 
-			if (contentType.isCompatibleWith(MediaType.APPLICATION_JSON)) {
-				InputStreamReader reader = new InputStreamReader(input, cs);
+		@Override
+		public boolean supportsWriteOnly(@Nullable MediaType mediaType) {
+			return false;
+		}
+
+		@Override
+		public void merge(HttpInputMessage inputMessage, MediaType contentType, Charset charset,
+				Message.Builder builder, ExtensionRegistry extensionRegistry)
+				throws IOException, HttpMessageConversionException {
+
+			if (contentType.isCompatibleWith(APPLICATION_JSON)) {
+				InputStreamReader reader = new InputStreamReader(inputMessage.getBody(), charset);
 				this.parser.merge(reader, builder);
 			}
 			else {
-				throw new UnsupportedOperationException("com.googlecode.protobuf:protobuf-java-util does not support "
-						+ contentType.toString() + " format");
+				throw new HttpMessageConversionException(
+						"protobuf-java-util does not support parsing " + contentType);
 			}
 		}
 
 		@Override
-		public void print(Message message, OutputStream output, MediaType contentType, Charset cs) throws IOException {
-			if (contentType.isCompatibleWith(MediaType.APPLICATION_JSON)) {
-				this.printer.appendTo(message, new OutputStreamWriter(output, cs));
+		public void print(Message message, HttpOutputMessage outputMessage, MediaType contentType, Charset charset)
+				throws IOException, HttpMessageConversionException {
+
+			if (contentType.isCompatibleWith(APPLICATION_JSON)) {
+				OutputStreamWriter writer = new OutputStreamWriter(outputMessage.getBody(), charset);
+				this.printer.appendTo(message, writer);
+				writer.flush();
 			}
 			else {
-				throw new UnsupportedOperationException("com.googlecode.protobuf:protobuf-java-util does not support "
-						+ contentType.toString() + " format");
-			}
-		}
-
-	}
-
-	private class ProtobufJavaFormatSupport implements ProtobufFormatsSupport {
-
-		private final FormatFactory FORMAT_FACTORY;
-
-		private final ProtobufFormatter JSON_FORMATTER;
-
-		private final ProtobufFormatter XML_FORMATTER;
-
-		private final ProtobufFormatter HTML_FORMATTER;
-
-		public ProtobufJavaFormatSupport() {
-			FORMAT_FACTORY = new FormatFactory();
-			JSON_FORMATTER = FORMAT_FACTORY.createFormatter(FormatFactory.Formatter.JSON);
-			XML_FORMATTER = FORMAT_FACTORY.createFormatter(FormatFactory.Formatter.XML);
-			HTML_FORMATTER = FORMAT_FACTORY.createFormatter(FormatFactory.Formatter.HTML);
-		}
-
-		@Override
-		public void merge(InputStream input, Charset cs, MediaType contentType,
-				ExtensionRegistry extensionRegistry, Message.Builder builder) throws IOException {
-			if (contentType.isCompatibleWith(MediaType.APPLICATION_JSON)) {
-				JSON_FORMATTER.merge(input, cs, extensionRegistry, builder);
-			}
-			else if (contentType.isCompatibleWith(MediaType.APPLICATION_XML)) {
-				XML_FORMATTER.merge(input, cs, extensionRegistry, builder);
-			}
-			else {
-				throw new UnsupportedOperationException("com.google.protobuf.util does not support "
-						+ contentType.toString() + " format");
-			}
-		}
-
-		@Override
-		public void print(Message message, OutputStream output, MediaType contentType, Charset cs) throws IOException {
-			if (contentType.isCompatibleWith(MediaType.APPLICATION_JSON)) {
-				JSON_FORMATTER.print(message, output, cs);
-			}
-			else if (contentType.isCompatibleWith(MediaType.APPLICATION_XML)) {
-				XML_FORMATTER.print(message, output, cs);
-			}
-			else if (contentType.isCompatibleWith(MediaType.TEXT_HTML)) {
-				HTML_FORMATTER.print(message, output, cs);
-			}
-			else {
-				throw new UnsupportedOperationException("com.google.protobuf.util does not support "
-						+ contentType.toString() + " format");
+				throw new HttpMessageConversionException(
+						"protobuf-java-util does not support printing " + contentType);
 			}
 		}
 	}

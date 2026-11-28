@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2008 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.config;
@@ -24,9 +13,6 @@ import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.beans.factory.xml.AbstractBeanDefinitionParser;
 import org.springframework.beans.factory.xml.ParserContext;
 import org.springframework.jmx.support.MBeanServerFactoryBean;
-import org.springframework.jmx.support.WebSphereMBeanServerFactoryBean;
-import org.springframework.jndi.JndiObjectFactoryBean;
-import org.springframework.util.ClassUtils;
 import org.springframework.util.StringUtils;
 
 /**
@@ -48,13 +34,6 @@ class MBeanServerBeanDefinitionParser extends AbstractBeanDefinitionParser {
 	private static final String AGENT_ID_ATTRIBUTE = "agent-id";
 
 
-	private static final boolean weblogicPresent = ClassUtils.isPresent(
-			"weblogic.management.Helper", MBeanServerBeanDefinitionParser.class.getClassLoader());
-
-	private static final boolean webspherePresent = ClassUtils.isPresent(
-			"com.ibm.websphere.management.AdminServiceFactory", MBeanServerBeanDefinitionParser.class.getClassLoader());
-
-
 	@Override
 	protected String resolveId(Element element, AbstractBeanDefinition definition, ParserContext parserContext) {
 		String id = element.getAttribute(ID_ATTRIBUTE);
@@ -69,10 +48,7 @@ class MBeanServerBeanDefinitionParser extends AbstractBeanDefinitionParser {
 			bd.getPropertyValues().add("agentId", agentId);
 			return bd;
 		}
-		AbstractBeanDefinition specialServer = findServerForSpecialEnvironment();
-		if (specialServer != null) {
-			return specialServer;
-		}
+
 		RootBeanDefinition bd = new RootBeanDefinition(MBeanServerFactoryBean.class);
 		bd.getPropertyValues().add("locateExistingServerIfPossible", Boolean.TRUE);
 
@@ -80,20 +56,6 @@ class MBeanServerBeanDefinitionParser extends AbstractBeanDefinitionParser {
 		bd.setRole(BeanDefinition.ROLE_INFRASTRUCTURE);
 		bd.setSource(parserContext.extractSource(element));
 		return bd;
-	}
-
-	static AbstractBeanDefinition findServerForSpecialEnvironment() {
-		if (weblogicPresent) {
-			RootBeanDefinition bd = new RootBeanDefinition(JndiObjectFactoryBean.class);
-			bd.getPropertyValues().add("jndiName", "java:comp/env/jmx/runtime");
-			return bd;
-		}
-		else if (webspherePresent) {
-			return new RootBeanDefinition(WebSphereMBeanServerFactoryBean.class);
-		}
-		else {
-			return null;
-		}
 	}
 
 }

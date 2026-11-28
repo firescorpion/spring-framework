@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.context.junit4;
@@ -32,8 +21,8 @@ import org.springframework.test.context.transaction.BeforeTransaction;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.ClassUtils;
 
-import static org.junit.Assert.*;
-import static org.springframework.test.context.junit4.JUnitTestingUtils.*;
+import static org.assertj.core.api.Assertions.fail;
+import static org.springframework.test.context.junit4.JUnitTestingUtils.runTestsAndAssertCounters;
 
 /**
  * Integration tests which verify that '<i>before</i>' and '<i>after</i>'
@@ -50,6 +39,7 @@ import static org.springframework.test.context.junit4.JUnitTestingUtils.*;
  * @since 2.5
  */
 @RunWith(Parameterized.class)
+@SuppressWarnings("deprecation")
 public class FailingBeforeAndAfterMethodsSpringRunnerTests {
 
 	protected final Class<?> clazz;
@@ -146,7 +136,7 @@ public class FailingBeforeAndAfterMethodsSpringRunnerTests {
 	}
 
 	@RunWith(SpringRunner.class)
-	public static abstract class BaseTestCase {
+	public abstract static class BaseTestCase {
 
 		@Test
 		public void testNothing() {

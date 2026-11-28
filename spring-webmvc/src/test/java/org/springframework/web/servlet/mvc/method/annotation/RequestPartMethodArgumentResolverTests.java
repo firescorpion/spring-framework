@@ -1,46 +1,36 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.mvc.method.annotation;
 
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import javax.servlet.http.Part;
-import javax.validation.Valid;
-import javax.validation.constraints.NotNull;
 
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.servlet.http.Part;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.springframework.core.LocalVariableTableParameterNameDiscoverer;
+import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.annotation.SynthesizingMethodParameter;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.mock.web.test.MockHttpServletResponse;
-import org.springframework.mock.web.test.MockMultipartFile;
-import org.springframework.mock.web.test.MockMultipartHttpServletRequest;
-import org.springframework.mock.web.test.MockPart;
+import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.util.ReflectionUtils;
+import org.springframework.validation.BindingResult;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
@@ -53,24 +43,42 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.testfixture.method.ResolvableMethod;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
+import org.springframework.web.testfixture.servlet.MockMultipartFile;
+import org.springframework.web.testfixture.servlet.MockMultipartHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockPart;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 
 /**
- * Test fixture with {@link RequestPartMethodArgumentResolver} and mock {@link HttpMessageConverter}.
+ * Tests for {@link RequestPartMethodArgumentResolver} with a mock {@link HttpMessageConverter}.
  *
  * @author Rossen Stoyanchev
  * @author Brian Clozel
  */
-public class RequestPartMethodArgumentResolverTests {
+class RequestPartMethodArgumentResolverTests {
+
+	private HttpMessageConverter<SimpleBean> messageConverter = mock();
 
 	private RequestPartMethodArgumentResolver resolver;
 
-	private HttpMessageConverter<SimpleBean> messageConverter;
-
 	private MultipartFile multipartFile1;
+
 	private MultipartFile multipartFile2;
+
+	private CloseTrackingInputStream trackedStream;
+
+	private MockMultipartHttpServletRequest multipartRequest;
+
+	private NativeWebRequest webRequest;
 
 	private MethodParameter paramRequestPart;
 	private MethodParameter paramNamedRequestPart;
@@ -90,18 +98,34 @@ public class RequestPartMethodArgumentResolverTests {
 	private MethodParameter optionalPartList;
 	private MethodParameter optionalRequestPart;
 
-	private NativeWebRequest webRequest;
 
-	private MockMultipartHttpServletRequest multipartRequest;
-
-
+	@BeforeEach
 	@SuppressWarnings("unchecked")
-	@Before
-	public void setUp() throws Exception {
-		Method method = ReflectionUtils.findMethod(getClass(), "handle", (Class<?>[]) null);
+	void setup() throws Exception {
+		given(messageConverter.getSupportedMediaTypes()).willReturn(Collections.singletonList(MediaType.TEXT_PLAIN));
 
+		resolver = new RequestPartMethodArgumentResolver(Collections.singletonList(messageConverter));
+		reset(messageConverter);
+
+		byte[] content = "doesn't matter as long as not empty".getBytes(StandardCharsets.UTF_8);
+		multipartFile1 = new MockMultipartFile("requestPart", "", "text/plain", content) {
+			@Override
+			public InputStream getInputStream() throws IOException {
+				CloseTrackingInputStream in = new CloseTrackingInputStream(super.getInputStream());
+				trackedStream = in;
+				return in;
+			}
+		};
+		multipartFile2 = new MockMultipartFile("requestPart", "", "text/plain", content);
+		multipartRequest = new MockMultipartHttpServletRequest();
+		multipartRequest.addFile(multipartFile1);
+		multipartRequest.addFile(multipartFile2);
+		multipartRequest.addFile(new MockMultipartFile("otherPart", "", "text/plain", content));
+		webRequest = new ServletWebRequest(multipartRequest, new MockHttpServletResponse());
+
+		Method method = ReflectionUtils.findMethod(getClass(), "handle", (Class<?>[]) null);
 		paramRequestPart = new SynthesizingMethodParameter(method, 0);
-		paramRequestPart.initParameterNameDiscovery(new LocalVariableTableParameterNameDiscoverer());
+		paramRequestPart.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
 		paramNamedRequestPart = new SynthesizingMethodParameter(method, 1);
 		paramValidRequestPart = new SynthesizingMethodParameter(method, 2);
 		paramMultipartFile = new SynthesizingMethodParameter(method, 3);
@@ -109,87 +133,71 @@ public class RequestPartMethodArgumentResolverTests {
 		paramMultipartFileArray = new SynthesizingMethodParameter(method, 5);
 		paramInt = new SynthesizingMethodParameter(method, 6);
 		paramMultipartFileNotAnnot = new SynthesizingMethodParameter(method, 7);
-		paramMultipartFileNotAnnot.initParameterNameDiscovery(new LocalVariableTableParameterNameDiscoverer());
+		paramMultipartFileNotAnnot.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
 		paramPart = new SynthesizingMethodParameter(method, 8);
-		paramPart.initParameterNameDiscovery(new LocalVariableTableParameterNameDiscoverer());
+		paramPart.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
 		paramPartList = new SynthesizingMethodParameter(method, 9);
 		paramPartArray = new SynthesizingMethodParameter(method, 10);
 		paramRequestParamAnnot = new SynthesizingMethodParameter(method, 11);
 		optionalMultipartFile = new SynthesizingMethodParameter(method, 12);
-		optionalMultipartFile.initParameterNameDiscovery(new LocalVariableTableParameterNameDiscoverer());
+		optionalMultipartFile.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
 		optionalMultipartFileList = new SynthesizingMethodParameter(method, 13);
-		optionalMultipartFileList.initParameterNameDiscovery(new LocalVariableTableParameterNameDiscoverer());
+		optionalMultipartFileList.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
 		optionalPart = new SynthesizingMethodParameter(method, 14);
-		optionalPart.initParameterNameDiscovery(new LocalVariableTableParameterNameDiscoverer());
+		optionalPart.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
 		optionalPartList = new SynthesizingMethodParameter(method, 15);
-		optionalPartList.initParameterNameDiscovery(new LocalVariableTableParameterNameDiscoverer());
+		optionalPartList.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
 		optionalRequestPart = new SynthesizingMethodParameter(method, 16);
-
-		messageConverter = mock(HttpMessageConverter.class);
-		given(messageConverter.getSupportedMediaTypes()).willReturn(Collections.singletonList(MediaType.TEXT_PLAIN));
-
-		resolver = new RequestPartMethodArgumentResolver(Collections.<HttpMessageConverter<?>>singletonList(messageConverter));
-		reset(messageConverter);
-
-		byte[] content = "doesn't matter as long as not empty".getBytes(StandardCharsets.UTF_8);
-
-		multipartFile1 = new MockMultipartFile("requestPart", "", "text/plain", content);
-		multipartFile2 = new MockMultipartFile("requestPart", "", "text/plain", content);
-		multipartRequest = new MockMultipartHttpServletRequest();
-		multipartRequest.addFile(multipartFile1);
-		multipartRequest.addFile(multipartFile2);
-		multipartRequest.addFile(new MockMultipartFile("otherPart", "", "text/plain", content));
-		webRequest = new ServletWebRequest(multipartRequest, new MockHttpServletResponse());
 	}
 
 
 	@Test
-	public void supportsParameter() {
-		assertTrue(resolver.supportsParameter(paramRequestPart));
-		assertTrue(resolver.supportsParameter(paramNamedRequestPart));
-		assertTrue(resolver.supportsParameter(paramValidRequestPart));
-		assertTrue(resolver.supportsParameter(paramMultipartFile));
-		assertTrue(resolver.supportsParameter(paramMultipartFileList));
-		assertTrue(resolver.supportsParameter(paramMultipartFileArray));
-		assertFalse(resolver.supportsParameter(paramInt));
-		assertTrue(resolver.supportsParameter(paramMultipartFileNotAnnot));
-		assertTrue(resolver.supportsParameter(paramPart));
-		assertTrue(resolver.supportsParameter(paramPartList));
-		assertTrue(resolver.supportsParameter(paramPartArray));
-		assertFalse(resolver.supportsParameter(paramRequestParamAnnot));
-		assertTrue(resolver.supportsParameter(optionalMultipartFile));
-		assertTrue(resolver.supportsParameter(optionalMultipartFileList));
-		assertTrue(resolver.supportsParameter(optionalPart));
-		assertTrue(resolver.supportsParameter(optionalPartList));
-		assertTrue(resolver.supportsParameter(optionalRequestPart));
+	void supportsParameter() {
+		assertThat(resolver.supportsParameter(paramRequestPart)).isTrue();
+		assertThat(resolver.supportsParameter(paramNamedRequestPart)).isTrue();
+		assertThat(resolver.supportsParameter(paramValidRequestPart)).isTrue();
+		assertThat(resolver.supportsParameter(paramMultipartFile)).isTrue();
+		assertThat(resolver.supportsParameter(paramMultipartFileList)).isTrue();
+		assertThat(resolver.supportsParameter(paramMultipartFileArray)).isTrue();
+		assertThat(resolver.supportsParameter(paramInt)).isFalse();
+		assertThat(resolver.supportsParameter(paramMultipartFileNotAnnot)).isTrue();
+		assertThat(resolver.supportsParameter(paramPart)).isTrue();
+		assertThat(resolver.supportsParameter(paramPartList)).isTrue();
+		assertThat(resolver.supportsParameter(paramPartArray)).isTrue();
+		assertThat(resolver.supportsParameter(paramRequestParamAnnot)).isFalse();
+		assertThat(resolver.supportsParameter(optionalMultipartFile)).isTrue();
+		assertThat(resolver.supportsParameter(optionalMultipartFileList)).isTrue();
+		assertThat(resolver.supportsParameter(optionalPart)).isTrue();
+		assertThat(resolver.supportsParameter(optionalPartList)).isTrue();
+		assertThat(resolver.supportsParameter(optionalRequestPart)).isTrue();
 	}
 
 	@Test
-	public void resolveMultipartFile() throws Exception {
+	void resolveMultipartFile() throws Exception {
 		Object actual = resolver.resolveArgument(paramMultipartFile, null, webRequest, null);
-		assertSame(multipartFile1, actual);
+		assertThat(actual).isSameAs(multipartFile1);
 	}
 
 	@Test
-	public void resolveMultipartFileList() throws Exception {
+	void resolveMultipartFileList() throws Exception {
 		Object actual = resolver.resolveArgument(paramMultipartFileList, null, webRequest, null);
-		assertTrue(actual instanceof List);
-		assertEquals(Arrays.asList(multipartFile1, multipartFile2), actual);
+		assertThat(actual).isInstanceOf(List.class);
+		assertThat(actual).isEqualTo(Arrays.asList(multipartFile1, multipartFile2));
 	}
 
 	@Test
-	public void resolveMultipartFileArray() throws Exception {
+	void resolveMultipartFileArray() throws Exception {
 		Object actual = resolver.resolveArgument(paramMultipartFileArray, null, webRequest, null);
-		assertNotNull(actual);
-		assertTrue(actual instanceof MultipartFile[]);
+		assertThat(actual).isNotNull();
+		assertThat(actual).isInstanceOf(MultipartFile[].class);
 		MultipartFile[] parts = (MultipartFile[]) actual;
-		assertEquals(2, parts.length);
-		assertEquals(parts[0], multipartFile1);
-		assertEquals(parts[1], multipartFile2);
+		assertThat(parts).hasSize(2);
+		assertThat(multipartFile1).isEqualTo(parts[0]);
+		assertThat(multipartFile2).isEqualTo(parts[1]);
 	}
 
 	@Test
-	public void resolveMultipartFileNotAnnotArgument() throws Exception {
+	void resolveMultipartFileNotAnnotArgument() throws Exception {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		MultipartFile expected = new MockMultipartFile("multipartFileNotAnnot", "Hello World".getBytes());
 		request.addFile(expected);
@@ -198,12 +206,12 @@ public class RequestPartMethodArgumentResolverTests {
 
 		Object result = resolver.resolveArgument(paramMultipartFileNotAnnot, null, webRequest, null);
 
-		assertTrue(result instanceof MultipartFile);
-		assertEquals("Invalid result", expected, result);
+		assertThat(result).isInstanceOf(MultipartFile.class);
+		assertThat(result).as("Invalid result").isEqualTo(expected);
 	}
 
 	@Test
-	public void resolvePartArgument() throws Exception {
+	void resolvePartArgument() throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setMethod("POST");
 		request.setContentType("multipart/form-data");
@@ -213,12 +221,12 @@ public class RequestPartMethodArgumentResolverTests {
 		webRequest = new ServletWebRequest(request);
 
 		Object result = resolver.resolveArgument(paramPart, null, webRequest, null);
-		assertTrue(result instanceof Part);
-		assertEquals("Invalid result", expected, result);
+		assertThat(result).isInstanceOf(Part.class);
+		assertThat(result).as("Invalid result").isEqualTo(expected);
 	}
 
 	@Test
-	public void resolvePartListArgument() throws Exception {
+	void resolvePartListArgument() throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setMethod("POST");
 		request.setContentType("multipart/form-data");
@@ -230,12 +238,12 @@ public class RequestPartMethodArgumentResolverTests {
 		webRequest = new ServletWebRequest(request);
 
 		Object result = resolver.resolveArgument(paramPartList, null, webRequest, null);
-		assertTrue(result instanceof List);
-		assertEquals(Arrays.asList(part1, part2), result);
+		assertThat(result).isInstanceOf(List.class);
+		assertThat(result).isEqualTo(Arrays.asList(part1, part2));
 	}
 
 	@Test
-	public void resolvePartArrayArgument() throws Exception {
+	void resolvePartArrayArgument() throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setMethod("POST");
 		request.setContentType("multipart/form-data");
@@ -247,77 +255,89 @@ public class RequestPartMethodArgumentResolverTests {
 		webRequest = new ServletWebRequest(request);
 
 		Object result = resolver.resolveArgument(paramPartArray, null, webRequest, null);
-		assertTrue(result instanceof Part[]);
+		assertThat(result).isInstanceOf(Part[].class);
 		Part[] parts = (Part[]) result;
-		assertEquals(2, parts.length);
-		assertEquals(parts[0], part1);
-		assertEquals(parts[1], part2);
+		assertThat(parts).hasSize(2);
+		assertThat(part1).isEqualTo(parts[0]);
+		assertThat(part2).isEqualTo(parts[1]);
 	}
 
 	@Test
-	public void resolveRequestPart() throws Exception {
+	void resolveRequestPart() throws Exception {
 		testResolveArgument(new SimpleBean("foo"), paramRequestPart);
 	}
 
 	@Test
-	public void resolveNamedRequestPart() throws Exception {
+	void resolveNamedRequestPart() throws Exception {
 		testResolveArgument(new SimpleBean("foo"), paramNamedRequestPart);
 	}
 
 	@Test
-	public void resolveNamedRequestPartNotPresent() throws Exception {
+	void resolveNamedRequestPartNotPresent() throws Exception {
 		testResolveArgument(null, paramNamedRequestPart);
 	}
 
 	@Test
-	public void resolveRequestPartNotValid() throws Exception {
-		try {
-			testResolveArgument(new SimpleBean(null), paramValidRequestPart);
-			fail("Expected exception");
-		}
-		catch (MethodArgumentNotValidException ex) {
-			assertEquals("requestPart", ex.getBindingResult().getObjectName());
-			assertEquals(1, ex.getBindingResult().getErrorCount());
-			assertNotNull(ex.getBindingResult().getFieldError("name"));
-		}
+	void resolveRequestPartNotValid() {
+		assertThatExceptionOfType(MethodArgumentNotValidException.class).isThrownBy(() ->
+				testResolveArgument(new SimpleBean(null), paramValidRequestPart))
+			.satisfies(ex -> {
+				BindingResult bindingResult = ex.getBindingResult();
+				assertThat(bindingResult.getObjectName()).isEqualTo("requestPart");
+				assertThat(bindingResult.getErrorCount()).isEqualTo(1);
+				assertThat(bindingResult.getFieldError("name")).isNotNull();
+			});
 	}
 
 	@Test
-	public void resolveRequestPartValid() throws Exception {
+	void resolveRequestPartValid() throws Exception {
 		testResolveArgument(new SimpleBean("foo"), paramValidRequestPart);
 	}
 
 	@Test
-	public void resolveRequestPartRequired() throws Exception {
-		try {
-			testResolveArgument(null, paramValidRequestPart);
-			fail("Expected exception");
-		}
-		catch (MissingServletRequestPartException ex) {
-			assertEquals("requestPart", ex.getRequestPartName());
-		}
+	void resolveRequestPartRequired() {
+		assertThatExceptionOfType(MissingServletRequestPartException.class).isThrownBy(() ->
+				testResolveArgument(null, paramValidRequestPart))
+			.satisfies(ex -> assertThat(ex.getRequestPartName()).isEqualTo("requestPart"));
 	}
 
 	@Test
-	public void resolveRequestPartNotRequired() throws Exception {
+	void resolveRequestPartNotRequired() throws Exception {
 		testResolveArgument(new SimpleBean("foo"), paramValidRequestPart);
 	}
 
-	@Test(expected = MultipartException.class)
-	public void isMultipartRequest() throws Exception {
+	@Test // gh-26501
+	void resolveRequestPartWithoutContentType() throws Exception {
+		MockMultipartHttpServletRequest servletRequest = new MockMultipartHttpServletRequest();
+		servletRequest.addPart(new MockPart("requestPartString", "part value".getBytes(StandardCharsets.UTF_8)));
+		ServletWebRequest webRequest = new ServletWebRequest(servletRequest, new MockHttpServletResponse());
+
+		List<HttpMessageConverter<?>> converters = Collections.singletonList(new StringHttpMessageConverter());
+		RequestPartMethodArgumentResolver resolver = new RequestPartMethodArgumentResolver(converters);
+		MethodParameter parameter = ResolvableMethod.on(getClass()).named("handle").build().arg(String.class);
+
+		Object actualValue = resolver.resolveArgument(
+				parameter, new ModelAndViewContainer(), webRequest, new ValidatingBinderFactory());
+
+		assertThat(actualValue).isEqualTo("part value");
+	}
+
+	@Test
+	void isMultipartRequest() {
 		MockHttpServletRequest request = new MockHttpServletRequest();
-		resolver.resolveArgument(paramMultipartFile, new ModelAndViewContainer(), new ServletWebRequest(request), null);
+		assertThatExceptionOfType(MultipartException.class).isThrownBy(() ->
+				resolver.resolveArgument(paramMultipartFile, new ModelAndViewContainer(), new ServletWebRequest(request), null));
 	}
 
 	@Test  // SPR-9079
-	public void isMultipartRequestPut() throws Exception {
+	void isMultipartRequestPut() throws Exception {
 		this.multipartRequest.setMethod("PUT");
 		Object actualValue = resolver.resolveArgument(paramMultipartFile, null, webRequest, null);
-		assertSame(multipartFile1, actualValue);
+		assertThat(actualValue).isSameAs(multipartFile1);
 	}
 
 	@Test
-	public void resolveOptionalMultipartFileArgument() throws Exception {
+	void resolveOptionalMultipartFileArgument() throws Exception {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		MultipartFile expected = new MockMultipartFile("optionalMultipartFile", "Hello World".getBytes());
 		request.addFile(expected);
@@ -325,39 +345,39 @@ public class RequestPartMethodArgumentResolverTests {
 		webRequest = new ServletWebRequest(request);
 
 		Object actualValue = resolver.resolveArgument(optionalMultipartFile, null, webRequest, null);
-		assertTrue(actualValue instanceof Optional);
-		assertEquals("Invalid result", expected, ((Optional) actualValue).get());
+		assertThat(actualValue).isInstanceOf(Optional.class);
+		assertThat(((Optional<?>) actualValue).get()).as("Invalid result").isEqualTo(expected);
 
 		actualValue = resolver.resolveArgument(optionalMultipartFile, null, webRequest, null);
-		assertTrue(actualValue instanceof Optional);
-		assertEquals("Invalid result", expected, ((Optional) actualValue).get());
+		assertThat(actualValue).isInstanceOf(Optional.class);
+		assertThat(((Optional<?>) actualValue).get()).as("Invalid result").isEqualTo(expected);
 	}
 
 	@Test
-	public void resolveOptionalMultipartFileArgumentNotPresent() throws Exception {
+	void resolveOptionalMultipartFileArgumentNotPresent() throws Exception {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		webRequest = new ServletWebRequest(request);
 
 		Object actualValue = resolver.resolveArgument(optionalMultipartFile, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 
 		actualValue = resolver.resolveArgument(optionalMultipartFile, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 	}
 
 	@Test
-	public void resolveOptionalMultipartFileArgumentWithoutMultipartRequest() throws Exception {
+	void resolveOptionalMultipartFileArgumentWithoutMultipartRequest() throws Exception {
 		webRequest = new ServletWebRequest(new MockHttpServletRequest());
 
 		Object actualValue = resolver.resolveArgument(optionalMultipartFile, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 
 		actualValue = resolver.resolveArgument(optionalMultipartFile, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 	}
 
 	@Test
-	public void resolveOptionalMultipartFileList() throws Exception {
+	void resolveOptionalMultipartFileList() throws Exception {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		MultipartFile expected = new MockMultipartFile("requestPart", "Hello World".getBytes());
 		request.addFile(expected);
@@ -365,39 +385,39 @@ public class RequestPartMethodArgumentResolverTests {
 		webRequest = new ServletWebRequest(request);
 
 		Object actualValue = resolver.resolveArgument(optionalMultipartFileList, null, webRequest, null);
-		assertTrue(actualValue instanceof Optional);
-		assertEquals("Invalid result", Collections.singletonList(expected), ((Optional) actualValue).get());
+		assertThat(actualValue).isInstanceOf(Optional.class);
+		assertThat(((Optional<?>) actualValue).get()).as("Invalid result").isEqualTo(Collections.singletonList(expected));
 
 		actualValue = resolver.resolveArgument(optionalMultipartFileList, null, webRequest, null);
-		assertTrue(actualValue instanceof Optional);
-		assertEquals("Invalid result", Collections.singletonList(expected), ((Optional) actualValue).get());
+		assertThat(actualValue).isInstanceOf(Optional.class);
+		assertThat(((Optional<?>) actualValue).get()).as("Invalid result").isEqualTo(Collections.singletonList(expected));
 	}
 
 	@Test
-	public void resolveOptionalMultipartFileListNotPresent() throws Exception {
+	void resolveOptionalMultipartFileListNotPresent() throws Exception {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		webRequest = new ServletWebRequest(request);
 
 		Object actualValue = resolver.resolveArgument(optionalMultipartFileList, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 
 		actualValue = resolver.resolveArgument(optionalMultipartFileList, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 	}
 
 	@Test
-	public void resolveOptionalMultipartFileListWithoutMultipartRequest() throws Exception {
+	void resolveOptionalMultipartFileListWithoutMultipartRequest() throws Exception {
 		webRequest = new ServletWebRequest(new MockHttpServletRequest());
 
 		Object actualValue = resolver.resolveArgument(optionalMultipartFileList, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 
 		actualValue = resolver.resolveArgument(optionalMultipartFileList, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 	}
 
 	@Test
-	public void resolveOptionalPartArgument() throws Exception {
+	void resolveOptionalPartArgument() throws Exception {
 		MockPart expected = new MockPart("optionalPart", "Hello World".getBytes());
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setMethod("POST");
@@ -407,41 +427,41 @@ public class RequestPartMethodArgumentResolverTests {
 		webRequest = new ServletWebRequest(request);
 
 		Object actualValue = resolver.resolveArgument(optionalPart, null, webRequest, null);
-		assertTrue(actualValue instanceof Optional);
-		assertEquals("Invalid result", expected, ((Optional) actualValue).get());
+		assertThat(actualValue).isInstanceOf(Optional.class);
+		assertThat(((Optional<?>) actualValue).get()).as("Invalid result").isEqualTo(expected);
 
 		actualValue = resolver.resolveArgument(optionalPart, null, webRequest, null);
-		assertTrue(actualValue instanceof Optional);
-		assertEquals("Invalid result", expected, ((Optional) actualValue).get());
+		assertThat(actualValue).isInstanceOf(Optional.class);
+		assertThat(((Optional<?>) actualValue).get()).as("Invalid result").isEqualTo(expected);
 	}
 
 	@Test
-	public void resolveOptionalPartArgumentNotPresent() throws Exception {
+	void resolveOptionalPartArgumentNotPresent() throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setMethod("POST");
 		request.setContentType("multipart/form-data");
 		webRequest = new ServletWebRequest(request);
 
 		Object actualValue = resolver.resolveArgument(optionalPart, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 
 		actualValue = resolver.resolveArgument(optionalPart, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 	}
 
 	@Test
-	public void resolveOptionalPartArgumentWithoutMultipartRequest() throws Exception {
+	void resolveOptionalPartArgumentWithoutMultipartRequest() throws Exception {
 		webRequest = new ServletWebRequest(new MockHttpServletRequest());
 
 		Object actualValue = resolver.resolveArgument(optionalPart, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 
 		actualValue = resolver.resolveArgument(optionalPart, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 	}
 
 	@Test
-	public void resolveOptionalPartList() throws Exception {
+	void resolveOptionalPartList() throws Exception {
 		MockPart expected = new MockPart("requestPart", "Hello World".getBytes());
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setMethod("POST");
@@ -451,79 +471,80 @@ public class RequestPartMethodArgumentResolverTests {
 		webRequest = new ServletWebRequest(request);
 
 		Object actualValue = resolver.resolveArgument(optionalPartList, null, webRequest, null);
-		assertTrue(actualValue instanceof Optional);
-		assertEquals("Invalid result", Collections.singletonList(expected), ((Optional) actualValue).get());
+		assertThat(actualValue).isInstanceOf(Optional.class);
+		assertThat(((Optional<?>) actualValue).get()).as("Invalid result").isEqualTo(Collections.singletonList(expected));
 
 		actualValue = resolver.resolveArgument(optionalPartList, null, webRequest, null);
-		assertTrue(actualValue instanceof Optional);
-		assertEquals("Invalid result", Collections.singletonList(expected), ((Optional) actualValue).get());
+		assertThat(actualValue).isInstanceOf(Optional.class);
+		assertThat(((Optional<?>) actualValue).get()).as("Invalid result").isEqualTo(Collections.singletonList(expected));
 	}
 
 	@Test
-	public void resolveOptionalPartListNotPresent() throws Exception {
+	void resolveOptionalPartListNotPresent() throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setMethod("POST");
 		request.setContentType("multipart/form-data");
 		webRequest = new ServletWebRequest(request);
 
 		Object actualValue = resolver.resolveArgument(optionalPartList, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 
 		actualValue = resolver.resolveArgument(optionalPartList, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 	}
 
 	@Test
-	public void resolveOptionalPartListWithoutMultipartRequest() throws Exception {
+	void resolveOptionalPartListWithoutMultipartRequest() throws Exception {
 		webRequest = new ServletWebRequest(new MockHttpServletRequest());
 
 		Object actualValue = resolver.resolveArgument(optionalPartList, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 
 		actualValue = resolver.resolveArgument(optionalPartList, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 	}
 
 	@Test
-	public void resolveOptionalRequestPart() throws Exception {
+	void resolveOptionalRequestPart() throws Exception {
 		SimpleBean simpleBean = new SimpleBean("foo");
 		given(messageConverter.canRead(SimpleBean.class, MediaType.TEXT_PLAIN)).willReturn(true);
 		given(messageConverter.read(eq(SimpleBean.class), isA(HttpInputMessage.class))).willReturn(simpleBean);
 
 		ModelAndViewContainer mavContainer = new ModelAndViewContainer();
 
-		Object actualValue = resolver.resolveArgument(optionalRequestPart, mavContainer, webRequest, new ValidatingBinderFactory());
-		assertEquals("Invalid argument value", Optional.of(simpleBean), actualValue);
-		assertFalse("The requestHandled flag shouldn't change", mavContainer.isRequestHandled());
+		Object actualValue = resolver.resolveArgument(
+				optionalRequestPart, mavContainer, webRequest, new ValidatingBinderFactory());
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.of(simpleBean));
+		assertThat(mavContainer.isRequestHandled()).as("The requestHandled flag shouldn't change").isFalse();
 
 		actualValue = resolver.resolveArgument(optionalRequestPart, mavContainer, webRequest, new ValidatingBinderFactory());
-		assertEquals("Invalid argument value", Optional.of(simpleBean), actualValue);
-		assertFalse("The requestHandled flag shouldn't change", mavContainer.isRequestHandled());
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.of(simpleBean));
+		assertThat(mavContainer.isRequestHandled()).as("The requestHandled flag shouldn't change").isFalse();
 	}
 
 	@Test
-	public void resolveOptionalRequestPartNotPresent() throws Exception {
+	void resolveOptionalRequestPartNotPresent() throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setMethod("POST");
 		request.setContentType("multipart/form-data");
 		webRequest = new ServletWebRequest(request);
 
 		Object actualValue = resolver.resolveArgument(optionalRequestPart, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 
 		actualValue = resolver.resolveArgument(optionalRequestPart, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 	}
 
 	@Test
-	public void resolveOptionalRequestPartWithoutMultipartRequest() throws Exception {
+	void resolveOptionalRequestPartWithoutMultipartRequest() throws Exception {
 		webRequest = new ServletWebRequest(new MockHttpServletRequest());
 
 		Object actualValue = resolver.resolveArgument(optionalRequestPart, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 
 		actualValue = resolver.resolveArgument(optionalRequestPart, null, webRequest, null);
-		assertEquals("Invalid argument value", Optional.empty(), actualValue);
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(Optional.empty());
 	}
 
 
@@ -534,8 +555,9 @@ public class RequestPartMethodArgumentResolverTests {
 		ModelAndViewContainer mavContainer = new ModelAndViewContainer();
 
 		Object actualValue = resolver.resolveArgument(parameter, mavContainer, webRequest, new ValidatingBinderFactory());
-		assertEquals("Invalid argument value", argValue, actualValue);
-		assertFalse("The requestHandled flag shouldn't change", mavContainer.isRequestHandled());
+		assertThat(actualValue).as("Invalid argument value").isEqualTo(argValue);
+		assertThat(mavContainer.isRequestHandled()).as("The requestHandled flag shouldn't change").isFalse();
+		assertThat(trackedStream != null && trackedStream.closed).isTrue();
 	}
 
 
@@ -555,15 +577,32 @@ public class RequestPartMethodArgumentResolverTests {
 	}
 
 
-	private final class ValidatingBinderFactory implements WebDataBinderFactory {
+	private static class ValidatingBinderFactory implements WebDataBinderFactory {
 
 		@Override
-		public WebDataBinder createBinder(NativeWebRequest webRequest, Object target, String objectName) throws Exception {
+		public WebDataBinder createBinder(NativeWebRequest webRequest, @Nullable Object target,
+				String objectName) {
+
 			LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
 			validator.afterPropertiesSet();
 			WebDataBinder dataBinder = new WebDataBinder(target, objectName);
 			dataBinder.setValidator(validator);
 			return dataBinder;
+		}
+	}
+
+
+	private static class CloseTrackingInputStream extends FilterInputStream {
+
+		public boolean closed = false;
+
+		public CloseTrackingInputStream(InputStream in) {
+			super(in);
+		}
+
+		@Override
+		public void close() {
+			this.closed = true;
 		}
 	}
 
@@ -586,7 +625,8 @@ public class RequestPartMethodArgumentResolverTests {
 			@RequestPart("requestPart") Optional<List<MultipartFile>> optionalMultipartFileList,
 			Optional<Part> optionalPart,
 			@RequestPart("requestPart") Optional<List<Part>> optionalPartList,
-			@RequestPart("requestPart") Optional<SimpleBean> optionalRequestPart) {
+			@RequestPart("requestPart") Optional<SimpleBean> optionalRequestPart,
+			@RequestPart("requestPartString") String requestPartString) {
 	}
 
 }

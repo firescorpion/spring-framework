@@ -1,23 +1,13 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.aop.target.dynamic;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.aop.TargetSource;
 
@@ -38,10 +28,10 @@ import org.springframework.aop.TargetSource;
  */
 public abstract class AbstractRefreshableTargetSource implements TargetSource, Refreshable {
 
-	/** Logger available to subclasses */
-	protected Log logger = LogFactory.getLog(getClass());
+	/** Logger available to subclasses. */
+	protected final Log logger = LogFactory.getLog(getClass());
 
-	protected Object targetObject;
+	protected @Nullable Object targetObject;
 
 	private long refreshCheckDelay = -1;
 
@@ -64,34 +54,19 @@ public abstract class AbstractRefreshableTargetSource implements TargetSource, R
 
 
 	@Override
-	public synchronized Class<?> getTargetClass() {
+	public synchronized @Nullable Class<?> getTargetClass() {
 		if (this.targetObject == null) {
 			refresh();
 		}
-		return this.targetObject.getClass();
-	}
-
-	/**
-	 * Not static.
-	 */
-	@Override
-	public boolean isStatic() {
-		return false;
+		return (this.targetObject != null ? this.targetObject.getClass() : null);
 	}
 
 	@Override
-	public final synchronized Object getTarget() {
+	public final synchronized @Nullable Object getTarget() {
 		if ((refreshCheckDelayElapsed() && requiresRefresh()) || this.targetObject == null) {
 			refresh();
 		}
 		return this.targetObject;
-	}
-
-	/**
-	 * No need to release target.
-	 */
-	@Override
-	public void releaseTarget(Object object) {
 	}
 
 

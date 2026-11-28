@@ -1,34 +1,23 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.config;
 
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.ExpectedException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 /**
  * @author Stephane Nicoll
  */
-public class JmsListenerEndpointRegistrarTests {
+class JmsListenerEndpointRegistrarTests {
 
 	private final JmsListenerEndpointRegistrar registrar = new JmsListenerEndpointRegistrar();
 
@@ -37,71 +26,67 @@ public class JmsListenerEndpointRegistrarTests {
 	private final JmsListenerContainerTestFactory containerFactory = new JmsListenerContainerTestFactory();
 
 
-	@Rule
-	public final ExpectedException thrown = ExpectedException.none();
-
-
-	@Before
-	public void setup() {
-		registrar.setEndpointRegistry(registry);
-		registrar.setBeanFactory(new StaticListableBeanFactory());
+	@BeforeEach
+	void setup() {
+		this.registrar.setEndpointRegistry(this.registry);
+		this.registrar.setBeanFactory(new StaticListableBeanFactory());
 	}
 
 
 	@Test
-	public void registerNullEndpoint() {
-		thrown.expect(IllegalArgumentException.class);
-		registrar.registerEndpoint(null, containerFactory);
+	void registerNullEndpoint() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				this.registrar.registerEndpoint(null, this.containerFactory));
 	}
 
 	@Test
-	public void registerNullEndpointId() {
-		thrown.expect(IllegalArgumentException.class);
-		registrar.registerEndpoint(new SimpleJmsListenerEndpoint(), containerFactory);
+	void registerNullEndpointId() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				this.registrar.registerEndpoint(new SimpleJmsListenerEndpoint(), this.containerFactory));
 	}
 
 	@Test
-	public void registerEmptyEndpointId() {
+	void registerEmptyEndpointId() {
 		SimpleJmsListenerEndpoint endpoint = new SimpleJmsListenerEndpoint();
 		endpoint.setId("");
 
-		thrown.expect(IllegalArgumentException.class);
-		registrar.registerEndpoint(endpoint, containerFactory);
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				this.registrar.registerEndpoint(endpoint, this.containerFactory));
 	}
 
 	@Test
-	public void registerNullContainerFactoryIsAllowed() throws Exception {
+	void registerNullContainerFactoryIsAllowed() {
 		SimpleJmsListenerEndpoint endpoint = new SimpleJmsListenerEndpoint();
 		endpoint.setId("some id");
-		registrar.setContainerFactory(containerFactory);
-		registrar.registerEndpoint(endpoint, null);
-		registrar.afterPropertiesSet();
-		assertNotNull("Container not created", registry.getListenerContainer("some id"));
-		assertEquals(1, registry.getListenerContainers().size());
-		assertEquals("some id", registry.getListenerContainerIds().iterator().next());
+		this.registrar.setContainerFactory(this.containerFactory);
+		this.registrar.registerEndpoint(endpoint, null);
+		this.registrar.afterPropertiesSet();
+		assertThat(this.registry.getListenerContainer("some id")).as("Container not created").isNotNull();
+		assertThat(this.registry.getListenerContainers()).hasSize(1);
+		assertThat(this.registry.getListenerContainerIds()).containsOnly("some id");
 	}
 
 	@Test
-	public void registerNullContainerFactoryWithNoDefault() throws Exception {
+	void registerNullContainerFactoryWithNoDefault() {
 		SimpleJmsListenerEndpoint endpoint = new SimpleJmsListenerEndpoint();
 		endpoint.setId("some id");
-		registrar.registerEndpoint(endpoint, null);
+		this.registrar.registerEndpoint(endpoint, null);
 
-		thrown.expect(IllegalStateException.class);
-		thrown.expectMessage(endpoint.toString());
-		registrar.afterPropertiesSet();
+		assertThatIllegalStateException().isThrownBy(() ->
+				this.registrar.afterPropertiesSet())
+			.withMessageContaining(endpoint.toString());
 	}
 
 	@Test
-	public void registerContainerWithoutFactory() throws Exception {
+	void registerContainerWithoutFactory() {
 		SimpleJmsListenerEndpoint endpoint = new SimpleJmsListenerEndpoint();
 		endpoint.setId("myEndpoint");
-		registrar.setContainerFactory(containerFactory);
-		registrar.registerEndpoint(endpoint);
-		registrar.afterPropertiesSet();
-		assertNotNull("Container not created", registry.getListenerContainer("myEndpoint"));
-		assertEquals(1, registry.getListenerContainers().size());
-		assertEquals("myEndpoint", registry.getListenerContainerIds().iterator().next());
+		this.registrar.setContainerFactory(this.containerFactory);
+		this.registrar.registerEndpoint(endpoint);
+		this.registrar.afterPropertiesSet();
+		assertThat(this.registry.getListenerContainer("myEndpoint")).as("Container not created").isNotNull();
+		assertThat(this.registry.getListenerContainers()).hasSize(1);
+		assertThat(this.registry.getListenerContainerIds()).containsOnly("myEndpoint");
 	}
 
 }

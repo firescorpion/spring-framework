@@ -1,54 +1,48 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.bind.support;
 
-import static org.hamcrest.Matchers.*;
-import static org.junit.Assert.*;
-
 import java.beans.PropertyEditorSupport;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import org.springframework.beans.PropertyValue;
-import org.springframework.beans.PropertyValues;
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.mock.web.test.MockMultipartFile;
-import org.springframework.mock.web.test.MockMultipartHttpServletRequest;
-import org.springframework.tests.sample.beans.ITestBean;
-import org.springframework.tests.sample.beans.TestBean;
-import org.springframework.web.bind.ServletRequestParameterPropertyValues;
+import org.springframework.beans.testfixture.beans.ITestBean;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.multipart.support.StringMultipartFileEditor;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockMultipartFile;
+import org.springframework.web.testfixture.servlet.MockMultipartHttpServletRequest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.web.bind.WebDataBinder.DEFAULT_FIELD_DEFAULT_PREFIX;
+import static org.springframework.web.bind.WebDataBinder.DEFAULT_FIELD_MARKER_PREFIX;
 
 /**
+ * Tests for {@link WebRequestDataBinder}.
+ *
  * @author Juergen Hoeller
+ * @author Brian Clozel
+ * @author Sam Brannen
  */
-public class WebRequestDataBinderTests {
+class WebRequestDataBinderTests {
 
 	@Test
-	public void testBindingWithNestedObjectCreation() throws Exception {
+	void bindingWithNestedObjectCreation() {
 		TestBean tb = new TestBean();
 
-		WebRequestDataBinder binder = new WebRequestDataBinder(tb, "person");
+		WebRequestDataBinder binder = new WebRequestDataBinder(tb);
 		binder.registerCustomEditor(ITestBean.class, new PropertyEditorSupport() {
 			@Override
 			public void setAsText(String text) throws IllegalArgumentException {
@@ -61,60 +55,82 @@ public class WebRequestDataBinderTests {
 		request.addParameter("spouse.name", "test");
 		binder.bind(new ServletWebRequest(request));
 
-		assertNotNull(tb.getSpouse());
-		assertEquals("test", tb.getSpouse().getName());
+		assertThat(tb.getSpouse()).isNotNull();
+		assertThat(tb.getSpouse().getName()).isEqualTo("test");
 	}
 
 	@Test
-	public void testBindingWithNestedObjectCreationThroughAutoGrow() throws Exception {
+	void bindingWithNestedObjectCreationThroughAutoGrow() {
 		TestBean tb = new TestBeanWithConcreteSpouse();
 
-		WebRequestDataBinder binder = new WebRequestDataBinder(tb, "person");
+		WebRequestDataBinder binder = new WebRequestDataBinder(tb);
 		binder.setIgnoreUnknownFields(false);
 
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.addParameter("concreteSpouse.name", "test");
 		binder.bind(new ServletWebRequest(request));
 
-		assertNotNull(tb.getSpouse());
-		assertEquals("test", tb.getSpouse().getName());
+		assertThat(tb.getSpouse()).isNotNull();
+		assertThat(tb.getSpouse().getName()).isEqualTo("test");
 	}
 
-	@Test
-	public void testFieldPrefixCausesFieldReset() throws Exception {
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void markerPrefixCausesFieldReset(boolean ignoreUnknownFields) {
 		TestBean target = new TestBean();
+
 		WebRequestDataBinder binder = new WebRequestDataBinder(target);
+		binder.setIgnoreUnknownFields(ignoreUnknownFields);
 
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.addParameter("_postProcessed", "visible");
 		request.addParameter("postProcessed", "on");
 		binder.bind(new ServletWebRequest(request));
-		assertTrue(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isTrue();
 
 		request.removeParameter("postProcessed");
 		binder.bind(new ServletWebRequest(request));
-		assertFalse(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isFalse();
 	}
 
 	@Test
-	public void testFieldPrefixCausesFieldResetWithIgnoreUnknownFields() throws Exception {
+	void fieldWithArrayIndices() {
 		TestBean target = new TestBean();
 		WebRequestDataBinder binder = new WebRequestDataBinder(target);
-		binder.setIgnoreUnknownFields(false);
 
 		MockHttpServletRequest request = new MockHttpServletRequest();
-		request.addParameter("_postProcessed", "visible");
-		request.addParameter("postProcessed", "on");
+		request.addParameter("stringArray[0]", "ONE");
+		request.addParameter("stringArray[1]", "TWO");
 		binder.bind(new ServletWebRequest(request));
-		assertTrue(target.isPostProcessed());
-
-		request.removeParameter("postProcessed");
-		binder.bind(new ServletWebRequest(request));
-		assertFalse(target.isPostProcessed());
+		assertThat(target.getStringArray()).containsExactly("ONE", "TWO");
 	}
 
 	@Test
-	public void testFieldDefault() throws Exception {
+	void fieldWithMissingArrayIndex() {
+		TestBean target = new TestBean();
+		WebRequestDataBinder binder = new WebRequestDataBinder(target);
+
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.addParameter("stringArray", "ONE");
+		request.addParameter("stringArray", "TWO");
+		binder.bind(new ServletWebRequest(request));
+		assertThat(target.getStringArray()).containsExactly("ONE", "TWO");
+	}
+
+	@Test  // gh-25836
+	void fieldWithEmptyArrayIndex() {
+		TestBean target = new TestBean();
+		WebRequestDataBinder binder = new WebRequestDataBinder(target);
+
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.addParameter("stringArray[]", "ONE");
+		request.addParameter("stringArray[]", "TWO");
+		binder.bind(new ServletWebRequest(request));
+		assertThat(target.getStringArray()).containsExactly("ONE", "TWO");
+	}
+
+	@Test
+	void fieldDefault() {
 		TestBean target = new TestBean();
 		WebRequestDataBinder binder = new WebRequestDataBinder(target);
 
@@ -122,16 +138,15 @@ public class WebRequestDataBinderTests {
 		request.addParameter("!postProcessed", "off");
 		request.addParameter("postProcessed", "on");
 		binder.bind(new ServletWebRequest(request));
-		assertTrue(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isTrue();
 
 		request.removeParameter("postProcessed");
 		binder.bind(new ServletWebRequest(request));
-		assertFalse(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isFalse();
 	}
 
-	// SPR-13502
-	@Test
-	public void testCollectionFieldsDefault() throws Exception {
+	@Test  // SPR-13502
+	void collectionFieldsDefault() {
 		TestBean target = new TestBean();
 		target.setSomeSet(null);
 		target.setSomeList(null);
@@ -144,18 +159,13 @@ public class WebRequestDataBinderTests {
 		request.addParameter("_someMap", "visible");
 
 		binder.bind(new ServletWebRequest(request));
-		assertThat(target.getSomeSet(), notNullValue());
-		assertThat(target.getSomeSet(), isA(Set.class));
-
-		assertThat(target.getSomeList(), notNullValue());
-		assertThat(target.getSomeList(), isA(List.class));
-
-		assertThat(target.getSomeMap(), notNullValue());
-		assertThat(target.getSomeMap(), isA(Map.class));
+		assertThat(target.getSomeSet()).isInstanceOf(Set.class);
+		assertThat(target.getSomeList()).isInstanceOf(List.class);
+		assertThat(target.getSomeMap()).isInstanceOf(Map.class);
 	}
 
 	@Test
-	public void testFieldDefaultPreemptsFieldMarker() throws Exception {
+	void fieldDefaultPreemptsFieldMarker() {
 		TestBean target = new TestBean();
 		WebRequestDataBinder binder = new WebRequestDataBinder(target);
 
@@ -164,19 +174,19 @@ public class WebRequestDataBinderTests {
 		request.addParameter("_postProcessed", "visible");
 		request.addParameter("postProcessed", "on");
 		binder.bind(new ServletWebRequest(request));
-		assertTrue(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isTrue();
 
 		request.removeParameter("postProcessed");
 		binder.bind(new ServletWebRequest(request));
-		assertTrue(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isTrue();
 
 		request.removeParameter("!postProcessed");
 		binder.bind(new ServletWebRequest(request));
-		assertFalse(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isFalse();
 	}
 
 	@Test
-	public void testFieldDefaultWithNestedProperty() throws Exception {
+	void fieldDefaultWithNestedProperty() {
 		TestBean target = new TestBean();
 		target.setSpouse(new TestBean());
 		WebRequestDataBinder binder = new WebRequestDataBinder(target);
@@ -186,19 +196,19 @@ public class WebRequestDataBinderTests {
 		request.addParameter("_spouse.postProcessed", "visible");
 		request.addParameter("spouse.postProcessed", "on");
 		binder.bind(new ServletWebRequest(request));
-		assertTrue(((TestBean) target.getSpouse()).isPostProcessed());
+		assertThat(((TestBean) target.getSpouse()).isPostProcessed()).isTrue();
 
 		request.removeParameter("spouse.postProcessed");
 		binder.bind(new ServletWebRequest(request));
-		assertTrue(((TestBean) target.getSpouse()).isPostProcessed());
+		assertThat(((TestBean) target.getSpouse()).isPostProcessed()).isTrue();
 
 		request.removeParameter("!spouse.postProcessed");
 		binder.bind(new ServletWebRequest(request));
-		assertFalse(((TestBean) target.getSpouse()).isPostProcessed());
+		assertThat(((TestBean) target.getSpouse()).isPostProcessed()).isFalse();
 	}
 
 	@Test
-	public void testFieldDefaultNonBoolean() throws Exception {
+	void fieldDefaultNonBoolean() {
 		TestBean target = new TestBean();
 		WebRequestDataBinder binder = new WebRequestDataBinder(target);
 
@@ -206,15 +216,15 @@ public class WebRequestDataBinderTests {
 		request.addParameter("!name", "anonymous");
 		request.addParameter("name", "Scott");
 		binder.bind(new ServletWebRequest(request));
-		assertEquals("Scott", target.getName());
+		assertThat(target.getName()).isEqualTo("Scott");
 
 		request.removeParameter("name");
 		binder.bind(new ServletWebRequest(request));
-		assertEquals("anonymous", target.getName());
+		assertThat(target.getName()).isEqualTo("anonymous");
 	}
 
 	@Test
-	public void testWithCommaSeparatedStringArray() throws Exception {
+	void withCommaSeparatedStringArray() {
 		TestBean target = new TestBean();
 		WebRequestDataBinder binder = new WebRequestDataBinder(target);
 
@@ -223,27 +233,27 @@ public class WebRequestDataBinderTests {
 		request.addParameter("stringArray", "abc");
 		request.addParameter("stringArray", "123,def");
 		binder.bind(new ServletWebRequest(request));
-		assertEquals("Expected all three items to be bound", 3, target.getStringArray().length);
+		assertThat(target.getStringArray().length).as("Expected all three items to be bound").isEqualTo(3);
 
 		request.removeParameter("stringArray");
 		request.addParameter("stringArray", "123,def");
 		binder.bind(new ServletWebRequest(request));
-		assertEquals("Expected only 1 item to be bound", 1, target.getStringArray().length);
+		assertThat(target.getStringArray().length).as("Expected only 1 item to be bound").isEqualTo(1);
 	}
 
 	@Test
-	public void testEnumBinding() {
+	void enumBinding() {
 		EnumHolder target = new EnumHolder();
 		WebRequestDataBinder binder = new WebRequestDataBinder(target);
 
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.addParameter("myEnum", "FOO");
 		binder.bind(new ServletWebRequest(request));
-		assertEquals(MyEnum.FOO, target.getMyEnum());
+		assertThat(target.getMyEnum()).isEqualTo(MyEnum.FOO);
 	}
 
 	@Test
-	public void testMultipartFileAsString() {
+	void multipartFileAsString() {
 		TestBean target = new TestBean();
 		WebRequestDataBinder binder = new WebRequestDataBinder(target);
 		binder.registerCustomEditor(String.class, new StringMultipartFileEditor());
@@ -251,11 +261,11 @@ public class WebRequestDataBinderTests {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		request.addFile(new MockMultipartFile("name", "Juergen".getBytes()));
 		binder.bind(new ServletWebRequest(request));
-		assertEquals("Juergen", target.getName());
+		assertThat(target.getName()).isEqualTo("Juergen");
 	}
 
 	@Test
-	public void testMultipartFileAsStringArray() {
+	void multipartFileAsStringArray() {
 		TestBean target = new TestBean();
 		WebRequestDataBinder binder = new WebRequestDataBinder(target);
 		binder.registerCustomEditor(String.class, new StringMultipartFileEditor());
@@ -263,12 +273,12 @@ public class WebRequestDataBinderTests {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		request.addFile(new MockMultipartFile("stringArray", "Juergen".getBytes()));
 		binder.bind(new ServletWebRequest(request));
-		assertEquals(1, target.getStringArray().length);
-		assertEquals("Juergen", target.getStringArray()[0]);
+		assertThat(target.getStringArray()).hasSize(1);
+		assertThat(target.getStringArray()[0]).isEqualTo("Juergen");
 	}
 
 	@Test
-	public void testMultipartFilesAsStringArray() {
+	void multipartFilesAsStringArray() {
 		TestBean target = new TestBean();
 		WebRequestDataBinder binder = new WebRequestDataBinder(target);
 		binder.registerCustomEditor(String.class, new StringMultipartFileEditor());
@@ -277,80 +287,124 @@ public class WebRequestDataBinderTests {
 		request.addFile(new MockMultipartFile("stringArray", "Juergen".getBytes()));
 		request.addFile(new MockMultipartFile("stringArray", "Eva".getBytes()));
 		binder.bind(new ServletWebRequest(request));
-		assertEquals(2, target.getStringArray().length);
-		assertEquals("Juergen", target.getStringArray()[0]);
-		assertEquals("Eva", target.getStringArray()[1]);
+		assertThat(target.getStringArray()).hasSize(2);
+		assertThat(target.getStringArray()[0]).isEqualTo("Juergen");
+		assertThat(target.getStringArray()[1]).isEqualTo("Eva");
 	}
 
-	@Test
-	public void testNoPrefix() throws Exception {
-		MockHttpServletRequest request = new MockHttpServletRequest();
-		request.addParameter("forname", "Tony");
-		request.addParameter("surname", "Blair");
-		request.addParameter("age", "" + 50);
 
-		ServletRequestParameterPropertyValues pvs = new ServletRequestParameterPropertyValues(request);
-		doTestTony(pvs);
-	}
+	@ParameterizedClass  // gh-36625
+	@ValueSource(strings = { DEFAULT_FIELD_DEFAULT_PREFIX, DEFAULT_FIELD_MARKER_PREFIX })
+	@Nested
+	class DefaultAndMarkerPrefixTests {
 
-	@Test
-	public void testPrefix() throws Exception {
-		MockHttpServletRequest request = new MockHttpServletRequest();
-		request.addParameter("test_forname", "Tony");
-		request.addParameter("test_surname", "Blair");
-		request.addParameter("test_age", "" + 50);
+		@Parameter
+		String prefix;
 
-		ServletRequestParameterPropertyValues pvs = new ServletRequestParameterPropertyValues(request);
-		assertTrue("Didn't fidn normal when given prefix", !pvs.contains("forname"));
-		assertTrue("Did treat prefix as normal when not given prefix", pvs.contains("test_forname"));
+		@Test
+		void shouldNotTriggerBindingWhenFieldIsNotAllowed() {
+			TestBean tb = new TestBean();
 
-		pvs = new ServletRequestParameterPropertyValues(request, "test");
-		doTestTony(pvs);
-	}
+			WebRequestDataBinder binder = new WebRequestDataBinder(tb);
+			binder.setAllowedFields("name");
 
-	/**
-	 * Must contain: forname=Tony surname=Blair age=50
-	 */
-	protected void doTestTony(PropertyValues pvs) throws Exception {
-		assertTrue("Contains 3", pvs.getPropertyValues().length == 3);
-		assertTrue("Contains forname", pvs.contains("forname"));
-		assertTrue("Contains surname", pvs.contains("surname"));
-		assertTrue("Contains age", pvs.contains("age"));
-		assertTrue("Doesn't contain tory", !pvs.contains("tory"));
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.addParameter("name", "spring");
+			request.addParameter(prefix + "country", "test");
+			binder.bind(new ServletWebRequest(request));
 
-		PropertyValue[] pvArray = pvs.getPropertyValues();
-		Map<String, String> m = new HashMap<>();
-		m.put("forname", "Tony");
-		m.put("surname", "Blair");
-		m.put("age", "50");
-		for (PropertyValue pv : pvArray) {
-			Object val = m.get(pv.getName());
-			assertTrue("Can't have unexpected value", val != null);
-			assertTrue("Val i string", val instanceof String);
-			assertTrue("val matches expected", val.equals(pv.getValue()));
-			m.remove(pv.getName());
+			assertThat(tb.getName()).isEqualTo("spring");
+			assertThat(tb.getCountry()).isNull();
 		}
-		assertTrue("Map size is 0", m.size() == 0);
-	}
 
-	@Test
-	public void testNoParameters() throws Exception {
-		MockHttpServletRequest request = new MockHttpServletRequest();
-		ServletRequestParameterPropertyValues pvs = new ServletRequestParameterPropertyValues(request);
-		assertTrue("Found no parameters", pvs.getPropertyValues().length == 0);
-	}
+		@Test
+		@SuppressWarnings("removal")
+		void shouldNotTriggerBindingWhenFieldIsDisallowed() {
+			TestBean tb = new TestBean();
 
-	@Test
-	public void testMultipleValuesForParameter() throws Exception {
-		MockHttpServletRequest request = new MockHttpServletRequest();
-		String[] original = new String[] {"Tony", "Rod"};
-		request.addParameter("forname", original);
+			WebRequestDataBinder binder = new WebRequestDataBinder(tb);
+			binder.setDisallowedFields("country");
 
-		ServletRequestParameterPropertyValues pvs = new ServletRequestParameterPropertyValues(request);
-		assertTrue("Found 1 parameter", pvs.getPropertyValues().length == 1);
-		assertTrue("Found array value", pvs.getPropertyValue("forname").getValue() instanceof String[]);
-		String[] values = (String[]) pvs.getPropertyValue("forname").getValue();
-		assertEquals("Correct values", Arrays.asList(values), Arrays.asList(original));
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.addParameter("name", "spring");
+			request.addParameter(prefix + "country", "test");
+			binder.bind(new ServletWebRequest(request));
+
+			assertThat(tb.getName()).isEqualTo("spring");
+			assertThat(tb.getCountry()).isNull();
+		}
+
+		@Test
+		void shouldNotTriggerBindingWhenFieldIsNotAllowedWithEmptyArrayIndex() {
+			TestBean tb = new TestBean();
+
+			WebRequestDataBinder binder = new WebRequestDataBinder(tb);
+			binder.setAllowedFields("name");
+
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.addParameter("name", "spring");
+			request.addParameter(prefix + "stringArray[]", "ONE");
+			request.addParameter(prefix + "stringArray[]", "TWO");
+			binder.bind(new ServletWebRequest(request));
+
+			assertThat(tb.getName()).isEqualTo("spring");
+			assertThat(tb.getStringArray()).isNull();
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = { "stringArray*", "stringArray[]" })
+		@SuppressWarnings("removal")
+		void shouldNotTriggerBindingWhenFieldIsDisallowedWithEmptyArrayIndex(String disallowedField) {
+			TestBean tb = new TestBean();
+
+			WebRequestDataBinder binder = new WebRequestDataBinder(tb);
+			binder.setDisallowedFields(disallowedField);
+
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.addParameter("name", "spring");
+			request.addParameter(prefix + "stringArray[]", "ONE");
+			request.addParameter(prefix + "stringArray[]", "TWO");
+			binder.bind(new ServletWebRequest(request));
+
+			assertThat(tb.getName()).isEqualTo("spring");
+			assertThat(tb.getStringArray()).isNull();
+		}
+
+		@Test
+		void shouldNotTriggerAutoGrowWhenFieldIsNotAllowed() {
+			TestBean tb = new TestBean();
+			tb.setSomeMap(null);
+
+			WebRequestDataBinder binder = new WebRequestDataBinder(tb);
+			binder.setAllowedFields("name");
+
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.addParameter("name", "spring");
+			request.addParameter(prefix + "someMap[key1]", "test");
+			binder.bind(new ServletWebRequest(request));
+
+			assertThat(tb.getName()).isEqualTo("spring");
+			assertThat(tb.getSomeMap()).isNull();
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = { "someMap*", "someMap[*]", "someMap[key1]" })
+		@SuppressWarnings("removal")
+		void shouldNotTriggerAutoGrowWhenFieldIsDisallowed(String disallowedField) {
+			TestBean tb = new TestBean();
+			tb.setSomeMap(null);
+
+			WebRequestDataBinder binder = new WebRequestDataBinder(tb);
+			binder.setDisallowedFields(disallowedField);
+
+			MockHttpServletRequest request = new MockHttpServletRequest();
+			request.addParameter("name", "spring");
+			request.addParameter(prefix + "someMap[key1]", "test");
+			binder.bind(new ServletWebRequest(request));
+
+			assertThat(tb.getName()).isEqualTo("spring");
+			assertThat(tb.getSomeMap()).isNull();
+		}
 	}
 
 
@@ -380,6 +434,5 @@ public class WebRequestDataBinderTests {
 			return (TestBean) getSpouse();
 		}
 	}
-
 
 }

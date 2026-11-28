@@ -1,292 +1,376 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.expression.spel;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.IntStream;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.Expression;
 import org.springframework.expression.ExpressionParser;
-import org.springframework.expression.TypedValue;
+import org.springframework.expression.spel.standard.SpelExpression;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.expression.spel.support.StandardEvaluationContext;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.array;
+import static org.springframework.expression.spel.SpelMessage.INVALID_TYPE_FOR_SELECTION;
+import static org.springframework.expression.spel.SpelMessage.PROJECTION_NOT_SUPPORTED_ON_TYPE;
+import static org.springframework.expression.spel.SpelMessage.RESULT_OF_SELECTION_CRITERIA_IS_NOT_BOOLEAN;
 
 /**
  * @author Mark Fisher
  * @author Sam Brannen
  * @author Juergen Hoeller
+ * @author Andy Clement
  */
-public class SelectionAndProjectionTests {
+class SelectionAndProjectionTests {
 
-	@Test
-	public void selectionWithList() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("integers.?[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new ListTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof List);
-		List<?> list = (List<?>) value;
-		assertEquals(5, list.size());
-		assertEquals(0, list.get(0));
-		assertEquals(1, list.get(1));
-		assertEquals(2, list.get(2));
-		assertEquals(3, list.get(3));
-		assertEquals(4, list.get(4));
+	@Nested
+	class SelectionTests extends AbstractExpressionTests {
+
+		@Test
+		void selectionOnUnsupportedType() {
+			evaluateAndCheckError("'abc'.?[#this < 5]", INVALID_TYPE_FOR_SELECTION);
+			evaluateAndCheckError("null.?[#this < 5]", INVALID_TYPE_FOR_SELECTION);
+		}
+
+		@Test
+		void selectionWithNonBooleanSelectionCriteria() {
+			evaluateAndCheckError("mapOfNumbersUpToTen.?['hello']", RESULT_OF_SELECTION_CRITERIA_IS_NOT_BOOLEAN);
+			evaluateAndCheckError("mapOfNumbersUpToTen.keySet().?['hello']", RESULT_OF_SELECTION_CRITERIA_IS_NOT_BOOLEAN);
+		}
+
+		@Test
+		void selectionWithSafeNavigation() {
+			evaluate("null?.?[true]", null, null);
+			evaluate("{1,2,3}?.?[true]", List.of(1, 2, 3), ArrayList.class);
+			evaluate("{1,2,3,4,5,6}?.?[#this between {2, 4}]", List.of(2, 3, 4), ArrayList.class);
+		}
+
+		@Test
+		void selectionAST() {
+			// select first
+			SpelExpression expr = (SpelExpression) parser.parseExpression("'abc'.^[true]");
+			assertThat(expr.toStringAST()).isEqualTo("'abc'.^[true]");
+
+			// select all
+			expr = (SpelExpression) parser.parseExpression("'abc'.?[true]");
+			assertThat(expr.toStringAST()).isEqualTo("'abc'.?[true]");
+
+			// select last
+			expr = (SpelExpression) parser.parseExpression("'abc'.$[true]");
+			assertThat(expr.toStringAST()).isEqualTo("'abc'.$[true]");
+		}
+
+		@Test
+		@SuppressWarnings("unchecked")
+		void selectionWithList() {
+			Expression expression = new SpelExpressionParser().parseRaw("integers.?[#this < 5]");
+			EvaluationContext context = new StandardEvaluationContext(new ListTestBean());
+			assertThat(expression.getValue(context, List.class)).containsExactly(0, 1, 2, 3, 4);
+		}
+
+		@Test
+		void selectFirstItemInList() {
+			Expression expression = new SpelExpressionParser().parseRaw("integers.^[#this < 5]");
+			EvaluationContext context = new StandardEvaluationContext(new ListTestBean());
+			assertThat(expression.getValue(context, Integer.class)).isZero();
+		}
+
+		@Test
+		void selectLastItemInList() {
+			Expression expression = new SpelExpressionParser().parseRaw("integers.$[#this < 5]");
+			EvaluationContext context = new StandardEvaluationContext(new ListTestBean());
+			assertThat(expression.getValue(context, Integer.class)).isEqualTo(4);
+		}
+
+		@Test
+		void selectionWithSetAndRegex() {
+			evaluate("testMap.keySet().?[#this matches '.*o.*']", "[monday]", ArrayList.class);
+			evaluate("testMap.keySet().?[#this matches '.*r.*'].contains('saturday')", "true", Boolean.class);
+			evaluate("testMap.keySet().?[#this matches '.*r.*'].size()", "3", Integer.class);
+		}
+
+		@Test
+		@SuppressWarnings("unchecked")
+		void selectionWithSet() {
+			Expression expression = new SpelExpressionParser().parseRaw("integers.?[#this < 5]");
+			EvaluationContext context = new StandardEvaluationContext(new SetTestBean());
+			assertThat(expression.getValue(context, List.class)).containsExactly(0, 1, 2, 3, 4);
+		}
+
+		@Test
+		void selectFirstItemInSet() {
+			Expression expression = new SpelExpressionParser().parseRaw("integers.^[#this < 5]");
+			EvaluationContext context = new StandardEvaluationContext(new SetTestBean());
+			assertThat(expression.getValue(context, Integer.class)).isZero();
+		}
+
+		@Test
+		void selectLastItemInSet() {
+			Expression expression = new SpelExpressionParser().parseRaw("integers.$[#this < 5]");
+			EvaluationContext context = new StandardEvaluationContext(new SetTestBean());
+			assertThat(expression.getValue(context, Integer.class)).isEqualTo(4);
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"#root.?[#this <= 3]", "?[#this <= 3]"})
+		@SuppressWarnings("unchecked")
+		void selectionWithIterable(String expressionString) {
+			Expression expression = new SpelExpressionParser().parseRaw(expressionString);
+			EvaluationContext context = new StandardEvaluationContext(new Counter(5));
+			assertThat(expression.getValue(context, List.class)).containsExactly(1, 2, 3);
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"#root.^[#this <= 3]", "^[#this <= 3]"})
+		void selectFirstItemInIterable(String expressionString) {
+			Expression expression = new SpelExpressionParser().parseRaw(expressionString);
+			EvaluationContext context = new StandardEvaluationContext(new Counter(5));
+			assertThat(expression.getValue(context, Integer.class)).isEqualTo(1);
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"#root.$[#this <= 3]", "$[#this <= 3]"})
+		void selectLastItemInIterable(String expressionString) {
+			Expression expression = new SpelExpressionParser().parseRaw(expressionString);
+			EvaluationContext context = new StandardEvaluationContext(new Counter(5));
+			assertThat(expression.getValue(context, Integer.class)).isEqualTo(3);
+		}
+
+		@Test
+		void indexIntoIterableSelection() {
+			EvaluationContext context = new StandardEvaluationContext();
+			context.setVariable("counter", new Counter(5));
+			ExpressionParser parser = new SpelExpressionParser();
+
+			// Select first (selection expression is hard-coded to true)
+			Expression expression = parser.parseExpression("#counter.^[true]");
+			assertThat(expression.getValue(context, Integer.class)).isEqualTo(1);
+
+			// Select last (selection expression is hard-coded to true)
+			expression = parser.parseExpression("#counter.$[true]");
+			assertThat(expression.getValue(context, Integer.class)).isEqualTo(5);
+
+			// Select index (selection expression is hard-coded to true)
+
+			// The following will not work, since we cannot index into an Iterable.
+			// expression = parser.parseExpression("#counter[1]");
+
+			// The following works, since project selection with a selection expression
+			// that always evaluates to true results in a List containing all elements
+			// of the Iterable, and we can index into that List.
+			expression = parser.parseExpression("#counter.?[true][1]");
+			assertThat(expression.getValue(context, Integer.class)).isEqualTo(2);
+			expression = parser.parseExpression("#counter.?[true][2]");
+			assertThat(expression.getValue(context, Integer.class)).isEqualTo(3);
+		}
+
+		@Test
+		void selectionWithArray() {
+			Expression expression = new SpelExpressionParser().parseRaw("integers.?[#this < 5]");
+			EvaluationContext context = new StandardEvaluationContext(new ArrayTestBean());
+			Object value = expression.getValue(context);
+			assertThat(value).asInstanceOf(array(Integer[].class)).containsExactly(0, 1, 2, 3, 4);
+		}
+
+		@Test
+		void selectFirstItemInArray() {
+			Expression expression = new SpelExpressionParser().parseRaw("integers.^[#this < 5]");
+			EvaluationContext context = new StandardEvaluationContext(new ArrayTestBean());
+			assertThat(expression.getValue(context, Integer.class)).isZero();
+		}
+
+		@Test
+		void selectLastItemInArray() {
+			Expression expression = new SpelExpressionParser().parseRaw("integers.$[#this < 5]");
+			EvaluationContext context = new StandardEvaluationContext(new ArrayTestBean());
+			assertThat(expression.getValue(context, Integer.class)).isEqualTo(4);
+		}
+
+		@Test
+		void selectionWithPrimitiveArray() {
+			Expression expression = new SpelExpressionParser().parseRaw("ints.?[#this < 5]");
+			EvaluationContext context = new StandardEvaluationContext(new ArrayTestBean());
+			Object value = expression.getValue(context);
+			assertThat(value).asInstanceOf(array(Integer[].class)).containsExactly(0, 1, 2, 3, 4);
+		}
+
+		@Test
+		void selectFirstItemInPrimitiveArray() {
+			Expression expression = new SpelExpressionParser().parseRaw("ints.^[#this < 5]");
+			EvaluationContext context = new StandardEvaluationContext(new ArrayTestBean());
+			assertThat(expression.getValue(context, Integer.class)).isZero();
+		}
+
+		@Test
+		void selectLastItemInPrimitiveArray() {
+			Expression expression = new SpelExpressionParser().parseRaw("ints.$[#this < 5]");
+			EvaluationContext context = new StandardEvaluationContext(new ArrayTestBean());
+			assertThat(expression.getValue(context, Integer.class)).isEqualTo(4);
+		}
+
+		@Test
+		@SuppressWarnings("unchecked")
+		void selectionWithMap() {
+			EvaluationContext context = new StandardEvaluationContext(new MapTestBean());
+			ExpressionParser parser = new SpelExpressionParser();
+
+			Expression exp = parser.parseExpression("colors.?[key.startsWith('b')]");
+			Map<String, String> colorsMap = (Map<String, String>) exp.getValue(context);
+			assertThat(colorsMap).containsOnlyKeys("beige", "blue", "brown");
+
+			exp = parser.parseExpression("colors.?[key.startsWith('X')]");
+
+			colorsMap = (Map<String, String>) exp.getValue(context);
+			assertThat(colorsMap).isEmpty();
+		}
+
+		@Test
+		@SuppressWarnings("unchecked")
+		void selectFirstItemInMap() {
+			EvaluationContext context = new StandardEvaluationContext(new MapTestBean());
+			ExpressionParser parser = new SpelExpressionParser();
+
+			Expression exp = parser.parseExpression("colors.^[key.startsWith('b')]");
+			Map<String, String> colorsMap = (Map<String, String>) exp.getValue(context);
+			assertThat(colorsMap).containsOnlyKeys("beige");
+		}
+
+		@Test
+		@SuppressWarnings("unchecked")
+		void selectLastItemInMap() {
+			EvaluationContext context = new StandardEvaluationContext(new MapTestBean());
+			ExpressionParser parser = new SpelExpressionParser();
+
+			Expression exp = parser.parseExpression("colors.$[key.startsWith('b')]");
+			Map<String, String> colorsMap = (Map<String, String>) exp.getValue(context);
+			assertThat(colorsMap).containsOnlyKeys("brown");
+		}
+
+		/**
+		 * The selection operators should track 1 operation for the selection itself
+		 * and 1 operation for each element processed, regardless of whether the
+		 * element matches the selection criteria.
+		 */
+		@ParameterizedTest
+		@ValueSource(strings = {
+			"#root.?[false]",
+			"#root.?[true]",
+			"#root.^[false]",
+			"#root.$[false]",
+			"#root.$[true]"
+		})
+		void selectionTracksEachElement(String expression) {
+			assertMaxOperations(expression, tenNumbers(), 11);
+			assertMaxOperations(expression, tenNumbers().toArray(new Integer[0]), 11);
+			assertMaxOperations(expression, tenNumbersMap(), 11);
+		}
+
+		@Test
+		void selectFirstTracksElementsUntilFirstMatch() {
+			assertMaxOperations("#root.^[true]", tenNumbers(), 2);
+			assertMaxOperations("#root.^[true]", tenNumbersMap(), 2);
+		}
+
 	}
 
-	@Test
-	public void selectFirstItemInList() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("integers.^[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new ListTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof Integer);
-		assertEquals(0, value);
+	@Nested
+	class ProjectionTests extends AbstractExpressionTests {
+
+		@Test
+		void projectionOnUnsupportedType() {
+			evaluateAndCheckError("'abc'.![true]", PROJECTION_NOT_SUPPORTED_ON_TYPE);
+			evaluateAndCheckError("null.![true]", PROJECTION_NOT_SUPPORTED_ON_TYPE);
+		}
+
+		@Test
+		void projectionWithSafeNavigation() {
+			evaluate("null?.![#this]", null, null);
+			evaluate("{1,2,3}?.![#this % 2]", List.of(1, 0, 1), ArrayList.class);
+		}
+
+		@Test
+		@SuppressWarnings("unchecked")
+		void projectionWithList() {
+			Expression expression = new SpelExpressionParser().parseRaw("#testList.![wrapper.value]");
+			EvaluationContext context = new StandardEvaluationContext();
+			context.setVariable("testList", IntegerTestBean.createList());
+			assertThat(expression.getValue(context, List.class)).containsExactly(5, 6, 7);
+		}
+
+		@Test
+		void projectionWithMap() {
+			evaluate("mapOfNumbersUpToTen.![key > 5 ? value : null]",
+				"[null, null, null, null, null, six, seven, eight, nine, ten]", ArrayList.class);
+		}
+
+		@Test
+		@SuppressWarnings("unchecked")
+		void projectionWithSet() {
+			Expression expression = new SpelExpressionParser().parseRaw("#testSet.![wrapper.value]");
+			EvaluationContext context = new StandardEvaluationContext();
+			context.setVariable("testSet", IntegerTestBean.createSet());
+			assertThat(expression.getValue(context, List.class)).containsExactly(5, 6, 7);
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"#root.![#this * 2]", "![#this * 2]"})
+		@SuppressWarnings("unchecked")
+		void projectionWithIterable(String expressionString) {
+			Expression expression = new SpelExpressionParser().parseRaw(expressionString);
+			EvaluationContext context = new StandardEvaluationContext(new Counter(5));
+			assertThat(expression.getValue(context, List.class)).containsExactly(2, 4, 6, 8, 10);
+		}
+
+		@Test
+		void projectionWithArray() {
+			Expression expression = new SpelExpressionParser().parseRaw("#testArray.![wrapper.value]");
+			EvaluationContext context = new StandardEvaluationContext();
+			context.setVariable("testArray", IntegerTestBean.createArray());
+			Object value = expression.getValue(context);
+			assertThat(value).asInstanceOf(array(Number[].class)).containsExactly(5, 5.9f, 7);
+		}
+
+		/**
+		 * The projection operator should track 1 operation for the projection itself
+		 * and 1 operation for each element processed.
+		 */
+		@Test
+		void projectionTracksEachElement() {
+			assertMaxOperations("#root.![#this]", tenNumbers(), 11);
+			assertMaxOperations("#root.![#this]", tenNumbers().toArray(new Integer[0]), 11);
+			assertMaxOperations("#root.![#this]", tenNumbersMap(), 11);
+		}
+
 	}
 
-	@Test
-	public void selectLastItemInList() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("integers.$[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new ListTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof Integer);
-		assertEquals(4, value);
+
+	private static List<Integer> tenNumbers() {
+		return IntStream.rangeClosed(1, 10).boxed().toList();
 	}
 
-	@Test
-	public void selectionWithSet() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("integers.?[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new SetTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof List);
-		List<?> list = (List<?>) value;
-		assertEquals(5, list.size());
-		assertEquals(0, list.get(0));
-		assertEquals(1, list.get(1));
-		assertEquals(2, list.get(2));
-		assertEquals(3, list.get(3));
-		assertEquals(4, list.get(4));
-	}
-
-	@Test
-	public void selectFirstItemInSet() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("integers.^[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new SetTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof Integer);
-		assertEquals(0, value);
-	}
-
-	@Test
-	public void selectLastItemInSet() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("integers.$[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new SetTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof Integer);
-		assertEquals(4, value);
-	}
-
-	@Test
-	public void selectionWithIterable() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("integers.?[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new IterableTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof List);
-		List<?> list = (List<?>) value;
-		assertEquals(5, list.size());
-		assertEquals(0, list.get(0));
-		assertEquals(1, list.get(1));
-		assertEquals(2, list.get(2));
-		assertEquals(3, list.get(3));
-		assertEquals(4, list.get(4));
-	}
-
-	@Test
-	public void selectionWithArray() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("integers.?[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new ArrayTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value.getClass().isArray());
-		TypedValue typedValue = new TypedValue(value);
-		assertEquals(Integer.class, typedValue.getTypeDescriptor().getElementTypeDescriptor().getType());
-		Integer[] array = (Integer[]) value;
-		assertEquals(5, array.length);
-		assertEquals(new Integer(0), array[0]);
-		assertEquals(new Integer(1), array[1]);
-		assertEquals(new Integer(2), array[2]);
-		assertEquals(new Integer(3), array[3]);
-		assertEquals(new Integer(4), array[4]);
-	}
-
-	@Test
-	public void selectFirstItemInArray() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("integers.^[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new ArrayTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof Integer);
-		assertEquals(0, value);
-	}
-
-	@Test
-	public void selectLastItemInArray() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("integers.$[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new ArrayTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof Integer);
-		assertEquals(4, value);
-	}
-
-	@Test
-	public void selectionWithPrimitiveArray() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("ints.?[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new ArrayTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value.getClass().isArray());
-		TypedValue typedValue = new TypedValue(value);
-		assertEquals(Integer.class, typedValue.getTypeDescriptor().getElementTypeDescriptor().getType());
-		Integer[] array = (Integer[]) value;
-		assertEquals(5, array.length);
-		assertEquals(new Integer(0), array[0]);
-		assertEquals(new Integer(1), array[1]);
-		assertEquals(new Integer(2), array[2]);
-		assertEquals(new Integer(3), array[3]);
-		assertEquals(new Integer(4), array[4]);
-	}
-
-	@Test
-	public void selectFirstItemInPrimitiveArray() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("ints.^[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new ArrayTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof Integer);
-		assertEquals(0, value);
-	}
-
-	@Test
-	public void selectLastItemInPrimitiveArray() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("ints.$[#this<5]");
-		EvaluationContext context = new StandardEvaluationContext(new ArrayTestBean());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof Integer);
-		assertEquals(4, value);
-	}
-
-	@Test
-	@SuppressWarnings("unchecked")
-	public void selectionWithMap() {
-		EvaluationContext context = new StandardEvaluationContext(new MapTestBean());
-		ExpressionParser parser = new SpelExpressionParser();
-		Expression exp = parser.parseExpression("colors.?[key.startsWith('b')]");
-
-		Map<String, String> colorsMap = (Map<String, String>) exp.getValue(context);
-		assertEquals(3, colorsMap.size());
-		assertTrue(colorsMap.containsKey("beige"));
-		assertTrue(colorsMap.containsKey("blue"));
-		assertTrue(colorsMap.containsKey("brown"));
-	}
-
-	@Test
-	@SuppressWarnings("unchecked")
-	public void selectFirstItemInMap() {
-		EvaluationContext context = new StandardEvaluationContext(new MapTestBean());
-		ExpressionParser parser = new SpelExpressionParser();
-
-		Expression exp = parser.parseExpression("colors.^[key.startsWith('b')]");
-		Map<String, String> colorsMap = (Map<String, String>) exp.getValue(context);
-		assertEquals(1, colorsMap.size());
-		assertEquals("beige", colorsMap.keySet().iterator().next());
-	}
-
-	@Test
-	@SuppressWarnings("unchecked")
-	public void selectLastItemInMap() {
-		EvaluationContext context = new StandardEvaluationContext(new MapTestBean());
-		ExpressionParser parser = new SpelExpressionParser();
-
-		Expression exp = parser.parseExpression("colors.$[key.startsWith('b')]");
-		Map<String, String> colorsMap = (Map<String, String>) exp.getValue(context);
-		assertEquals(1, colorsMap.size());
-		assertEquals("brown", colorsMap.keySet().iterator().next());
-	}
-
-	@Test
-	public void projectionWithList() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("#testList.![wrapper.value]");
-		EvaluationContext context = new StandardEvaluationContext();
-		context.setVariable("testList", IntegerTestBean.createList());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof List);
-		List<?> list = (List<?>) value;
-		assertEquals(3, list.size());
-		assertEquals(5, list.get(0));
-		assertEquals(6, list.get(1));
-		assertEquals(7, list.get(2));
-	}
-
-	@Test
-	public void projectionWithSet() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("#testList.![wrapper.value]");
-		EvaluationContext context = new StandardEvaluationContext();
-		context.setVariable("testList", IntegerTestBean.createSet());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof List);
-		List<?> list = (List<?>) value;
-		assertEquals(3, list.size());
-		assertEquals(5, list.get(0));
-		assertEquals(6, list.get(1));
-		assertEquals(7, list.get(2));
-	}
-
-	@Test
-	public void projectionWithIterable() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("#testList.![wrapper.value]");
-		EvaluationContext context = new StandardEvaluationContext();
-		context.setVariable("testList", IntegerTestBean.createIterable());
-		Object value = expression.getValue(context);
-		assertTrue(value instanceof List);
-		List<?> list = (List<?>) value;
-		assertEquals(3, list.size());
-		assertEquals(5, list.get(0));
-		assertEquals(6, list.get(1));
-		assertEquals(7, list.get(2));
-	}
-
-	@Test
-	public void projectionWithArray() throws Exception {
-		Expression expression = new SpelExpressionParser().parseRaw("#testArray.![wrapper.value]");
-		EvaluationContext context = new StandardEvaluationContext();
-		context.setVariable("testArray", IntegerTestBean.createArray());
-		Object value = expression.getValue(context);
-		assertTrue(value.getClass().isArray());
-		TypedValue typedValue = new TypedValue(value);
-		assertEquals(Number.class, typedValue.getTypeDescriptor().getElementTypeDescriptor().getType());
-		Number[] array = (Number[]) value;
-		assertEquals(3, array.length);
-		assertEquals(new Integer(5), array[0]);
-		assertEquals(5.9f, array[1]);
-		assertEquals(new Integer(7), array[2]);
+	private static Map<Integer, Integer> tenNumbersMap() {
+		Map<Integer, Integer> map = new LinkedHashMap<>();
+		tenNumbers().forEach(number -> map.put(number, number));
+		return map;
 	}
 
 
@@ -294,7 +378,7 @@ public class SelectionAndProjectionTests {
 
 		private final List<Integer> integers = new ArrayList<>();
 
-		ListTestBean() {
+		{
 			for (int i = 0; i < 10; i++) {
 				integers.add(i);
 			}
@@ -310,7 +394,7 @@ public class SelectionAndProjectionTests {
 
 		private final Set<Integer> integers = new LinkedHashSet<>();
 
-		SetTestBean() {
+		{
 			for (int i = 0; i < 10; i++) {
 				integers.add(i);
 			}
@@ -322,23 +406,20 @@ public class SelectionAndProjectionTests {
 	}
 
 
-	static class IterableTestBean {
+	/**
+	 * Simulates a custom {@link Iterable} which is itself not a {@link Collection}.
+	 */
+	static class Counter implements Iterable<Integer> {
 
-		private final Set<Integer> integers = new LinkedHashSet<>();
+		private final List<Integer> list = new ArrayList<>();
 
-		IterableTestBean() {
-			for (int i = 0; i < 10; i++) {
-				integers.add(i);
-			}
+		Counter(int size) {
+			IntStream.rangeClosed(1, size).forEach(this.list::add);
 		}
 
-		public Iterable<Integer> getIntegers() {
-			return new Iterable<Integer>() {
-				@Override
-				public Iterator<Integer> iterator() {
-					return integers.iterator();
-				}
-			};
+		@Override
+		public Iterator<Integer> iterator() {
+			return this.list.iterator();
 		}
 	}
 
@@ -349,7 +430,7 @@ public class SelectionAndProjectionTests {
 
 		private final Integer[] integers = new Integer[10];
 
-		ArrayTestBean() {
+		{
 			for (int i = 0; i < 10; i++) {
 				ints[i] = i;
 				integers[i] = i;
@@ -370,8 +451,7 @@ public class SelectionAndProjectionTests {
 
 		private final Map<String, String> colors = new TreeMap<>();
 
-		MapTestBean() {
-			// colors.put("black", "schwarz");
+		{
 			colors.put("red", "rot");
 			colors.put("brown", "braun");
 			colors.put("blue", "blau");
@@ -387,13 +467,13 @@ public class SelectionAndProjectionTests {
 
 	static class IntegerTestBean {
 
-		private final IntegerWrapper wrapper;
+		private final NumberWrapper wrapper;
 
 		IntegerTestBean(Number value) {
-			this.wrapper = new IntegerWrapper(value);
+			this.wrapper = new NumberWrapper(value);
 		}
 
-		public IntegerWrapper getWrapper() {
+		public NumberWrapper getWrapper() {
 			return this.wrapper;
 		}
 
@@ -413,16 +493,6 @@ public class SelectionAndProjectionTests {
 			return set;
 		}
 
-		static Iterable<IntegerTestBean> createIterable() {
-			final Set<IntegerTestBean> set = createSet();
-			return new Iterable<IntegerTestBean>() {
-				@Override
-				public Iterator<IntegerTestBean> iterator() {
-					return set.iterator();
-				}
-			};
-		}
-
 		static IntegerTestBean[] createArray() {
 			IntegerTestBean[] array = new IntegerTestBean[3];
 			for (int i = 0; i < 3; i++) {
@@ -438,17 +508,7 @@ public class SelectionAndProjectionTests {
 	}
 
 
-	static class IntegerWrapper {
-
-		private final Number value;
-
-		IntegerWrapper(Number value) {
-			this.value = value;
-		}
-
-		public Number getValue() {
-			return this.value;
-		}
+	record NumberWrapper(Number value) {
 	}
 
 }

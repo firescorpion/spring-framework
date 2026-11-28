@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.util;
@@ -19,9 +8,13 @@ package org.springframework.util;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.Charset;
 import java.security.MessageDigest;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Iterator;
-import java.util.LinkedList;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * A speedy alternative to {@link java.io.ByteArrayOutputStream}. Note that
@@ -29,12 +22,12 @@ import java.util.LinkedList;
  * its sibling {@link ResizableByteArrayOutputStream}.
  *
  * <p>Unlike {@link java.io.ByteArrayOutputStream}, this implementation is backed
- * by a {@link java.util.LinkedList} of {@code byte[]} instead of 1 constantly
- * resizing {@code byte[]}. It does not copy buffers when it gets expanded.
+ * by a {@link java.util.ArrayDeque} of {@code byte[]} buffers instead of one
+ * constantly resizing {@code byte[]}. It does not copy buffers when it gets expanded.
  *
  * <p>The initial buffer is only created when the stream is first written.
- * There is also no copying of the internal buffer if its contents is extracted
- * with the {@link #writeTo(OutputStream)} method.
+ * There is also no copying of the internal buffers if the stream's content is
+ * extracted via the {@link #writeTo(OutputStream)} method.
  *
  * @author Craig Andrews
  * @author Juergen Hoeller
@@ -48,7 +41,7 @@ public class FastByteArrayOutputStream extends OutputStream {
 
 
 	// The buffers used to store the content bytes
-	private final LinkedList<byte[]> buffers = new LinkedList<>();
+	private final Deque<byte[]> buffers = new ArrayDeque<>();
 
 	// The size, in bytes, to use when allocating the first byte[]
 	private final int initialBlockSize;
@@ -68,16 +61,16 @@ public class FastByteArrayOutputStream extends OutputStream {
 
 
 	/**
-	 * Create a new <code>FastByteArrayOutputStream</code>
-	 * with the default initial capacity of 256 bytes.
+	 * Create a new {@code FastByteArrayOutputStream} with the default initial
+	 * capacity of 256 bytes.
 	 */
 	public FastByteArrayOutputStream() {
 		this(DEFAULT_BLOCK_SIZE);
 	}
 
 	/**
-	 * Create a new <code>FastByteArrayOutputStream</code>
-	 * with the specified initial capacity.
+	 * Create a new {@code FastByteArrayOutputStream} with the specified initial
+	 * capacity.
 	 * @param initialBlockSize the initial buffer size in bytes
 	 */
 	public FastByteArrayOutputStream(int initialBlockSize) {
@@ -94,21 +87,16 @@ public class FastByteArrayOutputStream extends OutputStream {
 		if (this.closed) {
 			throw new IOException("Stream closed");
 		}
-		else {
-			if (this.buffers.peekLast() == null || this.buffers.getLast().length == this.index) {
-				addBuffer(1);
-			}
-			// store the byte
-			this.buffers.getLast()[this.index++] = (byte) datum;
+		if (this.buffers.peekLast() == null || this.buffers.getLast().length == this.index) {
+			addBuffer(1);
 		}
+		// store the byte
+		this.buffers.getLast()[this.index++] = (byte) datum;
 	}
 
 	@Override
 	public void write(byte[] data, int offset, int length) throws IOException {
-		if (data == null) {
-			throw new NullPointerException();
-		}
-		else if (offset < 0 || offset + length > data.length || length < 0) {
+		if (offset < 0 || offset + length > data.length || length < 0) {
 			throw new IndexOutOfBoundsException();
 		}
 		else if (this.closed) {
@@ -149,41 +137,60 @@ public class FastByteArrayOutputStream extends OutputStream {
 	}
 
 	/**
-	 * Convert the buffer's contents into a string decoding bytes using the
-	 * platform's default character set. The length of the new <tt>String</tt>
+	 * Convert this stream's contents to a string by decoding the bytes using the
+	 * platform's default character set. The length of the new {@code String}
 	 * is a function of the character set, and hence may not be equal to the
-	 * size of the buffer.
+	 * size of the buffers.
 	 * <p>This method always replaces malformed-input and unmappable-character
 	 * sequences with the default replacement string for the platform's
 	 * default character set. The {@linkplain java.nio.charset.CharsetDecoder}
 	 * class should be used when more control over the decoding process is
 	 * required.
-	 * @return a String decoded from the buffer's contents
+	 * @return a String decoded from this stream's contents
+	 * @see #toString(Charset)
 	 */
 	@Override
 	public String toString() {
-		return new String(toByteArrayUnsafe());
+		return toString(Charset.defaultCharset());
 	}
 
+	/**
+	 * Convert this stream's contents to a string by decoding the bytes using the
+	 * specified {@link Charset}.
+	 * @param charset the {@link Charset} to use to decode the bytes
+	 * @return a String decoded from this stream's contents
+	 * @since 6.1.2
+	 * @see #toString()
+	 */
+	public String toString(Charset charset) {
+		if (size() == 0) {
+			return "";
+		}
+		if (this.buffers.size() == 1) {
+			return new String(this.buffers.getFirst(), 0, this.index, charset);
+		}
+		return new String(toByteArrayUnsafe(), charset);
+	}
 
 	// Custom methods
 
 	/**
-	 * Return the number of bytes stored in this <code>FastByteArrayOutputStream</code>.
+	 * Return the number of bytes stored in this {@code FastByteArrayOutputStream}.
 	 */
 	public int size() {
 		return (this.alreadyBufferedSize + this.index);
 	}
 
 	/**
-	 * Convert the stream's data to a byte array and return the byte array.
-	 * <p>Also replaces the internal structures with the byte array to conserve memory:
-	 * if the byte array is being made anyways, mind as well as use it. This approach
-	 * also means that if this method is called twice without any writes in between,
-	 * the second call is a no-op.
+	 * Convert this stream's contents to a byte array and return the byte array.
+	 * <p>Also replaces the internal structures with the byte array to
+	 * conserve memory: if the byte array is being created anyway, we might
+	 * as well as use it. This approach also means that if this method is
+	 * called twice without any writes in the interim, the second call is
+	 * a no-op.
 	 * <p>This method is "unsafe" as it returns the internal buffer.
 	 * Callers should not modify the returned buffer.
-	 * @return the current contents of this output stream, as a byte array.
+	 * @return the current contents of this stream as a byte array
 	 * @see #size()
 	 * @see #toByteArray()
 	 */
@@ -197,23 +204,20 @@ public class FastByteArrayOutputStream extends OutputStream {
 	}
 
 	/**
-	 * Creates a newly allocated byte array.
-	 * <p>Its size is the current
-	 * size of this output stream and the valid contents of the buffer
-	 * have been copied into it.</p>
-	 * @return the current contents of this output stream, as a byte array.
+	 * Create a newly allocated byte array.
+	 * <p>Its size is the current size of this output stream, and it will
+	 * contain the valid contents of the internal buffers.
+	 * @return the current contents of this stream as a byte array
 	 * @see #size()
 	 * @see #toByteArrayUnsafe()
 	 */
 	public byte[] toByteArray() {
 		byte[] bytesUnsafe = toByteArrayUnsafe();
-		byte[] ret = new byte[bytesUnsafe.length];
-		System.arraycopy(bytesUnsafe, 0, ret, 0, bytesUnsafe.length);
-		return ret;
+		return bytesUnsafe.clone();
 	}
 
 	/**
-	 * Reset the contents of this <code>FastByteArrayOutputStream</code>.
+	 * Reset the contents of this {@code FastByteArrayOutputStream}.
 	 * <p>All currently accumulated output in the output stream is discarded.
 	 * The output stream can be used again.
 	 */
@@ -226,19 +230,21 @@ public class FastByteArrayOutputStream extends OutputStream {
 	}
 
 	/**
-	 * Get an {@link InputStream} to retrieve the data in this OutputStream.
-	 * <p>Note that if any methods are called on the OutputStream
+	 * Get an {@link InputStream} to retrieve the contents of this
+	 * {@code FastByteArrayOutputStream}.
+	 * <p>Note that if any methods are called on this {@code FastByteArrayOutputStream}
 	 * (including, but not limited to, any of the write methods, {@link #reset()},
 	 * {@link #toByteArray()}, and {@link #toByteArrayUnsafe()}) then the
-	 * {@link java.io.InputStream}'s behavior is undefined.
-	 * @return {@link InputStream} of the contents of this OutputStream
+	 * {@code InputStream}'s behavior is undefined.
+	 * @return {@code  InputStream} of the contents of this {@code FastByteArrayOutputStream}
 	 */
 	public InputStream getInputStream() {
 		return new FastByteArrayInputStream(this);
 	}
 
 	/**
-	 * Write the buffers content to the given OutputStream.
+	 * Write the contents of this {@code FastByteArrayOutputStream} to the given
+	 * {@link OutputStream}.
 	 * @param out the OutputStream to write to
 	 */
 	public void writeTo(OutputStream out) throws IOException {
@@ -255,7 +261,7 @@ public class FastByteArrayOutputStream extends OutputStream {
 	}
 
 	/**
-	 * Resize the internal buffer size to a specified capacity.
+	 * Resize the internal buffer size to the specified capacity.
 	 * @param targetCapacity the desired size of the buffer
 	 * @throws IllegalArgumentException if the given capacity is smaller than
 	 * the actual size of the content stored in the buffer already
@@ -292,7 +298,7 @@ public class FastByteArrayOutputStream extends OutputStream {
 	}
 
 	/**
-	 * Create a new buffer and store it in the LinkedList
+	 * Create a new buffer and store it in the ArrayDeque.
 	 * <p>Adds a new buffer that can store at least {@code minCapacity} bytes.
 	 */
 	private void addBuffer(int minCapacity) {
@@ -324,7 +330,7 @@ public class FastByteArrayOutputStream extends OutputStream {
 
 	/**
 	 * An implementation of {@link java.io.InputStream} that reads from a given
-	 * <code>FastByteArrayOutputStream</code>.
+	 * {@code FastByteArrayOutputStream}.
 	 */
 	private static final class FastByteArrayInputStream extends UpdateMessageDigestInputStream {
 
@@ -332,7 +338,7 @@ public class FastByteArrayOutputStream extends OutputStream {
 
 		private final Iterator<byte[]> buffersIterator;
 
-		private byte[] currentBuffer;
+		private byte @Nullable [] currentBuffer;
 
 		private int currentBufferLength = 0;
 
@@ -341,8 +347,8 @@ public class FastByteArrayOutputStream extends OutputStream {
 		private int totalBytesRead = 0;
 
 		/**
-		 * Create a new <code>FastByteArrayOutputStreamInputStream</code> backed
-		 * by the given <code>FastByteArrayOutputStream</code>.
+		 * Create a new {@code FastByteArrayInputStream} backed by the given
+		 * {@code FastByteArrayOutputStream}.
 		 */
 		public FastByteArrayInputStream(FastByteArrayOutputStream fastByteArrayOutputStream) {
 			this.fastByteArrayOutputStream = fastByteArrayOutputStream;
@@ -353,7 +359,7 @@ public class FastByteArrayOutputStream extends OutputStream {
 					this.currentBufferLength = fastByteArrayOutputStream.index;
 				}
 				else {
-					this.currentBufferLength = this.currentBuffer.length;
+					this.currentBufferLength = (this.currentBuffer != null ? this.currentBuffer.length : 0);
 				}
 			}
 		}
@@ -364,27 +370,20 @@ public class FastByteArrayOutputStream extends OutputStream {
 				// This stream doesn't have any data in it...
 				return -1;
 			}
+			if (this.nextIndexInCurrentBuffer < this.currentBufferLength) {
+				this.totalBytesRead++;
+				return this.currentBuffer[this.nextIndexInCurrentBuffer++] & 0xFF;
+			}
 			else {
-				if (this.nextIndexInCurrentBuffer < this.currentBufferLength) {
-					this.totalBytesRead++;
-					return this.currentBuffer[this.nextIndexInCurrentBuffer++];
+				if (this.buffersIterator.hasNext()) {
+					this.currentBuffer = this.buffersIterator.next();
+					updateCurrentBufferLength();
+					this.nextIndexInCurrentBuffer = 0;
 				}
 				else {
-					if (this.buffersIterator.hasNext()) {
-						this.currentBuffer = this.buffersIterator.next();
-						if (this.currentBuffer == this.fastByteArrayOutputStream.buffers.getLast()) {
-							this.currentBufferLength = this.fastByteArrayOutputStream.index;
-						}
-						else {
-							this.currentBufferLength = this.currentBuffer.length;
-						}
-						this.nextIndexInCurrentBuffer = 0;
-					}
-					else {
-						this.currentBuffer = null;
-					}
-					return read();
+					this.currentBuffer = null;
 				}
+				return read();
 			}
 		}
 
@@ -395,20 +394,11 @@ public class FastByteArrayOutputStream extends OutputStream {
 
 		@Override
 		public int read(byte[] b, int off, int len) {
-			if (b == null) {
-				throw new NullPointerException();
-			}
-			else if (off < 0 || len < 0 || len > b.length - off) {
+			if (off < 0 || len < 0 || len > b.length - off) {
 				throw new IndexOutOfBoundsException();
 			}
 			else if (len == 0) {
 				return 0;
-			}
-			else if (len < 0) {
-				throw new IllegalArgumentException("len must be 0 or greater: " + len);
-			}
-			else if (off < 0) {
-				throw new IllegalArgumentException("off must be 0 or greater: " + off);
 			}
 			else {
 				if (this.currentBuffer == null) {
@@ -427,12 +417,7 @@ public class FastByteArrayOutputStream extends OutputStream {
 					else {
 						if (this.buffersIterator.hasNext()) {
 							this.currentBuffer = this.buffersIterator.next();
-							if (this.currentBuffer == this.fastByteArrayOutputStream.buffers.getLast()) {
-								this.currentBufferLength = this.fastByteArrayOutputStream.index;
-							}
-							else {
-								this.currentBufferLength = this.currentBuffer.length;
-							}
+							updateCurrentBufferLength();
 							this.nextIndexInCurrentBuffer = 0;
 						}
 						else {
@@ -470,12 +455,7 @@ public class FastByteArrayOutputStream extends OutputStream {
 				else {
 					if (this.buffersIterator.hasNext()) {
 						this.currentBuffer = this.buffersIterator.next();
-						if (this.currentBuffer == this.fastByteArrayOutputStream.buffers.getLast()) {
-							this.currentBufferLength = this.fastByteArrayOutputStream.index;
-						}
-						else {
-							this.currentBufferLength = this.currentBuffer.length;
-						}
+						updateCurrentBufferLength();
 						this.nextIndexInCurrentBuffer = 0;
 					}
 					else {
@@ -493,8 +473,9 @@ public class FastByteArrayOutputStream extends OutputStream {
 
 		/**
 		 * Update the message digest with the remaining bytes in this stream.
-		 * @param messageDigest The message digest to update
+		 * @param messageDigest the message digest to update
 		 */
+		@Override
 		public void updateMessageDigest(MessageDigest messageDigest) {
 			updateMessageDigest(messageDigest, available());
 		}
@@ -502,9 +483,10 @@ public class FastByteArrayOutputStream extends OutputStream {
 		/**
 		 * Update the message digest with the next len bytes in this stream.
 		 * Avoids creating new byte arrays and use internal buffers for performance.
-		 * @param messageDigest The message digest to update
+		 * @param messageDigest the message digest to update
 		 * @param len how many bytes to read from this stream and use to update the message digest
 		 */
+		@Override
 		public void updateMessageDigest(MessageDigest messageDigest, int len) {
 			if (this.currentBuffer == null) {
 				// This stream doesn't have any data in it...
@@ -526,12 +508,7 @@ public class FastByteArrayOutputStream extends OutputStream {
 				else {
 					if (this.buffersIterator.hasNext()) {
 						this.currentBuffer = this.buffersIterator.next();
-						if (this.currentBuffer == this.fastByteArrayOutputStream.buffers.getLast()) {
-							this.currentBufferLength = this.fastByteArrayOutputStream.index;
-						}
-						else {
-							this.currentBufferLength = this.currentBuffer.length;
-						}
+						updateCurrentBufferLength();
 						this.nextIndexInCurrentBuffer = 0;
 					}
 					else {
@@ -539,6 +516,15 @@ public class FastByteArrayOutputStream extends OutputStream {
 					}
 					updateMessageDigest(messageDigest, len);
 				}
+			}
+		}
+
+		private void updateCurrentBufferLength() {
+			if (this.currentBuffer == this.fastByteArrayOutputStream.buffers.getLast()) {
+				this.currentBufferLength = this.fastByteArrayOutputStream.index;
+			}
+			else {
+				this.currentBufferLength = (this.currentBuffer != null ? this.currentBuffer.length : 0);
 			}
 		}
 	}

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.cache.annotation;
@@ -21,254 +10,259 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.lang.reflect.Method;
-import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.Iterator;
+import java.util.function.Consumer;
 
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.ExpectedException;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.cache.interceptor.CacheEvictOperation;
 import org.springframework.cache.interceptor.CacheOperation;
 import org.springframework.cache.interceptor.CacheableOperation;
 import org.springframework.core.annotation.AliasFor;
 
-import static org.hamcrest.CoreMatchers.*;
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 /**
  * @author Costin Leau
  * @author Stephane Nicoll
  * @author Sam Brannen
  */
-public class AnnotationCacheOperationSourceTests {
-
-	@Rule
-	public final ExpectedException exception = ExpectedException.none();
+class AnnotationCacheOperationSourceTests {
 
 	private final AnnotationCacheOperationSource source = new AnnotationCacheOperationSource();
 
 
 	@Test
-	public void singularAnnotation() throws Exception {
+	void singularAnnotation() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "singular", 1);
-		assertTrue(ops.iterator().next() instanceof CacheableOperation);
+		assertThat(ops).singleElement().satisfies(cacheOperation(CacheableOperation.class, "test"));
 	}
 
 	@Test
-	public void multipleAnnotation() throws Exception {
+	void multipleAnnotation() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "multiple", 2);
-		Iterator<CacheOperation> it = ops.iterator();
-		assertTrue(it.next() instanceof CacheableOperation);
-		assertTrue(it.next() instanceof CacheEvictOperation);
+		assertThat(ops).satisfiesExactly(cacheOperation(CacheableOperation.class),
+				cacheOperation(CacheEvictOperation.class));
 	}
 
 	@Test
-	public void caching() throws Exception {
+	void caching() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "caching", 2);
-		Iterator<CacheOperation> it = ops.iterator();
-		assertTrue(it.next() instanceof CacheableOperation);
-		assertTrue(it.next() instanceof CacheEvictOperation);
+		assertThat(ops).satisfiesExactly(cacheOperation(CacheableOperation.class),
+				cacheOperation(CacheEvictOperation.class));
 	}
 
 	@Test
-	public void emptyCaching() throws Exception {
+	void emptyCaching() {
 		getOps(AnnotatedClass.class, "emptyCaching", 0);
 	}
 
 	@Test
-	public void singularStereotype() throws Exception {
+	void singularStereotype() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "singleStereotype", 1);
-		assertTrue(ops.iterator().next() instanceof CacheEvictOperation);
+		assertThat(ops).satisfiesExactly(cacheOperation(CacheEvictOperation.class));
 	}
 
 	@Test
-	public void multipleStereotypes() throws Exception {
+	void multipleStereotypes() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "multipleStereotype", 3);
-		Iterator<CacheOperation> it = ops.iterator();
-		assertTrue(it.next() instanceof CacheableOperation);
-		CacheOperation next = it.next();
-		assertTrue(next instanceof CacheEvictOperation);
-		assertTrue(next.getCacheNames().contains("foo"));
-		next = it.next();
-		assertTrue(next instanceof CacheEvictOperation);
-		assertTrue(next.getCacheNames().contains("bar"));
+		assertThat(ops).satisfiesExactly(cacheOperation(CacheableOperation.class),
+				cacheOperation(CacheEvictOperation.class, "foo"),
+				cacheOperation(CacheEvictOperation.class, "bar")
+		);
 	}
 
 	@Test
-	public void singleComposedAnnotation() throws Exception {
+	void singleComposedAnnotation() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "singleComposed", 2);
-		Iterator<CacheOperation> it = ops.iterator();
-
-		CacheOperation cacheOperation = it.next();
-		assertThat(cacheOperation, instanceOf(CacheableOperation.class));
-		assertThat(cacheOperation.getCacheNames(), equalTo(Collections.singleton("directly declared")));
-		assertThat(cacheOperation.getKey(), equalTo(""));
-
-		cacheOperation = it.next();
-		assertThat(cacheOperation, instanceOf(CacheableOperation.class));
-		assertThat(cacheOperation.getCacheNames(), equalTo(Collections.singleton("composedCache")));
-		assertThat(cacheOperation.getKey(), equalTo("composedKey"));
+		assertThat(ops).satisfiesExactly(
+				zero -> {
+					assertThat(zero).satisfies(cacheOperation(CacheOperation.class, "directly declared"));
+					assertThat(zero.getKey()).isEmpty();
+				},
+				first -> {
+					assertThat(first).satisfies(cacheOperation(CacheOperation.class, "composedCache"));
+					assertThat(first.getKey()).isEqualTo("composedKey");
+				}
+		);
 	}
 
 	@Test
-	public void multipleComposedAnnotations() throws Exception {
+	void multipleComposedAnnotations() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "multipleComposed", 4);
-		Iterator<CacheOperation> it = ops.iterator();
-
-		CacheOperation cacheOperation = it.next();
-		assertThat(cacheOperation, instanceOf(CacheableOperation.class));
-		assertThat(cacheOperation.getCacheNames(), equalTo(Collections.singleton("directly declared")));
-		assertThat(cacheOperation.getKey(), equalTo(""));
-
-		cacheOperation = it.next();
-		assertThat(cacheOperation, instanceOf(CacheableOperation.class));
-		assertThat(cacheOperation.getCacheNames(), equalTo(Collections.singleton("composedCache")));
-		assertThat(cacheOperation.getKey(), equalTo("composedKey"));
-
-		cacheOperation = it.next();
-		assertThat(cacheOperation, instanceOf(CacheableOperation.class));
-		assertThat(cacheOperation.getCacheNames(), equalTo(Collections.singleton("foo")));
-		assertThat(cacheOperation.getKey(), equalTo(""));
-
-		cacheOperation = it.next();
-		assertThat(cacheOperation, instanceOf(CacheEvictOperation.class));
-		assertThat(cacheOperation.getCacheNames(), equalTo(Collections.singleton("composedCacheEvict")));
-		assertThat(cacheOperation.getKey(), equalTo("composedEvictionKey"));
+		assertThat(ops).satisfiesExactly(
+				zero -> {
+					assertThat(zero).satisfies(cacheOperation(CacheOperation.class, "directly declared"));
+					assertThat(zero.getKey()).isEmpty();
+				},
+				first -> {
+					assertThat(first).satisfies(cacheOperation(CacheOperation.class, "composedCache"));
+					assertThat(first.getKey()).isEqualTo("composedKey");
+				},
+				two -> {
+					assertThat(two).satisfies(cacheOperation(CacheOperation.class, "foo"));
+					assertThat(two.getKey()).isEmpty();
+				},
+				three -> {
+					assertThat(three).satisfies(cacheOperation(CacheEvictOperation.class, "composedCacheEvict"));
+					assertThat(three.getKey()).isEqualTo("composedEvictionKey");
+				}
+		);
 	}
 
 	@Test
-	public void customKeyGenerator() {
+	void customKeyGenerator() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "customKeyGenerator", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertEquals("Custom key generator not set", "custom", cacheOperation.getKeyGenerator());
+		assertThat(ops).singleElement().satisfies(cacheOperation ->
+				assertThat(cacheOperation.getKeyGenerator()).isEqualTo("custom"));
+
 	}
 
 	@Test
-	public void customKeyGeneratorInherited() {
+	void customKeyGeneratorInherited() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "customKeyGeneratorInherited", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertEquals("Custom key generator not set", "custom", cacheOperation.getKeyGenerator());
+		assertThat(ops).singleElement().satisfies(cacheOperation ->
+				assertThat(cacheOperation.getKeyGenerator()).isEqualTo("custom"));
 	}
 
 	@Test
-	public void keyAndKeyGeneratorCannotBeSetTogether() {
-		this.exception.expect(IllegalStateException.class);
-		getOps(AnnotatedClass.class, "invalidKeyAndKeyGeneratorSet");
+	void keyAndKeyGeneratorCannotBeSetTogether() {
+		assertThatIllegalStateException().isThrownBy(() ->
+				getOps(AnnotatedClass.class, "invalidKeyAndKeyGeneratorSet"));
 	}
 
 	@Test
-	public void customCacheManager() {
+	void customCacheManager() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "customCacheManager", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertEquals("Custom cache manager not set", "custom", cacheOperation.getCacheManager());
+		assertThat(ops).singleElement().satisfies(cacheOperation ->
+				assertThat(cacheOperation.getCacheManager()).isEqualTo("custom"));
 	}
 
 	@Test
-	public void customCacheManagerInherited() {
+	void customCacheManagerInherited() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "customCacheManagerInherited", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertEquals("Custom cache manager not set", "custom", cacheOperation.getCacheManager());
+		assertThat(ops).singleElement().satisfies(cacheOperation ->
+				assertThat(cacheOperation.getCacheManager()).isEqualTo("custom"));
 	}
 
 	@Test
-	public void customCacheResolver() {
+	void customCacheResolver() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "customCacheResolver", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertEquals("Custom cache resolver not set", "custom", cacheOperation.getCacheResolver());
+		assertThat(ops).singleElement().satisfies(cacheOperation ->
+				assertThat(cacheOperation.getCacheResolver()).isEqualTo("custom"));
 	}
 
 	@Test
-	public void customCacheResolverInherited() {
+	void customCacheResolverInherited() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "customCacheResolverInherited", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertEquals("Custom cache resolver not set", "custom", cacheOperation.getCacheResolver());
+		assertThat(ops).singleElement().satisfies(cacheOperation ->
+				assertThat(cacheOperation.getCacheResolver()).isEqualTo("custom"));
 	}
 
 	@Test
-	public void cacheResolverAndCacheManagerCannotBeSetTogether() {
-		this.exception.expect(IllegalStateException.class);
-		getOps(AnnotatedClass.class, "invalidCacheResolverAndCacheManagerSet");
+	void cacheResolverAndCacheManagerCannotBeSetTogether() {
+		assertThatIllegalStateException().isThrownBy(() ->
+				getOps(AnnotatedClass.class, "invalidCacheResolverAndCacheManagerSet"));
 	}
 
 	@Test
-	public void fullClassLevelWithCustomCacheName() {
+	void fullClassLevelWithCustomCacheName() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClassWithFullDefault.class, "methodLevelCacheName", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertSharedConfig(cacheOperation, "classKeyGenerator", "", "classCacheResolver", "custom");
+		assertThat(ops).singleElement().satisfies(hasSharedConfig(
+				"classKeyGenerator", "", "classCacheResolver", "custom"));
 	}
 
 	@Test
-	public void fullClassLevelWithCustomKeyManager() {
+	void fullClassLevelWithCustomKeyManager() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClassWithFullDefault.class, "methodLevelKeyGenerator", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertSharedConfig(cacheOperation, "custom", "", "classCacheResolver" , "classCacheName");
+		assertThat(ops).singleElement().satisfies(hasSharedConfig(
+				"custom", "", "classCacheResolver" , "classCacheName"));
 	}
 
 	@Test
-	public void fullClassLevelWithCustomCacheManager() {
+	void fullClassLevelWithCustomCacheManager() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClassWithFullDefault.class, "methodLevelCacheManager", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertSharedConfig(cacheOperation, "classKeyGenerator", "custom", "", "classCacheName");
+		assertThat(ops).singleElement().satisfies(hasSharedConfig(
+				"classKeyGenerator", "custom", "", "classCacheName"));
 	}
 
 	@Test
-	public void fullClassLevelWithCustomCacheResolver() {
+	void fullClassLevelWithCustomCacheResolver() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClassWithFullDefault.class, "methodLevelCacheResolver", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertSharedConfig(cacheOperation, "classKeyGenerator", "", "custom" , "classCacheName");
+		assertThat(ops).singleElement().satisfies(hasSharedConfig(
+				"classKeyGenerator", "", "custom" , "classCacheName"));
 	}
 
 	@Test
-	public void validateNoCacheIsValid() {
+	void validateNoCacheIsValid() {
 		// Valid as a CacheResolver might return the cache names to use with other info
 		Collection<CacheOperation> ops = getOps(AnnotatedClass.class, "noCacheNameSpecified");
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertNotNull("cache names set must not be null", cacheOperation.getCacheNames());
-		assertEquals("no cache names specified", 0, cacheOperation.getCacheNames().size());
+		assertThat(ops).singleElement().satisfies(cacheOperation ->
+				assertThat(cacheOperation.getCacheNames()).isEmpty());
+
 	}
 
 	@Test
-	public void customClassLevelWithCustomCacheName() {
+	void customClassLevelWithCustomCacheName() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClassWithCustomDefault.class, "methodLevelCacheName", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertSharedConfig(cacheOperation, "classKeyGenerator", "", "classCacheResolver", "custom");
+		assertThat(ops).singleElement().satisfies(hasSharedConfig(
+				"classKeyGenerator", "", "classCacheResolver", "custom"));
 	}
 
 	@Test
-	public void severalCacheConfigUseClosest() {
+	void severalCacheConfigUseClosest() {
 		Collection<CacheOperation> ops = getOps(MultipleCacheConfig.class, "multipleCacheConfig");
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertSharedConfig(cacheOperation, "", "", "", "myCache");
+		assertThat(ops).singleElement().satisfies(hasSharedConfig("", "", "", "myCache"));
 	}
 
 	@Test
-	public void partialClassLevelWithCustomCacheManager() {
+	void cacheConfigFromInterface() {
+		Collection<CacheOperation> ops = getOps(InterfaceCacheConfig.class, "interfaceCacheConfig");
+		assertThat(ops).singleElement().satisfies(hasSharedConfig("", "", "", "myCache"));
+	}
+
+	@Test
+	void cacheAnnotationOverride() {
+		Collection<CacheOperation> ops = getOps(InterfaceCacheConfig.class, "interfaceCacheableOverride");
+		assertThat(ops).singleElement().satisfies(cacheOperation(CacheableOperation.class));
+	}
+
+	@Test
+	void partialClassLevelWithCustomCacheManager() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClassWithSomeDefault.class, "methodLevelCacheManager", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertSharedConfig(cacheOperation, "classKeyGenerator", "custom", "", "classCacheName");
+		assertThat(ops).singleElement().satisfies(hasSharedConfig(
+				"classKeyGenerator", "custom", "", "classCacheName"));
 	}
 
 	@Test
-	public void partialClassLevelWithCustomCacheResolver() {
+	void partialClassLevelWithCustomCacheResolver() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClassWithSomeDefault.class, "methodLevelCacheResolver", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertSharedConfig(cacheOperation, "classKeyGenerator", "", "custom", "classCacheName");
+		assertThat(ops).singleElement().satisfies(hasSharedConfig(
+				"classKeyGenerator", "", "custom", "classCacheName"));
 	}
 
 	@Test
-	public void partialClassLevelWithNoCustomization() {
+	void partialClassLevelWithNoCustomization() {
 		Collection<CacheOperation> ops = getOps(AnnotatedClassWithSomeDefault.class, "noCustomization", 1);
-		CacheOperation cacheOperation = ops.iterator().next();
-		assertSharedConfig(cacheOperation, "classKeyGenerator", "classCacheManager", "", "classCacheName");
+		assertThat(ops).singleElement().satisfies(hasSharedConfig(
+				"classKeyGenerator", "classCacheManager", "", "classCacheName"));
 	}
 
+	private Consumer<CacheOperation> cacheOperation(Class<? extends CacheOperation> type, String... cacheNames) {
+		return candidate -> {
+			assertThat(candidate).isInstanceOf(type);
+			assertThat(candidate.getCacheNames()).containsExactly(cacheNames);
+		};
+	}
+
+	private Consumer<CacheOperation> cacheOperation(Class<? extends CacheOperation> type) {
+		return candidate -> assertThat(candidate).isInstanceOf(type);
+	}
 
 	private Collection<CacheOperation> getOps(Class<?> target, String name, int expectedNumberOfOperations) {
 		Collection<CacheOperation> result = getOps(target, name);
-		assertEquals("Wrong number of operation(s) for '" + name + "'", expectedNumberOfOperations, result.size());
+		assertThat(result).as("Wrong number of operation(s) for '" + name + "'").hasSize(expectedNumberOfOperations);
 		return result;
 	}
 
@@ -282,16 +276,15 @@ public class AnnotationCacheOperationSourceTests {
 		}
 	}
 
-	private void assertSharedConfig(CacheOperation actual, String keyGenerator, String cacheManager,
+	private Consumer<CacheOperation> hasSharedConfig(String keyGenerator, String cacheManager,
 			String cacheResolver, String... cacheNames) {
-
-		assertEquals("Wrong key manager",  keyGenerator, actual.getKeyGenerator());
-		assertEquals("Wrong cache manager", cacheManager, actual.getCacheManager());
-		assertEquals("Wrong cache resolver", cacheResolver, actual.getCacheResolver());
-		assertEquals("Wrong number of cache names", cacheNames.length, actual.getCacheNames().size());
-		Arrays.stream(cacheNames).forEach(cacheName ->
-				assertTrue("Cache '" + cacheName + "' not found in " + actual.getCacheNames(),
-						actual.getCacheNames().contains(cacheName)));
+		return actual -> {
+			assertThat(actual.getKeyGenerator()).isEqualTo(keyGenerator);
+			assertThat(actual.getCacheManager()).isEqualTo(cacheManager);
+			assertThat(actual.getCacheResolver()).isEqualTo(cacheResolver);
+			assertThat(actual.getCacheNames()).hasSameSizeAs(cacheNames);
+			assertThat(actual.getCacheNames()).containsExactly(cacheNames);
+		};
 	}
 
 
@@ -430,11 +423,35 @@ public class AnnotationCacheOperationSourceTests {
 
 
 	@CacheConfigFoo
-	@CacheConfig(cacheNames = "myCache") // multiple sources
+	@CacheConfig(cacheNames = "myCache")  // multiple sources
 	private static class MultipleCacheConfig {
 
 		@Cacheable
 		public void multipleCacheConfig() {
+		}
+	}
+
+
+	@CacheConfig("myCache")
+	private interface CacheConfigIfc {
+
+		@Cacheable
+		void interfaceCacheConfig();
+
+		@CachePut
+		void interfaceCacheableOverride();
+	}
+
+
+	private static class InterfaceCacheConfig implements CacheConfigIfc {
+
+		@Override
+		public void interfaceCacheConfig() {
+		}
+
+		@Override
+		@Cacheable
+		public void interfaceCacheableOverride() {
 		}
 	}
 
@@ -491,7 +508,7 @@ public class AnnotationCacheOperationSourceTests {
 
 
 	@Retention(RetentionPolicy.RUNTIME)
-	@Target({ ElementType.METHOD, ElementType.TYPE })
+	@Target({ElementType.METHOD, ElementType.TYPE})
 	@Cacheable(cacheNames = "shadowed cache name", key = "shadowed key")
 	@interface ComposedCacheable {
 
@@ -507,7 +524,7 @@ public class AnnotationCacheOperationSourceTests {
 
 
 	@Retention(RetentionPolicy.RUNTIME)
-	@Target({ ElementType.METHOD, ElementType.TYPE })
+	@Target({ElementType.METHOD, ElementType.TYPE})
 	@CacheEvict(cacheNames = "shadowed cache name", key = "shadowed key")
 	@interface ComposedCacheEvict {
 

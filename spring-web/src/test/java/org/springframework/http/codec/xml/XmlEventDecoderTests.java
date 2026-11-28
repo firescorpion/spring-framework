@@ -1,37 +1,29 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.codec.xml;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+
 import javax.xml.stream.events.XMLEvent;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
-import org.springframework.core.io.buffer.AbstractDataBufferAllocatingTestCase;
-import org.springframework.tests.TestSubscriber;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.testfixture.io.buffer.AbstractLeakCheckingTests;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Arjen Poutsma
  */
-public class XmlEventDecoderTests extends AbstractDataBufferAllocatingTestCase {
+class XmlEventDecoderTests extends AbstractLeakCheckingTests {
 
 	private static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
 			"<pojo>" +
@@ -39,64 +31,107 @@ public class XmlEventDecoderTests extends AbstractDataBufferAllocatingTestCase {
 			"<bar>barbar</bar>" +
 			"</pojo>";
 
-	private XmlEventDecoder decoder = new XmlEventDecoder();
+	private final XmlEventDecoder decoder = new XmlEventDecoder();
+
 
 	@Test
-	public void toXMLEventsAalto() {
+	void toXMLEventsAalto() {
 
 		Flux<XMLEvent> events =
-				this.decoder.decode(Flux.just(stringBuffer(XML)), null, null, Collections.emptyMap());
+				this.decoder.decode(stringBufferMono(XML), null, null, Collections.emptyMap());
 
-		TestSubscriber
-				.subscribe(events)
-				.assertNoError()
-				.assertComplete()
-				.assertValuesWith(e -> assertTrue(e.isStartDocument()),
-						e -> assertStartElement(e, "pojo"),
-						e -> assertStartElement(e, "foo"),
-						e -> assertCharacters(e, "foofoo"),
-						e -> assertEndElement(e, "foo"),
-						e -> assertStartElement(e, "bar"),
-						e -> assertCharacters(e, "barbar"),
-						e -> assertEndElement(e, "bar"),
-						e -> assertEndElement(e, "pojo"));
+		StepVerifier.create(events)
+				.consumeNextWith(e -> assertThat(e.isStartDocument()).isTrue())
+				.consumeNextWith(e -> assertStartElement(e, "pojo"))
+				.consumeNextWith(e -> assertStartElement(e, "foo"))
+				.consumeNextWith(e -> assertCharacters(e, "foofoo"))
+				.consumeNextWith(e -> assertEndElement(e, "foo"))
+				.consumeNextWith(e -> assertStartElement(e, "bar"))
+				.consumeNextWith(e -> assertCharacters(e, "barbar"))
+				.consumeNextWith(e -> assertEndElement(e, "bar"))
+				.consumeNextWith(e -> assertEndElement(e, "pojo"))
+				.expectComplete()
+				.verify();
 	}
 
 	@Test
-	public void toXMLEventsNonAalto() {
+	void toXMLEventsNonAalto() {
 		decoder.useAalto = false;
 
 		Flux<XMLEvent> events =
-				this.decoder.decode(Flux.just(stringBuffer(XML)), null, null, Collections.emptyMap());
+				this.decoder.decode(stringBufferMono(XML), null, null, Collections.emptyMap());
 
-		TestSubscriber
-				.subscribe(events)
-				.assertNoError()
-				.assertComplete()
-				.assertValuesWith(e -> assertTrue(e.isStartDocument()),
-						e -> assertStartElement(e, "pojo"),
-						e -> assertStartElement(e, "foo"),
-						e -> assertCharacters(e, "foofoo"),
-						e -> assertEndElement(e, "foo"),
-						e -> assertStartElement(e, "bar"),
-						e -> assertCharacters(e, "barbar"),
-						e -> assertEndElement(e, "bar"), e -> assertEndElement(e, "pojo"),
-						e -> assertTrue(e.isEndDocument()));
+		StepVerifier.create(events)
+				.consumeNextWith(e -> assertThat(e.isStartDocument()).isTrue())
+				.consumeNextWith(e -> assertStartElement(e, "pojo"))
+				.consumeNextWith(e -> assertStartElement(e, "foo"))
+				.consumeNextWith(e -> assertCharacters(e, "foofoo"))
+				.consumeNextWith(e -> assertEndElement(e, "foo"))
+				.consumeNextWith(e -> assertStartElement(e, "bar"))
+				.consumeNextWith(e -> assertCharacters(e, "barbar"))
+				.consumeNextWith(e -> assertEndElement(e, "bar"))
+				.consumeNextWith(e -> assertEndElement(e, "pojo"))
+				.consumeNextWith(e -> assertThat(e.isEndDocument()).isTrue())
+				.expectComplete()
+				.verify();
+	}
+
+	@Test
+	void decodeErrorAalto() {
+		Flux<DataBuffer> source = Flux.concat(
+				stringBufferMono("<pojo>"),
+				Flux.error(new RuntimeException()));
+
+		Flux<XMLEvent> events =
+				this.decoder.decode(source, null, null, Collections.emptyMap());
+
+		StepVerifier.create(events)
+				.consumeNextWith(e -> assertThat(e.isStartDocument()).isTrue())
+				.consumeNextWith(e -> assertStartElement(e, "pojo"))
+				.expectError(RuntimeException.class)
+				.verify();
+	}
+
+	@Test
+	void decodeErrorNonAalto() {
+		decoder.useAalto = false;
+
+		Flux<DataBuffer> source = Flux.concat(
+				stringBufferMono("<pojo>"),
+				Flux.error(new RuntimeException()));
+
+		Flux<XMLEvent> events =
+				this.decoder.decode(source, null, null, Collections.emptyMap());
+
+		StepVerifier.create(events)
+				.expectError(RuntimeException.class)
+				.verify();
 	}
 
 	private static void assertStartElement(XMLEvent event, String expectedLocalName) {
-		assertTrue(event.isStartElement());
-		assertEquals(expectedLocalName, event.asStartElement().getName().getLocalPart());
+		assertThat(event.isStartElement()).isTrue();
+		assertThat(event.asStartElement().getName().getLocalPart()).isEqualTo(expectedLocalName);
 	}
 
 	private static void assertEndElement(XMLEvent event, String expectedLocalName) {
-		assertTrue(event + " is no end element", event.isEndElement());
-		assertEquals(expectedLocalName, event.asEndElement().getName().getLocalPart());
+		assertThat(event.isEndElement()).as(event + " is no end element").isTrue();
+		assertThat(event.asEndElement().getName().getLocalPart()).isEqualTo(expectedLocalName);
 	}
 
 	private static void assertCharacters(XMLEvent event, String expectedData) {
-		assertTrue(event.isCharacters());
-		assertEquals(expectedData, event.asCharacters().getData());
+		assertThat(event.isCharacters()).isTrue();
+		assertThat(event.asCharacters().getData()).isEqualTo(expectedData);
+	}
+
+	private DataBuffer stringBuffer(String value) {
+		byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+		DataBuffer buffer = this.bufferFactory.allocateBuffer(bytes.length);
+		buffer.write(bytes);
+		return buffer;
+	}
+
+	private Mono<DataBuffer> stringBufferMono(String value) {
+		return Mono.defer(() -> Mono.just(stringBuffer(value)));
 	}
 
 }

@@ -1,26 +1,18 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.tags.form;
 
 import java.io.IOException;
 import java.io.Writer;
-import java.util.Stack;
-import javax.servlet.jsp.JspException;
-import javax.servlet.jsp.PageContext;
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+import jakarta.servlet.jsp.JspException;
+import jakarta.servlet.jsp.PageContext;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
@@ -44,7 +36,7 @@ public class TagWriter {
 	/**
 	 * Stores {@link TagStateEntry tag state}. Stack model naturally supports tag nesting.
 	 */
-	private final Stack<TagStateEntry> tagState = new Stack<>();
+	private final Deque<TagStateEntry> tagState = new ArrayDeque<>();
 
 
 	/**
@@ -96,11 +88,23 @@ public class TagWriter {
 	}
 
 	/**
+	 * Variant of {@link #writeAttribute(String, String)} for writing empty HTML
+	 * attributes without a value such as {@code required}.
+	 * @since 5.3.14
+	 */
+	public void writeAttribute(String attributeName) throws JspException {
+		if (currentState().isBlockTag()) {
+			throw new IllegalStateException("Cannot write attributes after opening tag is closed.");
+		}
+		this.writer.append(" ").append(attributeName);
+	}
+
+	/**
 	 * Write an HTML attribute if the supplied value is not {@code null}
 	 * or zero length.
 	 * @see #writeAttribute(String, String)
 	 */
-	public void writeOptionalAttributeValue(String attributeName, String attributeValue) throws JspException {
+	public void writeOptionalAttributeValue(String attributeName, @Nullable String attributeValue) throws JspException {
 		if (StringUtils.hasText(attributeValue)) {
 			writeAttribute(attributeName, attributeValue);
 		}
@@ -189,11 +193,11 @@ public class TagWriter {
 	}
 
 	private boolean inTag() {
-		return this.tagState.size() > 0;
+		return !this.tagState.isEmpty();
 	}
 
 	private TagStateEntry currentState() {
-		return this.tagState.peek();
+		return this.tagState.element();
 	}
 
 
@@ -230,9 +234,9 @@ public class TagWriter {
 	 */
 	private static final class SafeWriter {
 
-		private PageContext pageContext;
+		private @Nullable PageContext pageContext;
 
-		private Writer writer;
+		private @Nullable Writer writer;
 
 		public SafeWriter(PageContext pageContext) {
 			this.pageContext = pageContext;
@@ -253,7 +257,9 @@ public class TagWriter {
 		}
 
 		private Writer getWriterToUse() {
-			return (this.pageContext != null ? this.pageContext.getOut() : this.writer);
+			Writer writer = (this.pageContext != null ? this.pageContext.getOut() : this.writer);
+			Assert.state(writer != null, "No Writer available");
+			return writer;
 		}
 	}
 

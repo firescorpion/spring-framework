@@ -1,101 +1,93 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.annotation;
 
 import java.util.ArrayList;
 import java.util.List;
-import javax.annotation.Priority;
 
-import org.junit.Test;
+import jakarta.annotation.Priority;
+import org.junit.jupiter.api.Test;
 
-import static org.hamcrest.CoreMatchers.*;
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Juergen Hoeller
  * @author Oliver Gierke
  */
-public class AnnotationAwareOrderComparatorTests {
+class AnnotationAwareOrderComparatorTests {
 
 	@Test
-	public void instanceVariableIsAnAnnotationAwareOrderComparator() {
-		assertThat(AnnotationAwareOrderComparator.INSTANCE, is(instanceOf(AnnotationAwareOrderComparator.class)));
+	void instanceVariableIsAnAnnotationAwareOrderComparator() {
+		assertThat(AnnotationAwareOrderComparator.INSTANCE).isInstanceOf(AnnotationAwareOrderComparator.class);
 	}
 
 	@Test
-	public void sortInstances() {
+	void sortInstances() {
 		List<Object> list = new ArrayList<>();
 		list.add(new B());
 		list.add(new A());
 		AnnotationAwareOrderComparator.sort(list);
-		assertTrue(list.get(0) instanceof A);
-		assertTrue(list.get(1) instanceof B);
+		assertThat(list).hasExactlyElementsOfTypes(A.class, B.class);
 	}
 
 	@Test
-	public void sortInstancesWithPriority() {
+	void sortInstancesWithPriority() {
 		List<Object> list = new ArrayList<>();
 		list.add(new B2());
 		list.add(new A2());
 		AnnotationAwareOrderComparator.sort(list);
-		assertTrue(list.get(0) instanceof A2);
-		assertTrue(list.get(1) instanceof B2);
+		assertThat(list).hasExactlyElementsOfTypes(A2.class, B2.class);
 	}
 
 	@Test
-	public void sortInstancesWithOrderAndPriority() {
+	void sortInstancesWithOrderAndPriority() {
 		List<Object> list = new ArrayList<>();
 		list.add(new B());
 		list.add(new A2());
 		AnnotationAwareOrderComparator.sort(list);
-		assertTrue(list.get(0) instanceof A2);
-		assertTrue(list.get(1) instanceof B);
+		assertThat(list).hasExactlyElementsOfTypes(A2.class, B.class);
 	}
 
 	@Test
-	public void sortInstancesWithSubclass() {
+	void sortInstancesWithSubclass() {
 		List<Object> list = new ArrayList<>();
 		list.add(new B());
 		list.add(new C());
 		AnnotationAwareOrderComparator.sort(list);
-		assertTrue(list.get(0) instanceof C);
-		assertTrue(list.get(1) instanceof B);
+		assertThat(list).hasExactlyElementsOfTypes(C.class, B.class);
 	}
 
 	@Test
-	public void sortClasses() {
+	void sortClasses() {
 		List<Object> list = new ArrayList<>();
 		list.add(B.class);
 		list.add(A.class);
 		AnnotationAwareOrderComparator.sort(list);
-		assertEquals(A.class, list.get(0));
-		assertEquals(B.class, list.get(1));
+		assertThat(list).containsExactly(A.class, B.class);
 	}
 
 	@Test
-	public void sortClassesWithSubclass() {
+	void sortClassesWithSubclass() {
 		List<Object> list = new ArrayList<>();
 		list.add(B.class);
 		list.add(C.class);
 		AnnotationAwareOrderComparator.sort(list);
-		assertEquals(C.class, list.get(0));
-		assertEquals(B.class, list.get(1));
+		assertThat(list).containsExactly(C.class, B.class);
 	}
 
+	@Test
+	void sortWithNulls() {
+		List<Object> list = new ArrayList<>();
+		list.add(null);
+		list.add(B.class);
+		list.add(null);
+		list.add(A.class);
+		AnnotationAwareOrderComparator.sort(list);
+		assertThat(list).containsExactly(A.class, B.class, null, null);
+	}
 
 	@Order(1)
 	private static class A {

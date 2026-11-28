@@ -1,260 +1,401 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.support;
 
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.DirectFieldAccessor;
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.context.ApplicationContextException;
 import org.springframework.context.Lifecycle;
 import org.springframework.context.LifecycleProcessor;
 import org.springframework.context.SmartLifecycle;
-import org.springframework.tests.Assume;
-import org.springframework.tests.TestGroup;
+import org.springframework.core.testfixture.EnabledForTestGroups;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.springframework.core.testfixture.TestGroup.LONG_RUNNING;
 
 /**
  * @author Mark Fisher
+ * @author Juergen Hoeller
  * @since 3.0
  */
-public class DefaultLifecycleProcessorTests {
+class DefaultLifecycleProcessorTests {
 
 	@Test
-	public void defaultLifecycleProcessorInstance() {
+	void defaultLifecycleProcessorInstance() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		context.refresh();
 		Object lifecycleProcessor = new DirectFieldAccessor(context).getPropertyValue("lifecycleProcessor");
-		assertNotNull(lifecycleProcessor);
-		assertEquals(DefaultLifecycleProcessor.class, lifecycleProcessor.getClass());
+		assertThat(lifecycleProcessor).isNotNull();
+		assertThat(lifecycleProcessor.getClass()).isEqualTo(DefaultLifecycleProcessor.class);
+		context.close();
 	}
 
 	@Test
-	public void customLifecycleProcessorInstance() {
+	void customLifecycleProcessorInstance() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		BeanDefinition beanDefinition = new RootBeanDefinition(DefaultLifecycleProcessor.class);
 		beanDefinition.getPropertyValues().addPropertyValue("timeoutPerShutdownPhase", 1000);
-		StaticApplicationContext context = new StaticApplicationContext();
-		context.registerBeanDefinition("lifecycleProcessor", beanDefinition);
+		context.registerBeanDefinition(StaticApplicationContext.LIFECYCLE_PROCESSOR_BEAN_NAME, beanDefinition);
+
 		context.refresh();
 		LifecycleProcessor bean = context.getBean("lifecycleProcessor", LifecycleProcessor.class);
 		Object contextLifecycleProcessor = new DirectFieldAccessor(context).getPropertyValue("lifecycleProcessor");
-		assertNotNull(contextLifecycleProcessor);
-		assertSame(bean, contextLifecycleProcessor);
-		assertEquals(1000L, new DirectFieldAccessor(contextLifecycleProcessor).getPropertyValue(
-				"timeoutPerShutdownPhase"));
+		assertThat(contextLifecycleProcessor).isNotNull();
+		assertThat(contextLifecycleProcessor).isSameAs(bean);
+		assertThat(new DirectFieldAccessor(contextLifecycleProcessor).getPropertyValue("timeoutPerShutdownPhase"))
+				.isEqualTo(1000L);
+		context.close();
 	}
 
 	@Test
-	public void singleSmartLifecycleAutoStartup() throws Exception {
+	void singleSmartLifecycleAutoStartup() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> startedBeans = new CopyOnWriteArrayList<>();
 		TestSmartLifecycleBean bean = TestSmartLifecycleBean.forStartupTests(1, startedBeans);
 		bean.setAutoStartup(true);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("bean", bean);
-		assertFalse(bean.isRunning());
+
+		assertThat(bean.isRunning()).isFalse();
 		context.refresh();
-		assertTrue(bean.isRunning());
+		assertThat(bean.isRunning()).isTrue();
 		context.stop();
-		assertFalse(bean.isRunning());
-		assertEquals(1, startedBeans.size());
+		assertThat(bean.isRunning()).isFalse();
+		assertThat(startedBeans).hasSize(1);
+		context.close();
 	}
 
 	@Test
-	public void singleSmartLifecycleAutoStartupWithLazyInit() throws Exception {
+	void singleSmartLifecycleAutoStartupWithLazyInit() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		RootBeanDefinition bd = new RootBeanDefinition(DummySmartLifecycleBean.class);
 		bd.setLazyInit(true);
 		context.registerBeanDefinition("bean", bd);
 		context.refresh();
 		DummySmartLifecycleBean bean = context.getBean("bean", DummySmartLifecycleBean.class);
-		assertTrue(bean.isRunning());
+		assertThat(bean.isRunning()).isTrue();
 		context.stop();
-		assertFalse(bean.isRunning());
+		assertThat(bean.isRunning()).isFalse();
+		context.close();
 	}
 
 	@Test
-	public void singleSmartLifecycleAutoStartupWithLazyInitFactoryBean() throws Exception {
+	void singleSmartLifecycleAutoStartupWithLazyInitFactoryBean() {
 		StaticApplicationContext context = new StaticApplicationContext();
 		RootBeanDefinition bd = new RootBeanDefinition(DummySmartLifecycleFactoryBean.class);
 		bd.setLazyInit(true);
 		context.registerBeanDefinition("bean", bd);
 		context.refresh();
 		DummySmartLifecycleFactoryBean bean = context.getBean("&bean", DummySmartLifecycleFactoryBean.class);
-		assertTrue(bean.isRunning());
+		assertThat(bean.isRunning()).isTrue();
 		context.stop();
-		assertFalse(bean.isRunning());
+		assertThat(bean.isRunning()).isFalse();
+		context.close();
 	}
 
 	@Test
-	public void singleSmartLifecycleWithoutAutoStartup() throws Exception {
+	void singleSmartLifecycleAutoStartupWithFailingLifecycleBean() {
+		StaticApplicationContext context = new StaticApplicationContext();
+		CopyOnWriteArrayList<Lifecycle> startedBeans = new CopyOnWriteArrayList<>();
+		TestSmartLifecycleBean bean = TestSmartLifecycleBean.forStartupTests(1, startedBeans);
+		bean.setAutoStartup(true);
+		context.getBeanFactory().registerSingleton("bean", bean);
+		context.registerSingleton("failingBean", FailingLifecycleBean.class);
+
+		assertThat(bean.isRunning()).isFalse();
+		assertThatExceptionOfType(ApplicationContextException.class)
+				.isThrownBy(context::refresh).withCauseInstanceOf(IllegalStateException.class);
+		assertThat(bean.isRunning()).isFalse();
+		assertThat(startedBeans).hasSize(1);
+		context.close();
+	}
+
+	@Test
+	void singleSmartLifecycleWithoutAutoStartup() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> startedBeans = new CopyOnWriteArrayList<>();
 		TestSmartLifecycleBean bean = TestSmartLifecycleBean.forStartupTests(1, startedBeans);
 		bean.setAutoStartup(false);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("bean", bean);
-		assertFalse(bean.isRunning());
+
+		assertThat(bean.isRunning()).isFalse();
 		context.refresh();
-		assertFalse(bean.isRunning());
-		assertEquals(0, startedBeans.size());
+		assertThat(bean.isRunning()).isFalse();
+		assertThat(startedBeans).isEmpty();
 		context.start();
-		assertTrue(bean.isRunning());
-		assertEquals(1, startedBeans.size());
+		assertThat(bean.isRunning()).isTrue();
+		assertThat(startedBeans).hasSize(1);
 		context.stop();
+		context.close();
 	}
 
 	@Test
-	public void singleSmartLifecycleAutoStartupWithNonAutoStartupDependency() throws Exception {
+	void singleSmartLifecycleAutoStartupWithNonAutoStartupDependency() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> startedBeans = new CopyOnWriteArrayList<>();
 		TestSmartLifecycleBean bean = TestSmartLifecycleBean.forStartupTests(1, startedBeans);
 		bean.setAutoStartup(true);
 		TestSmartLifecycleBean dependency = TestSmartLifecycleBean.forStartupTests(1, startedBeans);
 		dependency.setAutoStartup(false);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("bean", bean);
 		context.getBeanFactory().registerSingleton("dependency", dependency);
 		context.getBeanFactory().registerDependentBean("dependency", "bean");
-		assertFalse(bean.isRunning());
-		assertFalse(dependency.isRunning());
+
+		assertThat(bean.isRunning()).isFalse();
+		assertThat(dependency.isRunning()).isFalse();
 		context.refresh();
-		assertTrue(bean.isRunning());
-		assertFalse(dependency.isRunning());
+		assertThat(bean.isRunning()).isTrue();
+		assertThat(dependency.isRunning()).isFalse();
 		context.stop();
-		assertFalse(bean.isRunning());
-		assertFalse(dependency.isRunning());
-		assertEquals(1, startedBeans.size());
+		assertThat(bean.isRunning()).isFalse();
+		assertThat(dependency.isRunning()).isFalse();
+		assertThat(startedBeans).hasSize(1);
+		context.close();
 	}
 
 	@Test
-	public void smartLifecycleGroupStartup() throws Exception {
+	void singleSmartLifecycleAutoStartupWithBootstrapExecutor() {
+		StaticApplicationContext context = new StaticApplicationContext();
+		BeanDefinition beanDefinition = new RootBeanDefinition(DefaultLifecycleProcessor.class);
+		beanDefinition.getPropertyValues().addPropertyValue("concurrentStartupForPhases", Map.of(1, 1000));
+		context.registerBeanDefinition(StaticApplicationContext.LIFECYCLE_PROCESSOR_BEAN_NAME, beanDefinition);
+		context.registerSingleton(StaticApplicationContext.BOOTSTRAP_EXECUTOR_BEAN_NAME, ThreadPoolTaskExecutor.class);
+
+		CopyOnWriteArrayList<Lifecycle> startedBeans = new CopyOnWriteArrayList<>();
+		TestSmartLifecycleBean bean = TestSmartLifecycleBean.forStartupTests(1, startedBeans);
+		bean.setAutoStartup(true);
+		context.getBeanFactory().registerSingleton("bean", bean);
+		assertThat(bean.isRunning()).isFalse();
+		context.refresh();
+		assertThat(bean.isRunning()).isTrue();
+		context.stop();
+		assertThat(bean.isRunning()).isFalse();
+		assertThat(startedBeans).hasSize(1);
+		context.close();
+	}
+
+	@Test
+	void smartLifecycleGroupStartup() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> startedBeans = new CopyOnWriteArrayList<>();
 		TestSmartLifecycleBean beanMin = TestSmartLifecycleBean.forStartupTests(Integer.MIN_VALUE, startedBeans);
 		TestSmartLifecycleBean bean1 = TestSmartLifecycleBean.forStartupTests(1, startedBeans);
 		TestSmartLifecycleBean bean2 = TestSmartLifecycleBean.forStartupTests(2, startedBeans);
 		TestSmartLifecycleBean bean3 = TestSmartLifecycleBean.forStartupTests(3, startedBeans);
 		TestSmartLifecycleBean beanMax = TestSmartLifecycleBean.forStartupTests(Integer.MAX_VALUE, startedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("bean3", bean3);
 		context.getBeanFactory().registerSingleton("beanMin", beanMin);
 		context.getBeanFactory().registerSingleton("bean2", bean2);
 		context.getBeanFactory().registerSingleton("beanMax", beanMax);
 		context.getBeanFactory().registerSingleton("bean1", bean1);
-		assertFalse(beanMin.isRunning());
-		assertFalse(bean1.isRunning());
-		assertFalse(bean2.isRunning());
-		assertFalse(bean3.isRunning());
-		assertFalse(beanMax.isRunning());
+
+		assertThat(beanMin.isRunning()).isFalse();
+		assertThat(bean1.isRunning()).isFalse();
+		assertThat(bean2.isRunning()).isFalse();
+		assertThat(bean3.isRunning()).isFalse();
+		assertThat(beanMax.isRunning()).isFalse();
 		context.refresh();
-		assertTrue(beanMin.isRunning());
-		assertTrue(bean1.isRunning());
-		assertTrue(bean2.isRunning());
-		assertTrue(bean3.isRunning());
-		assertTrue(beanMax.isRunning());
+		assertThat(beanMin.isRunning()).isTrue();
+		assertThat(bean1.isRunning()).isTrue();
+		assertThat(bean2.isRunning()).isTrue();
+		assertThat(bean3.isRunning()).isTrue();
+		assertThat(beanMax.isRunning()).isTrue();
 		context.stop();
-		assertEquals(5, startedBeans.size());
-		assertEquals(Integer.MIN_VALUE, getPhase(startedBeans.get(0)));
-		assertEquals(1, getPhase(startedBeans.get(1)));
-		assertEquals(2, getPhase(startedBeans.get(2)));
-		assertEquals(3, getPhase(startedBeans.get(3)));
-		assertEquals(Integer.MAX_VALUE, getPhase(startedBeans.get(4)));
+		assertThat(startedBeans).satisfiesExactly(hasPhase(Integer.MIN_VALUE),hasPhase(1),
+				hasPhase(2), hasPhase(3), hasPhase(Integer.MAX_VALUE));
+		context.close();
 	}
 
 	@Test
-	public void contextRefreshThenStartWithMixedBeans() throws Exception {
+	void contextRefreshThenStartWithMixedBeans() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> startedBeans = new CopyOnWriteArrayList<>();
 		TestLifecycleBean simpleBean1 = TestLifecycleBean.forStartupTests(startedBeans);
 		TestLifecycleBean simpleBean2 = TestLifecycleBean.forStartupTests(startedBeans);
 		TestSmartLifecycleBean smartBean1 = TestSmartLifecycleBean.forStartupTests(5, startedBeans);
 		TestSmartLifecycleBean smartBean2 = TestSmartLifecycleBean.forStartupTests(-3, startedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("simpleBean1", simpleBean1);
 		context.getBeanFactory().registerSingleton("smartBean1", smartBean1);
 		context.getBeanFactory().registerSingleton("simpleBean2", simpleBean2);
 		context.getBeanFactory().registerSingleton("smartBean2", smartBean2);
-		assertFalse(simpleBean1.isRunning());
-		assertFalse(simpleBean2.isRunning());
-		assertFalse(smartBean1.isRunning());
-		assertFalse(smartBean2.isRunning());
+
+		assertThat(simpleBean1.isRunning()).isFalse();
+		assertThat(simpleBean2.isRunning()).isFalse();
+		assertThat(smartBean1.isRunning()).isFalse();
+		assertThat(smartBean2.isRunning()).isFalse();
 		context.refresh();
-		assertTrue(smartBean1.isRunning());
-		assertTrue(smartBean2.isRunning());
-		assertFalse(simpleBean1.isRunning());
-		assertFalse(simpleBean2.isRunning());
-		assertEquals(2, startedBeans.size());
-		assertEquals(-3, getPhase(startedBeans.get(0)));
-		assertEquals(5, getPhase(startedBeans.get(1)));
+		assertThat(smartBean1.isRunning()).isTrue();
+		assertThat(smartBean2.isRunning()).isTrue();
+		assertThat(simpleBean1.isRunning()).isFalse();
+		assertThat(simpleBean2.isRunning()).isFalse();
+		assertThat(startedBeans).satisfiesExactly(hasPhase(-3), hasPhase(5));
 		context.start();
-		assertTrue(smartBean1.isRunning());
-		assertTrue(smartBean2.isRunning());
-		assertTrue(simpleBean1.isRunning());
-		assertTrue(simpleBean2.isRunning());
-		assertEquals(4, startedBeans.size());
-		assertEquals(0, getPhase(startedBeans.get(2)));
-		assertEquals(0, getPhase(startedBeans.get(3)));
+		assertThat(smartBean1.isRunning()).isTrue();
+		assertThat(smartBean2.isRunning()).isTrue();
+		assertThat(simpleBean1.isRunning()).isTrue();
+		assertThat(simpleBean2.isRunning()).isTrue();
+		assertThat(startedBeans).satisfiesExactly(hasPhase(-3), hasPhase(5), hasPhase(0), hasPhase(0));
+		context.close();
 	}
 
 	@Test
-	public void contextRefreshThenStopAndRestartWithMixedBeans() throws Exception {
+	void contextRefreshThenStopAndRestartWithMixedBeans() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> startedBeans = new CopyOnWriteArrayList<>();
 		TestLifecycleBean simpleBean1 = TestLifecycleBean.forStartupTests(startedBeans);
 		TestLifecycleBean simpleBean2 = TestLifecycleBean.forStartupTests(startedBeans);
 		TestSmartLifecycleBean smartBean1 = TestSmartLifecycleBean.forStartupTests(5, startedBeans);
 		TestSmartLifecycleBean smartBean2 = TestSmartLifecycleBean.forStartupTests(-3, startedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("simpleBean1", simpleBean1);
 		context.getBeanFactory().registerSingleton("smartBean1", smartBean1);
 		context.getBeanFactory().registerSingleton("simpleBean2", simpleBean2);
 		context.getBeanFactory().registerSingleton("smartBean2", smartBean2);
-		assertFalse(simpleBean1.isRunning());
-		assertFalse(simpleBean2.isRunning());
-		assertFalse(smartBean1.isRunning());
-		assertFalse(smartBean2.isRunning());
+
+		assertThat(simpleBean1.isRunning()).isFalse();
+		assertThat(simpleBean2.isRunning()).isFalse();
+		assertThat(smartBean1.isRunning()).isFalse();
+		assertThat(smartBean2.isRunning()).isFalse();
 		context.refresh();
-		assertTrue(smartBean1.isRunning());
-		assertTrue(smartBean2.isRunning());
-		assertFalse(simpleBean1.isRunning());
-		assertFalse(simpleBean2.isRunning());
-		assertEquals(2, startedBeans.size());
-		assertEquals(-3, getPhase(startedBeans.get(0)));
-		assertEquals(5, getPhase(startedBeans.get(1)));
+		assertThat(smartBean1.isRunning()).isTrue();
+		assertThat(smartBean2.isRunning()).isTrue();
+		assertThat(simpleBean1.isRunning()).isFalse();
+		assertThat(simpleBean2.isRunning()).isFalse();
+		assertThat(startedBeans).satisfiesExactly(hasPhase(-3), hasPhase(5));
 		context.stop();
-		assertFalse(simpleBean1.isRunning());
-		assertFalse(simpleBean2.isRunning());
-		assertFalse(smartBean1.isRunning());
-		assertFalse(smartBean2.isRunning());
+		assertThat(simpleBean1.isRunning()).isFalse();
+		assertThat(simpleBean2.isRunning()).isFalse();
+		assertThat(smartBean1.isRunning()).isFalse();
+		assertThat(smartBean2.isRunning()).isFalse();
 		context.start();
-		assertTrue(smartBean1.isRunning());
-		assertTrue(smartBean2.isRunning());
-		assertTrue(simpleBean1.isRunning());
-		assertTrue(simpleBean2.isRunning());
-		assertEquals(6, startedBeans.size());
-		assertEquals(-3, getPhase(startedBeans.get(2)));
-		assertEquals(0, getPhase(startedBeans.get(3)));
-		assertEquals(0, getPhase(startedBeans.get(4)));
-		assertEquals(5, getPhase(startedBeans.get(5)));
+		assertThat(smartBean1.isRunning()).isTrue();
+		assertThat(smartBean2.isRunning()).isTrue();
+		assertThat(simpleBean1.isRunning()).isTrue();
+		assertThat(simpleBean2.isRunning()).isTrue();
+		assertThat(startedBeans).satisfiesExactly(hasPhase(-3), hasPhase(5),
+				hasPhase(-3), hasPhase(0), hasPhase(0), hasPhase(5));
+		context.close();
 	}
 
 	@Test
-	public void smartLifecycleGroupShutdown() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
+	void contextRefreshThenStopForRestartWithMixedBeans() {
+		StaticApplicationContext context = new StaticApplicationContext();
+		CopyOnWriteArrayList<Lifecycle> startedBeans = new CopyOnWriteArrayList<>();
+		TestLifecycleBean simpleBean1 = TestLifecycleBean.forStartupTests(startedBeans);
+		TestLifecycleBean simpleBean2 = TestLifecycleBean.forStartupTests(startedBeans);
+		TestSmartLifecycleBean smartBean1 = TestSmartLifecycleBean.forStartupTests(5, startedBeans);
+		TestSmartLifecycleBean smartBean2 = TestSmartLifecycleBean.forStartupTests(-3, startedBeans);
+		context.getBeanFactory().registerSingleton("simpleBean1", simpleBean1);
+		context.getBeanFactory().registerSingleton("smartBean1", smartBean1);
+		context.getBeanFactory().registerSingleton("simpleBean2", simpleBean2);
+		context.getBeanFactory().registerSingleton("smartBean2", smartBean2);
 
+		assertThat(simpleBean1.isRunning()).isFalse();
+		assertThat(simpleBean2.isRunning()).isFalse();
+		assertThat(smartBean1.isRunning()).isFalse();
+		assertThat(smartBean2.isRunning()).isFalse();
+		context.refresh();
+		DefaultLifecycleProcessor lifecycleProcessor = (DefaultLifecycleProcessor)
+				new DirectFieldAccessor(context).getPropertyValue("lifecycleProcessor");
+		assertThat(smartBean1.isRunning()).isTrue();
+		assertThat(smartBean2.isRunning()).isTrue();
+		assertThat(simpleBean1.isRunning()).isFalse();
+		assertThat(simpleBean2.isRunning()).isFalse();
+		smartBean2.stop();
+		simpleBean1.start();
+		assertThat(startedBeans).satisfiesExactly(hasPhase(-3), hasPhase(5), hasPhase(0));
+		lifecycleProcessor.stopForRestart();
+		assertThat(simpleBean1.isRunning()).isFalse();
+		assertThat(simpleBean2.isRunning()).isFalse();
+		assertThat(smartBean1.isRunning()).isFalse();
+		assertThat(smartBean2.isRunning()).isFalse();
+		lifecycleProcessor.restartAfterStop();
+		assertThat(smartBean1.isRunning()).isTrue();
+		assertThat(smartBean2.isRunning()).isFalse();
+		assertThat(simpleBean1.isRunning()).isTrue();
+		assertThat(simpleBean2.isRunning()).isFalse();
+		assertThat(startedBeans).satisfiesExactly(hasPhase(-3), hasPhase(5),
+				hasPhase(0), hasPhase(0), hasPhase(5));
+		context.start();
+		assertThat(smartBean1.isRunning()).isTrue();
+		assertThat(smartBean2.isRunning()).isTrue();
+		assertThat(simpleBean1.isRunning()).isTrue();
+		assertThat(simpleBean2.isRunning()).isTrue();
+		assertThat(startedBeans).satisfiesExactly(hasPhase(-3), hasPhase(5),
+				hasPhase(0), hasPhase(0), hasPhase(5), hasPhase(-3), hasPhase(0));
+		context.close();
+	}
+
+	@Test
+	void contextRefreshThenRestartWithMixedBeans() {
+		StaticApplicationContext context = new StaticApplicationContext();
+		CopyOnWriteArrayList<Lifecycle> stoppedBeans = new CopyOnWriteArrayList<>();
+		TestSmartLifecycleBean smartBean1 = TestSmartLifecycleBean.forShutdownTests(5, 0, stoppedBeans);
+		TestSmartLifecycleBean smartBean2 = TestSmartLifecycleBean.forShutdownTests(-3, 0, stoppedBeans);
+		smartBean2.setAutoStartup(false);
+		smartBean2.setPauseable(false);
+		context.getBeanFactory().registerSingleton("smartBean1", smartBean1);
+		context.getBeanFactory().registerSingleton("smartBean2", smartBean2);
+
+		assertThat(smartBean1.isRunning()).isFalse();
+		assertThat(smartBean2.isRunning()).isFalse();
+		context.refresh();
+		assertThat(smartBean1.isRunning()).isTrue();
+		assertThat(smartBean2.isRunning()).isFalse();
+		assertThat(smartBean1.paused).isFalse();
+		assertThat(smartBean2.paused).isFalse();
+		assertThat(smartBean1.restarted).isFalse();
+		assertThat(smartBean2.restarted).isFalse();
+		context.restart();
+		assertThat(stoppedBeans).containsExactly(smartBean1);
+		assertThat(smartBean1.isRunning()).isTrue();
+		assertThat(smartBean2.isRunning()).isFalse();
+		assertThat(smartBean1.paused).isTrue();
+		assertThat(smartBean2.paused).isFalse();
+		assertThat(smartBean1.restarted).isTrue();
+		assertThat(smartBean2.restarted).isFalse();
+		smartBean1.stop();
+		assertThat(stoppedBeans).containsExactly(smartBean1, smartBean1);
+		assertThat(smartBean1.isRunning()).isFalse();
+		assertThat(smartBean2.isRunning()).isFalse();
+		context.restart();
+		assertThat(stoppedBeans).containsExactly(smartBean1, smartBean1);
+		assertThat(smartBean1.isRunning()).isTrue();
+		assertThat(smartBean2.isRunning()).isFalse();
+		context.pause();
+		assertThat(stoppedBeans).containsExactly(smartBean1, smartBean1, smartBean1);
+		assertThat(smartBean1.isRunning()).isFalse();
+		assertThat(smartBean2.isRunning()).isFalse();
+		context.restart();
+		assertThat(stoppedBeans).containsExactly(smartBean1, smartBean1, smartBean1);
+		assertThat(smartBean1.isRunning()).isTrue();
+		assertThat(smartBean2.isRunning()).isFalse();
+		context.start();
+		assertThat(smartBean1.isRunning()).isTrue();
+		assertThat(smartBean2.isRunning()).isTrue();
+		context.pause();
+		assertThat(stoppedBeans).containsExactly(smartBean1, smartBean1, smartBean1, smartBean1);
+		assertThat(smartBean1.isRunning()).isFalse();
+		assertThat(smartBean2.isRunning()).isTrue();
+		context.close();
+		assertThat(stoppedBeans).containsExactly(smartBean1, smartBean1, smartBean1, smartBean1, smartBean2);
+	}
+
+	@Test
+	@EnabledForTestGroups(LONG_RUNNING)
+	void smartLifecycleGroupShutdown() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> stoppedBeans = new CopyOnWriteArrayList<>();
 		TestSmartLifecycleBean bean1 = TestSmartLifecycleBean.forShutdownTests(1, 300, stoppedBeans);
 		TestSmartLifecycleBean bean2 = TestSmartLifecycleBean.forShutdownTests(3, 100, stoppedBeans);
@@ -263,7 +404,6 @@ public class DefaultLifecycleProcessorTests {
 		TestSmartLifecycleBean bean5 = TestSmartLifecycleBean.forShutdownTests(2, 700, stoppedBeans);
 		TestSmartLifecycleBean bean6 = TestSmartLifecycleBean.forShutdownTests(Integer.MAX_VALUE, 200, stoppedBeans);
 		TestSmartLifecycleBean bean7 = TestSmartLifecycleBean.forShutdownTests(3, 200, stoppedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("bean1", bean1);
 		context.getBeanFactory().registerSingleton("bean2", bean2);
 		context.getBeanFactory().registerSingleton("bean3", bean3);
@@ -271,51 +411,50 @@ public class DefaultLifecycleProcessorTests {
 		context.getBeanFactory().registerSingleton("bean5", bean5);
 		context.getBeanFactory().registerSingleton("bean6", bean6);
 		context.getBeanFactory().registerSingleton("bean7", bean7);
+
 		context.refresh();
 		context.stop();
-		assertEquals(Integer.MAX_VALUE, getPhase(stoppedBeans.get(0)));
-		assertEquals(3, getPhase(stoppedBeans.get(1)));
-		assertEquals(3, getPhase(stoppedBeans.get(2)));
-		assertEquals(2, getPhase(stoppedBeans.get(3)));
-		assertEquals(2, getPhase(stoppedBeans.get(4)));
-		assertEquals(1, getPhase(stoppedBeans.get(5)));
-		assertEquals(1, getPhase(stoppedBeans.get(6)));
+		assertThat(stoppedBeans).satisfiesExactly(hasPhase(Integer.MAX_VALUE), hasPhase(3),
+				hasPhase(3), hasPhase(2), hasPhase(2), hasPhase(1), hasPhase(1));
+		context.close();
 	}
 
 	@Test
-	public void singleSmartLifecycleShutdown() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
-
+	@EnabledForTestGroups(LONG_RUNNING)
+	void singleSmartLifecycleShutdown() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> stoppedBeans = new CopyOnWriteArrayList<>();
 		TestSmartLifecycleBean bean = TestSmartLifecycleBean.forShutdownTests(99, 300, stoppedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("bean", bean);
 		context.refresh();
-		assertTrue(bean.isRunning());
+
+		assertThat(bean.isRunning()).isTrue();
 		context.stop();
-		assertEquals(1, stoppedBeans.size());
-		assertFalse(bean.isRunning());
-		assertEquals(bean, stoppedBeans.get(0));
+		assertThat(bean.isRunning()).isFalse();
+		assertThat(stoppedBeans).containsExactly(bean);
+		context.close();
 	}
 
 	@Test
-	public void singleLifecycleShutdown() throws Exception {
+	void singleLifecycleShutdown() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> stoppedBeans = new CopyOnWriteArrayList<>();
 		Lifecycle bean = new TestLifecycleBean(null, stoppedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("bean", bean);
+
 		context.refresh();
-		assertFalse(bean.isRunning());
+		assertThat(bean.isRunning()).isFalse();
 		bean.start();
-		assertTrue(bean.isRunning());
+		assertThat(bean.isRunning()).isTrue();
 		context.stop();
-		assertEquals(1, stoppedBeans.size());
-		assertFalse(bean.isRunning());
-		assertEquals(bean, stoppedBeans.get(0));
+		assertThat(bean.isRunning()).isFalse();
+		assertThat(stoppedBeans).singleElement().isEqualTo(bean);
+		context.close();
 	}
 
 	@Test
-	public void mixedShutdown() throws Exception {
+	void mixedShutdown() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> stoppedBeans = new CopyOnWriteArrayList<>();
 		Lifecycle bean1 = TestLifecycleBean.forShutdownTests(stoppedBeans);
 		Lifecycle bean2 = TestSmartLifecycleBean.forShutdownTests(500, 200, stoppedBeans);
@@ -324,7 +463,6 @@ public class DefaultLifecycleProcessorTests {
 		Lifecycle bean5 = TestSmartLifecycleBean.forShutdownTests(1, 200, stoppedBeans);
 		Lifecycle bean6 = TestSmartLifecycleBean.forShutdownTests(-1, 100, stoppedBeans);
 		Lifecycle bean7 = TestSmartLifecycleBean.forShutdownTests(Integer.MIN_VALUE, 300, stoppedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("bean1", bean1);
 		context.getBeanFactory().registerSingleton("bean2", bean2);
 		context.getBeanFactory().registerSingleton("bean3", bean3);
@@ -332,68 +470,64 @@ public class DefaultLifecycleProcessorTests {
 		context.getBeanFactory().registerSingleton("bean5", bean5);
 		context.getBeanFactory().registerSingleton("bean6", bean6);
 		context.getBeanFactory().registerSingleton("bean7", bean7);
+
 		context.refresh();
-		assertTrue(bean2.isRunning());
-		assertTrue(bean3.isRunning());
-		assertTrue(bean5.isRunning());
-		assertTrue(bean6.isRunning());
-		assertTrue(bean7.isRunning());
-		assertFalse(bean1.isRunning());
-		assertFalse(bean4.isRunning());
+		assertThat(bean2.isRunning()).isTrue();
+		assertThat(bean3.isRunning()).isTrue();
+		assertThat(bean5.isRunning()).isTrue();
+		assertThat(bean6.isRunning()).isTrue();
+		assertThat(bean7.isRunning()).isTrue();
+		assertThat(bean1.isRunning()).isFalse();
+		assertThat(bean4.isRunning()).isFalse();
 		bean1.start();
 		bean4.start();
-		assertTrue(bean1.isRunning());
-		assertTrue(bean4.isRunning());
+		assertThat(bean1.isRunning()).isTrue();
+		assertThat(bean4.isRunning()).isTrue();
 		context.stop();
-		assertFalse(bean1.isRunning());
-		assertFalse(bean2.isRunning());
-		assertFalse(bean3.isRunning());
-		assertFalse(bean4.isRunning());
-		assertFalse(bean5.isRunning());
-		assertFalse(bean6.isRunning());
-		assertFalse(bean7.isRunning());
-		assertEquals(7, stoppedBeans.size());
-		assertEquals(Integer.MAX_VALUE, getPhase(stoppedBeans.get(0)));
-		assertEquals(500, getPhase(stoppedBeans.get(1)));
-		assertEquals(1, getPhase(stoppedBeans.get(2)));
-		assertEquals(0, getPhase(stoppedBeans.get(3)));
-		assertEquals(0, getPhase(stoppedBeans.get(4)));
-		assertEquals(-1, getPhase(stoppedBeans.get(5)));
-		assertEquals(Integer.MIN_VALUE, getPhase(stoppedBeans.get(6)));
+		assertThat(bean1.isRunning()).isFalse();
+		assertThat(bean2.isRunning()).isFalse();
+		assertThat(bean3.isRunning()).isFalse();
+		assertThat(bean4.isRunning()).isFalse();
+		assertThat(bean5.isRunning()).isFalse();
+		assertThat(bean6.isRunning()).isFalse();
+		assertThat(bean7.isRunning()).isFalse();
+		assertThat(stoppedBeans).satisfiesExactly(hasPhase(Integer.MAX_VALUE), hasPhase(500),
+				hasPhase(1), hasPhase(0), hasPhase(0), hasPhase(-1), hasPhase(Integer.MIN_VALUE));
+		context.close();
 	}
 
 	@Test
-	public void dependencyStartedFirstEvenIfItsPhaseIsHigher() throws Exception {
+	void dependencyStartedFirstEvenIfItsPhaseIsHigher() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> startedBeans = new CopyOnWriteArrayList<>();
 		TestSmartLifecycleBean beanMin = TestSmartLifecycleBean.forStartupTests(Integer.MIN_VALUE, startedBeans);
 		TestSmartLifecycleBean bean2 = TestSmartLifecycleBean.forStartupTests(2, startedBeans);
 		TestSmartLifecycleBean bean99 = TestSmartLifecycleBean.forStartupTests(99, startedBeans);
 		TestSmartLifecycleBean beanMax = TestSmartLifecycleBean.forStartupTests(Integer.MAX_VALUE, startedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("beanMin", beanMin);
 		context.getBeanFactory().registerSingleton("bean2", bean2);
 		context.getBeanFactory().registerSingleton("bean99", bean99);
 		context.getBeanFactory().registerSingleton("beanMax", beanMax);
 		context.getBeanFactory().registerDependentBean("bean99", "bean2");
+
 		context.refresh();
-		assertTrue(beanMin.isRunning());
-		assertTrue(bean2.isRunning());
-		assertTrue(bean99.isRunning());
-		assertTrue(beanMax.isRunning());
-		assertEquals(4, startedBeans.size());
-		assertEquals(Integer.MIN_VALUE, getPhase(startedBeans.get(0)));
-		assertEquals(99, getPhase(startedBeans.get(1)));
-		assertEquals(bean99, startedBeans.get(1));
-		assertEquals(2, getPhase(startedBeans.get(2)));
-		assertEquals(bean2, startedBeans.get(2));
-		assertEquals(Integer.MAX_VALUE, getPhase(startedBeans.get(3)));
+		assertThat(beanMin.isRunning()).isTrue();
+		assertThat(bean2.isRunning()).isTrue();
+		assertThat(bean99.isRunning()).isTrue();
+		assertThat(beanMax.isRunning()).isTrue();
+		assertThat(startedBeans).satisfiesExactly(
+				hasPhase(Integer.MIN_VALUE),
+				one -> assertThat(one).isEqualTo(bean99).satisfies(hasPhase(99)),
+				two -> assertThat(two).isEqualTo(bean2).satisfies(hasPhase(2)),
+				hasPhase(Integer.MAX_VALUE));
 		context.stop();
+		context.close();
 	}
 
 	@Test
-	public void dependentShutdownFirstEvenIfItsPhaseIsLower() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
-
+	@EnabledForTestGroups(LONG_RUNNING)
+	void dependentShutdownFirstEvenIfItsPhaseIsLower() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> stoppedBeans = new CopyOnWriteArrayList<>();
 		TestSmartLifecycleBean beanMin = TestSmartLifecycleBean.forShutdownTests(Integer.MIN_VALUE, 100, stoppedBeans);
 		TestSmartLifecycleBean bean1 = TestSmartLifecycleBean.forShutdownTests(1, 200, stoppedBeans);
@@ -401,7 +535,6 @@ public class DefaultLifecycleProcessorTests {
 		TestSmartLifecycleBean bean2 = TestSmartLifecycleBean.forShutdownTests(2, 300, stoppedBeans);
 		TestSmartLifecycleBean bean7 = TestSmartLifecycleBean.forShutdownTests(7, 400, stoppedBeans);
 		TestSmartLifecycleBean beanMax = TestSmartLifecycleBean.forShutdownTests(Integer.MAX_VALUE, 400, stoppedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("beanMin", beanMin);
 		context.getBeanFactory().registerSingleton("bean1", bean1);
 		context.getBeanFactory().registerSingleton("bean2", bean2);
@@ -409,65 +542,62 @@ public class DefaultLifecycleProcessorTests {
 		context.getBeanFactory().registerSingleton("bean99", bean99);
 		context.getBeanFactory().registerSingleton("beanMax", beanMax);
 		context.getBeanFactory().registerDependentBean("bean99", "bean2");
+
 		context.refresh();
-		assertTrue(beanMin.isRunning());
-		assertTrue(bean1.isRunning());
-		assertTrue(bean2.isRunning());
-		assertTrue(bean7.isRunning());
-		assertTrue(bean99.isRunning());
-		assertTrue(beanMax.isRunning());
+		assertThat(beanMin.isRunning()).isTrue();
+		assertThat(bean1.isRunning()).isTrue();
+		assertThat(bean2.isRunning()).isTrue();
+		assertThat(bean7.isRunning()).isTrue();
+		assertThat(bean99.isRunning()).isTrue();
+		assertThat(beanMax.isRunning()).isTrue();
 		context.stop();
-		assertFalse(beanMin.isRunning());
-		assertFalse(bean1.isRunning());
-		assertFalse(bean2.isRunning());
-		assertFalse(bean7.isRunning());
-		assertFalse(bean99.isRunning());
-		assertFalse(beanMax.isRunning());
-		assertEquals(6, stoppedBeans.size());
-		assertEquals(Integer.MAX_VALUE, getPhase(stoppedBeans.get(0)));
-		assertEquals(2, getPhase(stoppedBeans.get(1)));
-		assertEquals(bean2, stoppedBeans.get(1));
-		assertEquals(99, getPhase(stoppedBeans.get(2)));
-		assertEquals(bean99, stoppedBeans.get(2));
-		assertEquals(7, getPhase(stoppedBeans.get(3)));
-		assertEquals(1, getPhase(stoppedBeans.get(4)));
-		assertEquals(Integer.MIN_VALUE, getPhase(stoppedBeans.get(5)));
+		assertThat(beanMin.isRunning()).isFalse();
+		assertThat(bean1.isRunning()).isFalse();
+		assertThat(bean2.isRunning()).isFalse();
+		assertThat(bean7.isRunning()).isFalse();
+		assertThat(bean99.isRunning()).isFalse();
+		assertThat(beanMax.isRunning()).isFalse();
+		assertThat(stoppedBeans).hasSize(6);
+		assertThat(stoppedBeans).satisfiesExactly(
+				hasPhase(Integer.MAX_VALUE),
+				one -> assertThat(one).isEqualTo(bean2).satisfies(hasPhase(2)),
+				two -> assertThat(two).isEqualTo(bean99).satisfies(hasPhase(99)),
+				hasPhase(7), hasPhase(1), hasPhase(Integer.MIN_VALUE));
+		context.close();
 	}
 
 	@Test
-	public void dependencyStartedFirstAndIsSmartLifecycle() throws Exception {
+	void dependencyStartedFirstAndIsSmartLifecycle() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> startedBeans = new CopyOnWriteArrayList<>();
 		TestSmartLifecycleBean beanNegative = TestSmartLifecycleBean.forStartupTests(-99, startedBeans);
 		TestSmartLifecycleBean bean99 = TestSmartLifecycleBean.forStartupTests(99, startedBeans);
 		TestSmartLifecycleBean bean7 = TestSmartLifecycleBean.forStartupTests(7, startedBeans);
 		TestLifecycleBean simpleBean = TestLifecycleBean.forStartupTests(startedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("beanNegative", beanNegative);
 		context.getBeanFactory().registerSingleton("bean7", bean7);
 		context.getBeanFactory().registerSingleton("bean99", bean99);
 		context.getBeanFactory().registerSingleton("simpleBean", simpleBean);
 		context.getBeanFactory().registerDependentBean("bean7", "simpleBean");
+
 		context.refresh();
 		context.stop();
 		startedBeans.clear();
 		// clean start so that simpleBean is included
 		context.start();
-		assertTrue(beanNegative.isRunning());
-		assertTrue(bean99.isRunning());
-		assertTrue(bean7.isRunning());
-		assertTrue(simpleBean.isRunning());
-		assertEquals(4, startedBeans.size());
-		assertEquals(-99, getPhase(startedBeans.get(0)));
-		assertEquals(7, getPhase(startedBeans.get(1)));
-		assertEquals(0, getPhase(startedBeans.get(2)));
-		assertEquals(99, getPhase(startedBeans.get(3)));
+		assertThat(beanNegative.isRunning()).isTrue();
+		assertThat(bean99.isRunning()).isTrue();
+		assertThat(bean7.isRunning()).isTrue();
+		assertThat(simpleBean.isRunning()).isTrue();
+		assertThat(startedBeans).satisfiesExactly(hasPhase(-99), hasPhase(7), hasPhase(0), hasPhase(99));
 		context.stop();
+		context.close();
 	}
 
 	@Test
-	public void dependentShutdownFirstAndIsSmartLifecycle() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
-
+	@EnabledForTestGroups(LONG_RUNNING)
+	void dependentShutdownFirstAndIsSmartLifecycle() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> stoppedBeans = new CopyOnWriteArrayList<>();
 		TestSmartLifecycleBean beanMin = TestSmartLifecycleBean.forShutdownTests(Integer.MIN_VALUE, 400, stoppedBeans);
 		TestSmartLifecycleBean beanNegative = TestSmartLifecycleBean.forShutdownTests(-99, 100, stoppedBeans);
@@ -475,7 +605,6 @@ public class DefaultLifecycleProcessorTests {
 		TestSmartLifecycleBean bean2 = TestSmartLifecycleBean.forShutdownTests(2, 300, stoppedBeans);
 		TestSmartLifecycleBean bean7 = TestSmartLifecycleBean.forShutdownTests(7, 400, stoppedBeans);
 		TestLifecycleBean simpleBean = TestLifecycleBean.forShutdownTests(stoppedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("beanMin", beanMin);
 		context.getBeanFactory().registerSingleton("beanNegative", beanNegative);
 		context.getBeanFactory().registerSingleton("bean1", bean1);
@@ -483,95 +612,89 @@ public class DefaultLifecycleProcessorTests {
 		context.getBeanFactory().registerSingleton("bean7", bean7);
 		context.getBeanFactory().registerSingleton("simpleBean", simpleBean);
 		context.getBeanFactory().registerDependentBean("simpleBean", "beanNegative");
+
 		context.refresh();
-		assertTrue(beanMin.isRunning());
-		assertTrue(beanNegative.isRunning());
-		assertTrue(bean1.isRunning());
-		assertTrue(bean2.isRunning());
-		assertTrue(bean7.isRunning());
+		assertThat(beanMin.isRunning()).isTrue();
+		assertThat(beanNegative.isRunning()).isTrue();
+		assertThat(bean1.isRunning()).isTrue();
+		assertThat(bean2.isRunning()).isTrue();
+		assertThat(bean7.isRunning()).isTrue();
 		// should start since it's a dependency of an auto-started bean
-		assertTrue(simpleBean.isRunning());
+		assertThat(simpleBean.isRunning()).isTrue();
 		context.stop();
-		assertFalse(beanMin.isRunning());
-		assertFalse(beanNegative.isRunning());
-		assertFalse(bean1.isRunning());
-		assertFalse(bean2.isRunning());
-		assertFalse(bean7.isRunning());
-		assertFalse(simpleBean.isRunning());
-		assertEquals(6, stoppedBeans.size());
-		assertEquals(7, getPhase(stoppedBeans.get(0)));
-		assertEquals(2, getPhase(stoppedBeans.get(1)));
-		assertEquals(1, getPhase(stoppedBeans.get(2)));
-		assertEquals(-99, getPhase(stoppedBeans.get(3)));
-		assertEquals(0, getPhase(stoppedBeans.get(4)));
-		assertEquals(Integer.MIN_VALUE, getPhase(stoppedBeans.get(5)));
+		assertThat(beanMin.isRunning()).isFalse();
+		assertThat(beanNegative.isRunning()).isFalse();
+		assertThat(bean1.isRunning()).isFalse();
+		assertThat(bean2.isRunning()).isFalse();
+		assertThat(bean7.isRunning()).isFalse();
+		assertThat(simpleBean.isRunning()).isFalse();
+		assertThat(stoppedBeans).satisfiesExactly(hasPhase(7), hasPhase(2),
+				hasPhase(1), hasPhase(-99), hasPhase(0), hasPhase(Integer.MIN_VALUE));
+		context.close();
 	}
 
 	@Test
-	public void dependencyStartedFirstButNotSmartLifecycle() throws Exception {
+	void dependencyStartedFirstButNotSmartLifecycle() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> startedBeans = new CopyOnWriteArrayList<>();
 		TestSmartLifecycleBean beanMin = TestSmartLifecycleBean.forStartupTests(Integer.MIN_VALUE, startedBeans);
 		TestSmartLifecycleBean bean7 = TestSmartLifecycleBean.forStartupTests(7, startedBeans);
 		TestLifecycleBean simpleBean = TestLifecycleBean.forStartupTests(startedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("beanMin", beanMin);
 		context.getBeanFactory().registerSingleton("bean7", bean7);
 		context.getBeanFactory().registerSingleton("simpleBean", simpleBean);
 		context.getBeanFactory().registerDependentBean("simpleBean", "beanMin");
+
 		context.refresh();
-		assertTrue(beanMin.isRunning());
-		assertTrue(bean7.isRunning());
-		assertTrue(simpleBean.isRunning());
-		assertEquals(3, startedBeans.size());
-		assertEquals(0, getPhase(startedBeans.get(0)));
-		assertEquals(Integer.MIN_VALUE, getPhase(startedBeans.get(1)));
-		assertEquals(7, getPhase(startedBeans.get(2)));
+		assertThat(beanMin.isRunning()).isTrue();
+		assertThat(bean7.isRunning()).isTrue();
+		assertThat(simpleBean.isRunning()).isTrue();
+		assertThat(startedBeans).satisfiesExactly(hasPhase(0), hasPhase(Integer.MIN_VALUE), hasPhase(7));
 		context.stop();
+		context.close();
 	}
 
 	@Test
-	public void dependentShutdownFirstButNotSmartLifecycle() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
-
+	@EnabledForTestGroups(LONG_RUNNING)
+	void dependentShutdownFirstButNotSmartLifecycle() {
+		StaticApplicationContext context = new StaticApplicationContext();
 		CopyOnWriteArrayList<Lifecycle> stoppedBeans = new CopyOnWriteArrayList<>();
 		TestSmartLifecycleBean bean1 = TestSmartLifecycleBean.forShutdownTests(1, 200, stoppedBeans);
 		TestLifecycleBean simpleBean = TestLifecycleBean.forShutdownTests(stoppedBeans);
 		TestSmartLifecycleBean bean2 = TestSmartLifecycleBean.forShutdownTests(2, 300, stoppedBeans);
 		TestSmartLifecycleBean bean7 = TestSmartLifecycleBean.forShutdownTests(7, 400, stoppedBeans);
 		TestSmartLifecycleBean beanMin = TestSmartLifecycleBean.forShutdownTests(Integer.MIN_VALUE, 400, stoppedBeans);
-		StaticApplicationContext context = new StaticApplicationContext();
 		context.getBeanFactory().registerSingleton("beanMin", beanMin);
 		context.getBeanFactory().registerSingleton("bean1", bean1);
 		context.getBeanFactory().registerSingleton("bean2", bean2);
 		context.getBeanFactory().registerSingleton("bean7", bean7);
 		context.getBeanFactory().registerSingleton("simpleBean", simpleBean);
 		context.getBeanFactory().registerDependentBean("bean2", "simpleBean");
+
 		context.refresh();
-		assertTrue(beanMin.isRunning());
-		assertTrue(bean1.isRunning());
-		assertTrue(bean2.isRunning());
-		assertTrue(bean7.isRunning());
-		assertFalse(simpleBean.isRunning());
+		assertThat(beanMin.isRunning()).isTrue();
+		assertThat(bean1.isRunning()).isTrue();
+		assertThat(bean2.isRunning()).isTrue();
+		assertThat(bean7.isRunning()).isTrue();
+		assertThat(simpleBean.isRunning()).isFalse();
 		simpleBean.start();
-		assertTrue(simpleBean.isRunning());
+		assertThat(simpleBean.isRunning()).isTrue();
 		context.stop();
-		assertFalse(beanMin.isRunning());
-		assertFalse(bean1.isRunning());
-		assertFalse(bean2.isRunning());
-		assertFalse(bean7.isRunning());
-		assertFalse(simpleBean.isRunning());
-		assertEquals(5, stoppedBeans.size());
-		assertEquals(7, getPhase(stoppedBeans.get(0)));
-		assertEquals(0, getPhase(stoppedBeans.get(1)));
-		assertEquals(2, getPhase(stoppedBeans.get(2)));
-		assertEquals(1, getPhase(stoppedBeans.get(3)));
-		assertEquals(Integer.MIN_VALUE, getPhase(stoppedBeans.get(4)));
+		assertThat(beanMin.isRunning()).isFalse();
+		assertThat(bean1.isRunning()).isFalse();
+		assertThat(bean2.isRunning()).isFalse();
+		assertThat(bean7.isRunning()).isFalse();
+		assertThat(simpleBean.isRunning()).isFalse();
+		assertThat(stoppedBeans).satisfiesExactly(hasPhase(7), hasPhase(0),
+				hasPhase(2), hasPhase(1), hasPhase(Integer.MIN_VALUE));
+		context.close();
 	}
 
-
-	private static int getPhase(Lifecycle lifecycle) {
-		return (lifecycle instanceof SmartLifecycle) ?
-				((SmartLifecycle) lifecycle).getPhase() : 0;
+	private Consumer<? super Lifecycle> hasPhase(int phase) {
+		return lifecycle -> {
+			int actual = lifecycle instanceof SmartLifecycle smartLifecycle ? smartLifecycle.getPhase() : 0;
+			assertThat(actual).isEqualTo(phase);
+		};
 	}
 
 
@@ -583,7 +706,6 @@ public class DefaultLifecycleProcessorTests {
 
 		private volatile boolean running;
 
-
 		static TestLifecycleBean forStartupTests(CopyOnWriteArrayList<Lifecycle> startedBeans) {
 			return new TestLifecycleBean(startedBeans, null);
 		}
@@ -592,7 +714,7 @@ public class DefaultLifecycleProcessorTests {
 			return new TestLifecycleBean(null, stoppedBeans);
 		}
 
-		private TestLifecycleBean(CopyOnWriteArrayList<Lifecycle> startedBeans,  CopyOnWriteArrayList<Lifecycle> stoppedBeans) {
+		private TestLifecycleBean(CopyOnWriteArrayList<Lifecycle> startedBeans, CopyOnWriteArrayList<Lifecycle> stoppedBeans) {
 			this.startedBeans = startedBeans;
 			this.stoppedBeans = stoppedBeans;
 		}
@@ -628,6 +750,12 @@ public class DefaultLifecycleProcessorTests {
 
 		private volatile boolean autoStartup = true;
 
+		private volatile boolean pauseable = true;
+
+		volatile boolean paused = false;
+
+		volatile boolean restarted = false;
+
 		static TestSmartLifecycleBean forStartupTests(int phase, CopyOnWriteArrayList<Lifecycle> startedBeans) {
 			return new TestSmartLifecycleBean(phase, 0, startedBeans, null);
 		}
@@ -636,7 +764,8 @@ public class DefaultLifecycleProcessorTests {
 			return new TestSmartLifecycleBean(phase, shutdownDelay, null, stoppedBeans);
 		}
 
-		private TestSmartLifecycleBean(int phase, int shutdownDelay, CopyOnWriteArrayList<Lifecycle> startedBeans, CopyOnWriteArrayList<Lifecycle> stoppedBeans) {
+		private TestSmartLifecycleBean(int phase, int shutdownDelay, CopyOnWriteArrayList<Lifecycle> startedBeans,
+				CopyOnWriteArrayList<Lifecycle> stoppedBeans) {
 			super(startedBeans, stoppedBeans);
 			this.phase = phase;
 			this.shutdownDelay = shutdownDelay;
@@ -657,14 +786,22 @@ public class DefaultLifecycleProcessorTests {
 		}
 
 		@Override
+		public boolean isPauseable() {
+			return this.pauseable;
+		}
+
+		public void setPauseable(boolean pauseable) {
+			this.pauseable = pauseable;
+		}
+
+		@Override
 		public void stop(final Runnable callback) {
 			// calling stop() before the delay to preserve
 			// invocation order in the 'stoppedBeans' list
 			stop();
 			final int delay = this.shutdownDelay;
-			new Thread(new Runnable() {
-				@Override
-				public void run() {
+			if (delay > 0) {
+				new Thread(() -> {
 					try {
 						Thread.sleep(delay);
 					}
@@ -674,8 +811,25 @@ public class DefaultLifecycleProcessorTests {
 					finally {
 						callback.run();
 					}
-				}
-			}).start();
+				}).start();
+			}
+			else {
+				callback.run();
+			}
+		}
+
+		@Override
+		public void pause(Runnable callback) {
+			assertThat(this.pauseable).isTrue();
+			stop(callback);
+			this.paused = true;
+		}
+
+		@Override
+		public void restart() {
+			assertThat(this.pauseable).isTrue();
+			start();
+			this.restarted = true;
 		}
 	}
 
@@ -724,7 +878,7 @@ public class DefaultLifecycleProcessorTests {
 		DummySmartLifecycleBean bean = new DummySmartLifecycleBean();
 
 		@Override
-		public Object getObject() throws Exception {
+		public Object getObject() {
 			return this.bean;
 		}
 
@@ -767,6 +921,25 @@ public class DefaultLifecycleProcessorTests {
 		@Override
 		public int getPhase() {
 			return 0;
+		}
+	}
+
+
+	public static class FailingLifecycleBean implements SmartLifecycle {
+
+		@Override
+		public void start() {
+			throw new IllegalStateException();
+		}
+
+		@Override
+		public void stop() {
+			throw new IllegalStateException();
+		}
+
+		@Override
+		public boolean isRunning() {
+			return false;
 		}
 	}
 

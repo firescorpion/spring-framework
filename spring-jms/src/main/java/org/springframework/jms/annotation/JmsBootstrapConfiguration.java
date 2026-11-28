@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.annotation;
@@ -25,11 +14,12 @@ import org.springframework.jms.config.JmsListenerEndpointRegistry;
 
 /**
  * {@code @Configuration} class that registers a {@link JmsListenerAnnotationBeanPostProcessor}
- * bean capable of processing Spring's @{@link JmsListener} annotation. Also register
- * a default {@link JmsListenerEndpointRegistry}.
+ * bean capable of processing Spring's {@link JmsListener @JmsListener} annotation.
+ * Also registers a default {@link JmsListenerEndpointRegistry}.
  *
- * <p>This configuration class is automatically imported when using the @{@link EnableJms}
- * annotation. See the {@link EnableJms} javadocs for complete usage details.
+ * <p>This configuration class is automatically imported when using the
+ * {@code @EnableJms} annotation. See the {@link EnableJms @EnableJms}
+ * for complete usage details.
  *
  * @author Stephane Nicoll
  * @since 4.1
@@ -37,7 +27,7 @@ import org.springframework.jms.config.JmsListenerEndpointRegistry;
  * @see JmsListenerEndpointRegistry
  * @see EnableJms
  */
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 public class JmsBootstrapConfiguration {
 

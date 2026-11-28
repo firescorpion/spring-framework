@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.event;
@@ -20,19 +9,19 @@ import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.springframework.aop.support.AopUtils;
-import org.springframework.beans.factory.BeanFactory;
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.context.ApplicationEvent;
 import org.springframework.context.expression.AnnotatedElementKey;
-import org.springframework.context.expression.BeanFactoryResolver;
 import org.springframework.context.expression.CachedExpressionEvaluator;
 import org.springframework.context.expression.MethodBasedEvaluationContext;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.Expression;
+import org.springframework.expression.spel.support.StandardEvaluationContext;
 
 /**
- * Utility class handling the SpEL expression parsing. Meant to be used
- * as a reusable, thread-safe component.
+ * Utility class for handling SpEL expression parsing for application events.
+ * <p>Meant to be used as a reusable, thread-safe component.
  *
  * @author Stephane Nicoll
  * @since 4.2
@@ -42,47 +31,32 @@ class EventExpressionEvaluator extends CachedExpressionEvaluator {
 
 	private final Map<ExpressionKey, Expression> conditionCache = new ConcurrentHashMap<>(64);
 
-	private final Map<AnnotatedElementKey, Method> targetMethodCache = new ConcurrentHashMap<>(64);
+	private final StandardEvaluationContext originalEvaluationContext;
 
+	EventExpressionEvaluator(StandardEvaluationContext originalEvaluationContext) {
+		this.originalEvaluationContext = originalEvaluationContext;
+	}
 
 	/**
-	 * Create the suitable {@link EvaluationContext} for the specified event handling
-	 * on the specified method.
+	 * Determine if the condition defined by the specified expression evaluates
+	 * to {@code true}.
 	 */
-	public EvaluationContext createEvaluationContext(ApplicationEvent event, Class<?> targetClass,
-			Method method, Object[] args, BeanFactory beanFactory) {
+	public boolean condition(String conditionExpression, ApplicationEvent event, Method targetMethod,
+			AnnotatedElementKey methodKey, @Nullable Object[] args) {
 
-		Method targetMethod = getTargetMethod(targetClass, method);
-		EventExpressionRootObject root = new EventExpressionRootObject(event, args);
-		MethodBasedEvaluationContext evaluationContext = new MethodBasedEvaluationContext(
-				root, targetMethod, args, getParameterNameDiscoverer());
-		if (beanFactory != null) {
-			evaluationContext.setBeanResolver(new BeanFactoryResolver(beanFactory));
-		}
+		EventExpressionRootObject rootObject = new EventExpressionRootObject(event, args);
+		EvaluationContext evaluationContext = createEvaluationContext(rootObject, targetMethod, args);
+		return (Boolean.TRUE.equals(getExpression(this.conditionCache, methodKey, conditionExpression).getValue(
+				evaluationContext, Boolean.class)));
+	}
+
+	private EvaluationContext createEvaluationContext(EventExpressionRootObject rootObject,
+			Method method, @Nullable Object[] args) {
+
+		MethodBasedEvaluationContext evaluationContext = new MethodBasedEvaluationContext(rootObject,
+				method, args, getParameterNameDiscoverer());
+		this.originalEvaluationContext.applyDelegatesTo(evaluationContext);
 		return evaluationContext;
-	}
-
-	/**
-	 * Specify if the condition defined by the specified expression matches.
-	 */
-	public boolean condition(String conditionExpression,
-			AnnotatedElementKey elementKey, EvaluationContext evalContext) {
-
-		return getExpression(this.conditionCache, elementKey, conditionExpression)
-				.getValue(evalContext, boolean.class);
-	}
-
-	private Method getTargetMethod(Class<?> targetClass, Method method) {
-		AnnotatedElementKey methodKey = new AnnotatedElementKey(method, targetClass);
-		Method targetMethod = this.targetMethodCache.get(methodKey);
-		if (targetMethod == null) {
-			targetMethod = AopUtils.getMostSpecificMethod(method, targetClass);
-			if (targetMethod == null) {
-				targetMethod = method;
-			}
-			this.targetMethodCache.put(methodKey, targetMethod);
-		}
-		return targetMethod;
 	}
 
 }

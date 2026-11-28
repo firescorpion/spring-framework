@@ -1,32 +1,22 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
+
 package org.springframework.format.support;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-import java.text.ParseException;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.core.annotation.AliasFor;
 import org.springframework.core.convert.ConversionFailedException;
 import org.springframework.core.convert.TypeDescriptor;
 import org.springframework.format.AnnotationFormatterFactory;
@@ -37,16 +27,18 @@ import org.springframework.format.Parser;
 import org.springframework.format.Printer;
 import org.springframework.format.annotation.NumberFormat;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /**
  * @author Rossen Stoyanchev
  * @author Juergen Hoeller
  */
-public class FormattingConversionServiceFactoryBeanTests {
+class FormattingConversionServiceFactoryBeanTests {
 
 	@Test
-	public void testDefaultFormattersOn() throws Exception {
+	void defaultFormattersOn() throws Exception {
 		FormattingConversionServiceFactoryBean factory = new FormattingConversionServiceFactoryBean();
 		factory.afterPropertiesSet();
 		FormattingConversionService fcs = factory.getObject();
@@ -55,9 +47,9 @@ public class FormattingConversionServiceFactoryBeanTests {
 		LocaleContextHolder.setLocale(Locale.GERMAN);
 		try {
 			Object value = fcs.convert("15,00", TypeDescriptor.valueOf(String.class), descriptor);
-			assertEquals(15.0, value);
+			assertThat(value).isEqualTo(15.0);
 			value = fcs.convert(15.0, descriptor, TypeDescriptor.valueOf(String.class));
-			assertEquals("15", value);
+			assertThat(value).isEqualTo("15");
 		}
 		finally {
 			LocaleContextHolder.resetLocaleContext();
@@ -65,24 +57,20 @@ public class FormattingConversionServiceFactoryBeanTests {
 	}
 
 	@Test
-	public void testDefaultFormattersOff() throws Exception {
+	void defaultFormattersOff() throws Exception {
 		FormattingConversionServiceFactoryBean factory = new FormattingConversionServiceFactoryBean();
 		factory.setRegisterDefaultFormatters(false);
 		factory.afterPropertiesSet();
 		FormattingConversionService fcs = factory.getObject();
 		TypeDescriptor descriptor = new TypeDescriptor(TestBean.class.getDeclaredField("pattern"));
 
-		try {
-			fcs.convert("15,00", TypeDescriptor.valueOf(String.class), descriptor);
-			fail("This format should not be parseable");
-		}
-		catch (ConversionFailedException ex) {
-			assertTrue(ex.getCause() instanceof NumberFormatException);
-		}
+		assertThatExceptionOfType(ConversionFailedException.class).isThrownBy(() ->
+				fcs.convert("15,00", TypeDescriptor.valueOf(String.class), descriptor))
+			.withCauseInstanceOf(NumberFormatException.class);
 	}
 
 	@Test
-	public void testCustomFormatter() throws Exception {
+	void customFormatter() throws Exception {
 		FormattingConversionServiceFactoryBean factory = new FormattingConversionServiceFactoryBean();
 		Set<Object> formatters = new HashSet<>();
 		formatters.add(new TestBeanFormatter());
@@ -92,18 +80,18 @@ public class FormattingConversionServiceFactoryBeanTests {
 		FormattingConversionService fcs = factory.getObject();
 
 		TestBean testBean = fcs.convert("5", TestBean.class);
-		assertEquals(5, testBean.getSpecialInt());
-		assertEquals("5", fcs.convert(testBean, String.class));
+		assertThat(testBean.getSpecialInt()).isEqualTo(5);
+		assertThat(fcs.convert(testBean, String.class)).isEqualTo("5");
 
 		TypeDescriptor descriptor = new TypeDescriptor(TestBean.class.getDeclaredField("specialInt"));
 		Object value = fcs.convert(":5", TypeDescriptor.valueOf(String.class), descriptor);
-		assertEquals(5, value);
+		assertThat(value).isEqualTo(5);
 		value = fcs.convert(5, descriptor, TypeDescriptor.valueOf(String.class));
-		assertEquals(":5", value);
+		assertThat(value).isEqualTo(":5");
 	}
 
 	@Test
-	public void testFormatterRegistrar() throws Exception {
+	void formatterRegistrar() {
 		FormattingConversionServiceFactoryBean factory = new FormattingConversionServiceFactoryBean();
 		Set<FormatterRegistrar> registrars = new HashSet<>();
 		registrars.add(new TestFormatterRegistrar());
@@ -112,29 +100,29 @@ public class FormattingConversionServiceFactoryBeanTests {
 		FormattingConversionService fcs = factory.getObject();
 
 		TestBean testBean = fcs.convert("5", TestBean.class);
-		assertEquals(5, testBean.getSpecialInt());
-		assertEquals("5", fcs.convert(testBean, String.class));
+		assertThat(testBean.getSpecialInt()).isEqualTo(5);
+		assertThat(fcs.convert(testBean, String.class)).isEqualTo("5");
 	}
 
 	@Test
-	public void testInvalidFormatter() throws Exception {
+	void invalidFormatter() {
 		FormattingConversionServiceFactoryBean factory = new FormattingConversionServiceFactoryBean();
 		Set<Object> formatters = new HashSet<>();
 		formatters.add(new Object());
 		factory.setFormatters(formatters);
-		try {
-			factory.afterPropertiesSet();
-			fail("Expected formatter to be rejected");
-		}
-		catch (IllegalArgumentException ex) {
-			// expected
-		}
+		assertThatIllegalArgumentException().isThrownBy(factory::afterPropertiesSet);
 	}
 
 
-	@Target({ ElementType.METHOD, ElementType.FIELD, ElementType.PARAMETER })
+	@Target({ElementType.METHOD, ElementType.FIELD, ElementType.PARAMETER})
 	@Retention(RetentionPolicy.RUNTIME)
 	private @interface SpecialInt {
+
+		@AliasFor("alias")
+		String value() default "";
+
+		@AliasFor("value")
+		String alias() default "";
 	}
 
 
@@ -143,7 +131,7 @@ public class FormattingConversionServiceFactoryBeanTests {
 		@NumberFormat(pattern = "##,00")
 		private double pattern;
 
-		@SpecialInt
+		@SpecialInt("aliased")
 		private int specialInt;
 
 		public int getSpecialInt() {
@@ -164,7 +152,7 @@ public class FormattingConversionServiceFactoryBeanTests {
 		}
 
 		@Override
-		public TestBean parse(String text, Locale locale) throws ParseException {
+		public TestBean parse(String text, Locale locale) {
 			TestBean object = new TestBean();
 			object.setSpecialInt(Integer.parseInt(text));
 			return object;
@@ -187,22 +175,16 @@ public class FormattingConversionServiceFactoryBeanTests {
 
 		@Override
 		public Printer<?> getPrinter(SpecialInt annotation, Class<?> fieldType) {
-			return new Printer<Integer>() {
-				@Override
-				public String print(Integer object, Locale locale) {
-					return ":" + object.toString();
-				}
-			};
+			assertThat(annotation.value()).isEqualTo("aliased");
+			assertThat(annotation.alias()).isEqualTo("aliased");
+			return (object, locale) -> ":" + object;
 		}
 
 		@Override
 		public Parser<?> getParser(SpecialInt annotation, Class<?> fieldType) {
-			return new Parser<Integer>() {
-				@Override
-				public Integer parse(String text, Locale locale) throws ParseException {
-					return Integer.parseInt(text.substring(1));
-				}
-			};
+			assertThat(annotation.value()).isEqualTo("aliased");
+			assertThat(annotation.alias()).isEqualTo("aliased");
+			return (text, locale) -> Integer.parseInt(text, 1, text.length(), 10);
 		}
 	}
 

@@ -1,20 +1,11 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.factory;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.FatalBeanException;
 
@@ -28,11 +19,11 @@ import org.springframework.beans.FatalBeanException;
 @SuppressWarnings("serial")
 public class CannotLoadBeanClassException extends FatalBeanException {
 
-	private String resourceDescription;
+	private final @Nullable String resourceDescription;
 
-	private String beanName;
+	private final String beanName;
 
-	private String beanClassName;
+	private final @Nullable String beanClassName;
 
 
 	/**
@@ -43,11 +34,11 @@ public class CannotLoadBeanClassException extends FatalBeanException {
 	 * @param beanClassName the name of the bean class
 	 * @param cause the root cause
 	 */
-	public CannotLoadBeanClassException(
-			String resourceDescription, String beanName, String beanClassName, ClassNotFoundException cause) {
+	public CannotLoadBeanClassException(@Nullable String resourceDescription, String beanName,
+			@Nullable String beanClassName, ClassNotFoundException cause) {
 
-		super("Cannot find class [" + beanClassName + "] for bean with name '" + beanName +
-				"' defined in " + resourceDescription, cause);
+		super("Cannot find class [" + beanClassName + "] for bean with name '" + beanName + "'" +
+				(resourceDescription != null ? " defined in " + resourceDescription : ""), cause);
 		this.resourceDescription = resourceDescription;
 		this.beanName = beanName;
 		this.beanClassName = beanClassName;
@@ -61,11 +52,12 @@ public class CannotLoadBeanClassException extends FatalBeanException {
 	 * @param beanClassName the name of the bean class
 	 * @param cause the root cause
 	 */
-	public CannotLoadBeanClassException(
-			String resourceDescription, String beanName, String beanClassName, LinkageError cause) {
+	public CannotLoadBeanClassException(@Nullable String resourceDescription, String beanName,
+			@Nullable String beanClassName, LinkageError cause) {
 
-		super("Error loading class [" + beanClassName + "] for bean with name '" + beanName +
-				"' defined in " + resourceDescription + ": problem with class file or dependent class", cause);
+		super("Error loading class [" + beanClassName + "] for bean with name '" + beanName + "'" +
+				(resourceDescription != null ? " defined in " + resourceDescription : "") +
+				": problem with class file or dependent class", cause);
 		this.resourceDescription = resourceDescription;
 		this.beanName = beanName;
 		this.beanClassName = beanClassName;
@@ -76,7 +68,7 @@ public class CannotLoadBeanClassException extends FatalBeanException {
 	 * Return the description of the resource that the bean
 	 * definition came from.
 	 */
-	public String getResourceDescription() {
+	public @Nullable String getResourceDescription() {
 		return this.resourceDescription;
 	}
 
@@ -90,7 +82,7 @@ public class CannotLoadBeanClassException extends FatalBeanException {
 	/**
 	 * Return the name of the class we were trying to load.
 	 */
-	public String getBeanClassName() {
+	public @Nullable String getBeanClassName() {
 		return this.beanClassName;
 	}
 

@@ -1,25 +1,16 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.factory;
 
 import java.io.PrintStream;
 import java.io.PrintWriter;
-import java.util.LinkedList;
+import java.util.ArrayList;
 import java.util.List;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.FatalBeanException;
 import org.springframework.core.NestedRuntimeException;
@@ -33,11 +24,11 @@ import org.springframework.core.NestedRuntimeException;
 @SuppressWarnings("serial")
 public class BeanCreationException extends FatalBeanException {
 
-	private String beanName;
+	private final @Nullable String beanName;
 
-	private String resourceDescription;
+	private final @Nullable String resourceDescription;
 
-	private List<Throwable> relatedCauses;
+	private @Nullable List<Throwable> relatedCauses;
 
 
 	/**
@@ -46,6 +37,8 @@ public class BeanCreationException extends FatalBeanException {
 	 */
 	public BeanCreationException(String msg) {
 		super(msg);
+		this.beanName = null;
+		this.resourceDescription = null;
 	}
 
 	/**
@@ -55,6 +48,8 @@ public class BeanCreationException extends FatalBeanException {
 	 */
 	public BeanCreationException(String msg, Throwable cause) {
 		super(msg, cause);
+		this.beanName = null;
+		this.resourceDescription = null;
 	}
 
 	/**
@@ -63,8 +58,9 @@ public class BeanCreationException extends FatalBeanException {
 	 * @param msg the detail message
 	 */
 	public BeanCreationException(String beanName, String msg) {
-		super("Error creating bean" + (beanName != null ? " with name '" + beanName + "'" : "") + ": " + msg);
+		super("Error creating bean with name '" + beanName + "': " + msg);
 		this.beanName = beanName;
+		this.resourceDescription = null;
 	}
 
 	/**
@@ -85,11 +81,12 @@ public class BeanCreationException extends FatalBeanException {
 	 * @param beanName the name of the bean requested
 	 * @param msg the detail message
 	 */
-	public BeanCreationException(String resourceDescription, String beanName, String msg) {
-		super("Error creating bean" + (beanName != null ? " with name '" + beanName + "'" : "") +
+	public BeanCreationException(@Nullable String resourceDescription, @Nullable String beanName, @Nullable String msg) {
+		super("Error creating bean with name '" + beanName + "'" +
 				(resourceDescription != null ? " defined in " + resourceDescription : "") + ": " + msg);
 		this.resourceDescription = resourceDescription;
 		this.beanName = beanName;
+		this.relatedCauses = null;
 	}
 
 	/**
@@ -100,25 +97,25 @@ public class BeanCreationException extends FatalBeanException {
 	 * @param msg the detail message
 	 * @param cause the root cause
 	 */
-	public BeanCreationException(String resourceDescription, String beanName, String msg, Throwable cause) {
+	public BeanCreationException(@Nullable String resourceDescription, String beanName, @Nullable String msg, Throwable cause) {
 		this(resourceDescription, beanName, msg);
 		initCause(cause);
 	}
 
 
 	/**
-	 * Return the name of the bean requested, if any.
-	 */
-	public String getBeanName() {
-		return this.beanName;
-	}
-
-	/**
 	 * Return the description of the resource that the bean
 	 * definition came from, if any.
 	 */
-	public String getResourceDescription() {
+	public @Nullable String getResourceDescription() {
 		return this.resourceDescription;
+	}
+
+	/**
+	 * Return the name of the bean requested, if any.
+	 */
+	public @Nullable String getBeanName() {
+		return this.beanName;
 	}
 
 	/**
@@ -129,7 +126,7 @@ public class BeanCreationException extends FatalBeanException {
 	 */
 	public void addRelatedCause(Throwable ex) {
 		if (this.relatedCauses == null) {
-			this.relatedCauses = new LinkedList<>();
+			this.relatedCauses = new ArrayList<>();
 		}
 		this.relatedCauses.add(ex);
 	}
@@ -138,11 +135,11 @@ public class BeanCreationException extends FatalBeanException {
 	 * Return the related causes, if any.
 	 * @return the array of related causes, or {@code null} if none
 	 */
-	public Throwable[] getRelatedCauses() {
+	public Throwable @Nullable [] getRelatedCauses() {
 		if (this.relatedCauses == null) {
 			return null;
 		}
-		return this.relatedCauses.toArray(new Throwable[this.relatedCauses.size()]);
+		return this.relatedCauses.toArray(new Throwable[0]);
 	}
 
 
@@ -185,14 +182,13 @@ public class BeanCreationException extends FatalBeanException {
 	}
 
 	@Override
-	public boolean contains(Class<?> exClass) {
+	public boolean contains(@Nullable Class<?> exClass) {
 		if (super.contains(exClass)) {
 			return true;
 		}
 		if (this.relatedCauses != null) {
 			for (Throwable relatedCause : this.relatedCauses) {
-				if (relatedCause instanceof NestedRuntimeException &&
-						((NestedRuntimeException) relatedCause).contains(exClass)) {
+				if (relatedCause instanceof NestedRuntimeException nested && nested.contains(exClass)) {
 					return true;
 				}
 			}

@@ -1,95 +1,82 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.messaging.simp;
 
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.ObjectFactory;
 
-import static org.hamcrest.Matchers.*;
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
- * Unit tests for {@link org.springframework.messaging.simp.SimpSessionScope}.
+ * Tests for {@link SimpSessionScope}.
  *
  * @author Rossen Stoyanchev
  * @since 4.1
  */
-public class SimpSessionScopeTests {
+class SimpSessionScopeTests {
 
-	private SimpSessionScope scope;
+	private SimpSessionScope scope = new SimpSessionScope();
 
 	@SuppressWarnings("rawtypes")
-	private ObjectFactory objectFactory;
+	private ObjectFactory objectFactory = mock();
 
-	private SimpAttributes simpAttributes;
+	private SimpAttributes simpAttributes = new SimpAttributes("session1", new ConcurrentHashMap<>());
 
 
-	@Before
-	public void setUp() {
-		this.scope = new SimpSessionScope();
-		this.objectFactory = Mockito.mock(ObjectFactory.class);
-		this.simpAttributes = new SimpAttributes("session1", new ConcurrentHashMap<>());
+	@BeforeEach
+	void setUp() {
 		SimpAttributesContextHolder.setAttributes(this.simpAttributes);
 	}
 
-	@After
-	public void tearDown() {
+	@AfterEach
+	void tearDown() {
 		SimpAttributesContextHolder.resetAttributes();
 	}
 
 	@Test
-	public void get() {
+	void get() {
 		this.simpAttributes.setAttribute("name", "value");
 		Object actual = this.scope.get("name", this.objectFactory);
 
-		assertThat(actual, is("value"));
+		assertThat(actual).isEqualTo("value");
 	}
 
 	@Test
-	public void getWithObjectFactory() {
+	void getWithObjectFactory() {
 		given(this.objectFactory.getObject()).willReturn("value");
 		Object actual = this.scope.get("name", this.objectFactory);
 
-		assertThat(actual, is("value"));
-		assertThat(this.simpAttributes.getAttribute("name"), is("value"));
+		assertThat(actual).isEqualTo("value");
+		assertThat(this.simpAttributes.getAttribute("name")).isEqualTo("value");
 	}
 
 	@Test
-	public void remove() {
+	void remove() {
 		this.simpAttributes.setAttribute("name", "value");
 
 		Object removed = this.scope.remove("name");
-		assertThat(removed, is("value"));
-		assertThat(this.simpAttributes.getAttribute("name"), nullValue());
+		assertThat(removed).isEqualTo("value");
+		assertThat(this.simpAttributes.getAttribute("name")).isNull();
 
 		removed = this.scope.remove("name");
-		assertThat(removed, nullValue());
+		assertThat(removed).isNull();
 	}
 
 	@Test
-	public void registerDestructionCallback() {
-		Runnable runnable = Mockito.mock(Runnable.class);
+	void registerDestructionCallback() {
+		Runnable runnable = mock();
 		this.scope.registerDestructionCallback("name", runnable);
 
 		this.simpAttributes.sessionCompleted();
@@ -97,9 +84,8 @@ public class SimpSessionScopeTests {
 	}
 
 	@Test
-	public void getSessionId() {
-		assertThat(this.scope.getConversationId(), is("session1"));
+	void getSessionId() {
+		assertThat(this.scope.getConversationId()).isEqualTo("session1");
 	}
-
 
 }

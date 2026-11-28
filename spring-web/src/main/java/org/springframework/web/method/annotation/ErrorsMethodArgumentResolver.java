@@ -1,25 +1,16 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.method.annotation;
 
-import java.util.ArrayList;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.MethodParameter;
 import org.springframework.ui.ModelMap;
+import org.springframework.util.Assert;
+import org.springframework.util.CollectionUtils;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.Errors;
 import org.springframework.web.bind.support.WebDataBinderFactory;
@@ -36,6 +27,7 @@ import org.springframework.web.method.support.ModelAndViewContainer;
  * {@link BindingResult}.
  *
  * @author Rossen Stoyanchev
+ * @author Juergen Hoeller
  * @since 3.1
  */
 public class ErrorsMethodArgumentResolver implements HandlerMethodArgumentResolver {
@@ -47,21 +39,23 @@ public class ErrorsMethodArgumentResolver implements HandlerMethodArgumentResolv
 	}
 
 	@Override
-	public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
-			NativeWebRequest webRequest, WebDataBinderFactory binderFactory) throws Exception {
+	public @Nullable Object resolveArgument(MethodParameter parameter,
+			@Nullable ModelAndViewContainer mavContainer, NativeWebRequest webRequest,
+			@Nullable WebDataBinderFactory binderFactory) throws Exception {
+
+		Assert.state(mavContainer != null,
+				"Errors/BindingResult argument only supported on regular handler methods");
 
 		ModelMap model = mavContainer.getModel();
-		if (model.size() > 0) {
-			int lastIndex = model.size()-1;
-			String lastKey = new ArrayList<>(model.keySet()).get(lastIndex);
-			if (lastKey.startsWith(BindingResult.MODEL_KEY_PREFIX)) {
-				return model.get(lastKey);
-			}
+		String lastKey = CollectionUtils.lastElement(model.keySet());
+		if (lastKey != null && lastKey.startsWith(BindingResult.MODEL_KEY_PREFIX)) {
+			return model.get(lastKey);
 		}
 
 		throw new IllegalStateException(
-				"An Errors/BindingResult argument is expected to be declared immediately after the model attribute, " +
-				"the @RequestBody or the @RequestPart arguments to which they apply: " + parameter.getMethod());
+				"An Errors/BindingResult argument is expected to be declared immediately after " +
+				"the model attribute, the @RequestBody or the @RequestPart arguments " +
+				"to which they apply: " + parameter.getMethod());
 	}
 
 }

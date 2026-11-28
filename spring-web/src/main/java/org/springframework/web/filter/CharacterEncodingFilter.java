@@ -1,26 +1,18 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.filter;
 
 import java.io.IOException;
-import javax.servlet.FilterChain;
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import java.nio.charset.Charset;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
 
@@ -39,12 +31,12 @@ import org.springframework.util.Assert;
  * @since 15.03.2004
  * @see #setEncoding
  * @see #setForceEncoding
- * @see javax.servlet.http.HttpServletRequest#setCharacterEncoding
- * @see javax.servlet.http.HttpServletResponse#setCharacterEncoding
+ * @see jakarta.servlet.http.HttpServletRequest#setCharacterEncoding(Charset)
+ * @see jakarta.servlet.http.HttpServletResponse#setCharacterEncoding(Charset)
  */
 public class CharacterEncodingFilter extends OncePerRequestFilter {
 
-	private String encoding;
+	private @Nullable Charset charset;
 
 	private boolean forceRequestEncoding = false;
 
@@ -57,6 +49,17 @@ public class CharacterEncodingFilter extends OncePerRequestFilter {
 	 * @see #setEncoding
 	 */
 	public CharacterEncodingFilter() {
+	}
+
+	/**
+	 * Create a {@code CharacterEncodingFilter} for the given charset.
+	 * @param charset the charset to apply as an encoding
+	 * @since 7.1.1
+	 * @see #setCharset
+	 * @see #setForceEncoding
+	 */
+	public CharacterEncodingFilter(Charset charset) {
+		this.charset = charset;
 	}
 
 	/**
@@ -91,47 +94,62 @@ public class CharacterEncodingFilter extends OncePerRequestFilter {
 	 * override existing response encodings
 	 * @since 4.3
 	 * @see #setEncoding
-	 * @see #setForceRequestEncoding(boolean)
-	 * @see #setForceResponseEncoding(boolean)
+	 * @see #setForceRequestEncoding
+	 * @see #setForceResponseEncoding
 	 */
 	public CharacterEncodingFilter(String encoding, boolean forceRequestEncoding, boolean forceResponseEncoding) {
 		Assert.hasLength(encoding, "Encoding must not be empty");
-		this.encoding = encoding;
+		this.charset = Charset.forName(encoding);
 		this.forceRequestEncoding = forceRequestEncoding;
 		this.forceResponseEncoding = forceResponseEncoding;
 	}
 
 
 	/**
-	 * Set the encoding to use for requests. This encoding will be passed into a
-	 * {@link javax.servlet.http.HttpServletRequest#setCharacterEncoding} call.
+	 * Set the charset to apply as an encoding. This charset will be passed into
+	 * {@link jakarta.servlet.http.HttpServletRequest#setCharacterEncoding(Charset)}.
 	 * <p>Whether this encoding will override existing request encodings
 	 * (and whether it will be applied as default response encoding as well)
 	 * depends on the {@link #setForceEncoding "forceEncoding"} flag.
+	 * @since 7.1.1
+	 * @see #setEncoding
 	 */
-	public void setEncoding(String encoding) {
-		this.encoding = encoding;
+	public void setCharset(@Nullable Charset charset) {
+		this.charset = charset;
 	}
 
 	/**
-	 * Return the configured encoding for requests and/or responses
+	 * Set the encoding to use for requests. As of 7.1.1, this encoding will be
+	 * pre-resolved into a {@link Charset} instance and then passed into
+	 * {@link jakarta.servlet.http.HttpServletRequest#setCharacterEncoding(Charset)}.
+	 * <p>Whether this encoding will override existing request encodings
+	 * (and whether it will be applied as default response encoding as well)
+	 * depends on the {@link #setForceEncoding "forceEncoding"} flag.
+	 * @see #setCharset
+	 */
+	public void setEncoding(@Nullable String encoding) {
+		this.charset = (encoding != null ? Charset.forName(encoding) : null);
+	}
+
+	/**
+	 * Return the configured encoding for requests and/or responses.
 	 * @since 4.3
 	 */
-	public String getEncoding() {
-		return this.encoding;
+	public @Nullable String getEncoding() {
+		return (this.charset != null ? this.charset.name() : null);
 	}
 
 	/**
 	 * Set whether the configured {@link #setEncoding encoding} of this filter
 	 * is supposed to override existing request and response encodings.
 	 * <p>Default is "false", i.e. do not modify the encoding if
-	 * {@link javax.servlet.http.HttpServletRequest#getCharacterEncoding()}
+	 * {@link jakarta.servlet.http.HttpServletRequest#getCharacterEncoding()}
 	 * returns a non-null value. Switch this to "true" to enforce the specified
 	 * encoding in any case, applying it as default response encoding as well.
 	 * <p>This is the equivalent to setting both {@link #setForceRequestEncoding(boolean)}
 	 * and {@link #setForceResponseEncoding(boolean)}.
-	 * @see #setForceRequestEncoding(boolean)
-	 * @see #setForceResponseEncoding(boolean)
+	 * @see #setForceRequestEncoding
+	 * @see #setForceResponseEncoding
 	 */
 	public void setForceEncoding(boolean forceEncoding) {
 		this.forceRequestEncoding = forceEncoding;
@@ -142,7 +160,7 @@ public class CharacterEncodingFilter extends OncePerRequestFilter {
 	 * Set whether the configured {@link #setEncoding encoding} of this filter
 	 * is supposed to override existing request encodings.
 	 * <p>Default is "false", i.e. do not modify the encoding if
-	 * {@link javax.servlet.http.HttpServletRequest#getCharacterEncoding()}
+	 * {@link jakarta.servlet.http.HttpServletRequest#getCharacterEncoding()}
 	 * returns a non-null value. Switch this to "true" to enforce the specified
 	 * encoding in any case.
 	 * @since 4.3
@@ -152,7 +170,7 @@ public class CharacterEncodingFilter extends OncePerRequestFilter {
 	}
 
 	/**
-	 * Return whether the encoding should be forced on requests
+	 * Return whether the encoding should be forced on requests.
 	 * @since 4.3
 	 */
 	public boolean isForceRequestEncoding() {
@@ -185,13 +203,13 @@ public class CharacterEncodingFilter extends OncePerRequestFilter {
 			HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
 			throws ServletException, IOException {
 
-		String encoding = getEncoding();
-		if (encoding != null) {
+		Charset charset = this.charset;
+		if (charset != null) {
 			if (isForceRequestEncoding() || request.getCharacterEncoding() == null) {
-				request.setCharacterEncoding(encoding);
+				request.setCharacterEncoding(charset);
 			}
 			if (isForceResponseEncoding()) {
-				response.setCharacterEncoding(encoding);
+				response.setCharacterEncoding(charset);
 			}
 		}
 		filterChain.doFilter(request, response);

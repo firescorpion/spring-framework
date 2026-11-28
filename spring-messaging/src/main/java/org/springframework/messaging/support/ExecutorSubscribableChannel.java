@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.messaging.support;
@@ -19,6 +8,9 @@ package org.springframework.messaging.support;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageDeliveryException;
@@ -35,7 +27,7 @@ import org.springframework.messaging.SubscribableChannel;
  */
 public class ExecutorSubscribableChannel extends AbstractSubscribableChannel {
 
-	private final Executor executor;
+	private final @Nullable Executor executor;
 
 	private final List<ExecutorChannelInterceptor> executorInterceptors = new ArrayList<>(4);
 
@@ -54,12 +46,12 @@ public class ExecutorSubscribableChannel extends AbstractSubscribableChannel {
 	 * @param executor the executor used to send the message,
 	 * or {@code null} to execute in the callers thread.
 	 */
-	public ExecutorSubscribableChannel(Executor executor) {
+	public ExecutorSubscribableChannel(@Nullable Executor executor) {
 		this.executor = executor;
 	}
 
 
-	public Executor getExecutor() {
+	public @Nullable Executor getExecutor() {
 		return this.executor;
 	}
 
@@ -67,18 +59,24 @@ public class ExecutorSubscribableChannel extends AbstractSubscribableChannel {
 	public void setInterceptors(List<ChannelInterceptor> interceptors) {
 		super.setInterceptors(interceptors);
 		this.executorInterceptors.clear();
-		for (ChannelInterceptor interceptor : interceptors) {
-			if (interceptor instanceof ExecutorChannelInterceptor) {
-				this.executorInterceptors.add((ExecutorChannelInterceptor) interceptor);
-			}
-		}
+		interceptors.forEach(this::updateExecutorInterceptorsFor);
 	}
 
 	@Override
 	public void addInterceptor(ChannelInterceptor interceptor) {
 		super.addInterceptor(interceptor);
-		if (interceptor instanceof ExecutorChannelInterceptor) {
-			this.executorInterceptors.add((ExecutorChannelInterceptor) interceptor);
+		updateExecutorInterceptorsFor(interceptor);
+	}
+
+	@Override
+	public void addInterceptor(int index, ChannelInterceptor interceptor) {
+		super.addInterceptor(index, interceptor);
+		updateExecutorInterceptorsFor(interceptor);
+	}
+
+	private void updateExecutorInterceptorsFor(ChannelInterceptor interceptor) {
+		if (interceptor instanceof ExecutorChannelInterceptor executorChannelInterceptor) {
+			this.executorInterceptors.add(executorChannelInterceptor);
 		}
 	}
 
@@ -87,11 +85,18 @@ public class ExecutorSubscribableChannel extends AbstractSubscribableChannel {
 	public boolean sendInternal(Message<?> message, long timeout) {
 		for (MessageHandler handler : getSubscribers()) {
 			SendTask sendTask = new SendTask(message, handler);
-			if (this.executor == null) {
-				sendTask.run();
+			if (this.executor != null) {
+				try {
+					this.executor.execute(sendTask);
+				}
+				catch (RejectedExecutionException ex) {
+					// Probably on shutdown -> run send task locally instead
+					sendTask.run();
+				}
 			}
 			else {
-				this.executor.execute(sendTask);
+				// No executor configured -> always run send tasks locally
+				sendTask.run();
 			}
 		}
 		return true;
@@ -137,8 +142,8 @@ public class ExecutorSubscribableChannel extends AbstractSubscribableChannel {
 			}
 			catch (Exception ex) {
 				triggerAfterMessageHandled(message, ex);
-				if (ex instanceof MessagingException) {
-					throw (MessagingException) ex;
+				if (ex instanceof MessagingException messagingException) {
+					throw messagingException;
 				}
 				String description = "Failed to handle " + message + " to " + this + " in " + this.messageHandler;
 				throw new MessageDeliveryException(message, description, ex);
@@ -151,10 +156,11 @@ public class ExecutorSubscribableChannel extends AbstractSubscribableChannel {
 			}
 		}
 
-		private Message<?> applyBeforeHandle(Message<?> message) {
+		private @Nullable Message<?> applyBeforeHandle(Message<?> message) {
+			Message<?> messageToUse = message;
 			for (ExecutorChannelInterceptor interceptor : executorInterceptors) {
-				message = interceptor.beforeHandle(message, ExecutorSubscribableChannel.this, this.messageHandler);
-				if (message == null) {
+				messageToUse = interceptor.beforeHandle(messageToUse, ExecutorSubscribableChannel.this, this.messageHandler);
+				if (messageToUse == null) {
 					String name = interceptor.getClass().getSimpleName();
 					if (logger.isDebugEnabled()) {
 						logger.debug(name + " returned null from beforeHandle, i.e. precluding the send.");
@@ -164,10 +170,10 @@ public class ExecutorSubscribableChannel extends AbstractSubscribableChannel {
 				}
 				this.interceptorIndex++;
 			}
-			return message;
+			return messageToUse;
 		}
 
-		private void triggerAfterMessageHandled(Message<?> message, Exception ex) {
+		private void triggerAfterMessageHandled(Message<?> message, @Nullable Exception ex) {
 			for (int i = this.interceptorIndex; i >= 0; i--) {
 				ExecutorChannelInterceptor interceptor = executorInterceptors.get(i);
 				try {

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.propertyeditors;
@@ -20,69 +9,70 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 
 /**
- * Unit tests for the {@link CustomCollectionEditor} class.
+ * Tests for {@link CustomCollectionEditor}.
  *
  * @author Rick Evans
  * @author Chris Beams
  */
-public class CustomCollectionEditorTests {
+class CustomCollectionEditorTests {
 
-	@Test(expected = IllegalArgumentException.class)
-	public void testCtorWithNullCollectionType() throws Exception {
-		new CustomCollectionEditor(null);
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	@SuppressWarnings("unchecked")
-	public void testCtorWithNonCollectionType() throws Exception {
-		new CustomCollectionEditor((Class) String.class);
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void testWithCollectionTypeThatDoesNotExposeAPublicNoArgCtor() throws Exception {
-		CustomCollectionEditor editor = new CustomCollectionEditor(CollectionTypeWithNoNoArgCtor.class);
-		editor.setValue("1");
+	@Test
+	void ctorWithNullCollectionType() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				new CustomCollectionEditor(null));
 	}
 
 	@Test
-	public void testSunnyDaySetValue() throws Exception {
+	@SuppressWarnings({ "unchecked", "rawtypes" })
+	void ctorWithNonCollectionType() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				new CustomCollectionEditor((Class) String.class));
+	}
+
+	@Test
+	void withCollectionTypeThatDoesNotExposeAPublicNoArgCtor() {
+		CustomCollectionEditor editor = new CustomCollectionEditor(CollectionTypeWithNoNoArgCtor.class);
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				editor.setValue("1"));
+	}
+
+	@Test
+	void sunnyDaySetValue() {
 		CustomCollectionEditor editor = new CustomCollectionEditor(ArrayList.class);
 		editor.setValue(new int[] {0, 1, 2});
 		Object value = editor.getValue();
-		assertNotNull(value);
-		assertTrue(value instanceof ArrayList);
-		List<?> list = (List<?>) value;
-		assertEquals("There must be 3 elements in the converted collection", 3, list.size());
-		assertEquals(new Integer(0), list.get(0));
-		assertEquals(new Integer(1), list.get(1));
-		assertEquals(new Integer(2), list.get(2));
+		assertThat(value).isNotNull();
+		assertThat(value).isInstanceOf(ArrayList.class);
+		assertThat(value).asInstanceOf(LIST).containsExactly(0, 1, 2);
 	}
 
 	@Test
-	public void testWhenTargetTypeIsExactlyTheCollectionInterfaceUsesFallbackCollectionType() throws Exception {
+	void whenTargetTypeIsExactlyTheCollectionInterfaceUsesFallbackCollectionType() {
 		CustomCollectionEditor editor = new CustomCollectionEditor(Collection.class);
 		editor.setValue("0, 1, 2");
 		Collection<?> value = (Collection<?>) editor.getValue();
-		assertNotNull(value);
-		assertEquals("There must be 1 element in the converted collection", 1, value.size());
-		assertEquals("0, 1, 2", value.iterator().next());
+		assertThat(value).isNotNull();
+		assertThat(value).as("There must be 1 element in the converted collection").hasSize(1);
+		assertThat(value).singleElement().isEqualTo("0, 1, 2");
 	}
 
 	@Test
-	public void testSunnyDaySetAsTextYieldsSingleValue() throws Exception {
+	void sunnyDaySetAsTextYieldsSingleValue() {
 		CustomCollectionEditor editor = new CustomCollectionEditor(ArrayList.class);
 		editor.setValue("0, 1, 2");
 		Object value = editor.getValue();
-		assertNotNull(value);
-		assertTrue(value instanceof ArrayList);
+		assertThat(value).isNotNull();
+		assertThat(value).isInstanceOf(ArrayList.class);
 		List<?> list = (List<?>) value;
-		assertEquals("There must be 1 element in the converted collection", 1, list.size());
-		assertEquals("0, 1, 2", list.get(0));
+		assertThat(list).as("There must be 1 element in the converted collection").hasSize(1);
+		assertThat(list).singleElement().isEqualTo("0, 1, 2");
 	}
 
 

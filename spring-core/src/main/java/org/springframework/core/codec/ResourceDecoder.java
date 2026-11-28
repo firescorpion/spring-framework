@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.codec;
@@ -19,9 +8,9 @@ package org.springframework.core.codec;
 import java.io.ByteArrayInputStream;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
 
 import org.springframework.core.ResolvableType;
 import org.springframework.core.io.ByteArrayResource;
@@ -33,12 +22,17 @@ import org.springframework.util.MimeType;
 import org.springframework.util.MimeTypeUtils;
 
 /**
- * Decoder for {@link Resource}s.
+ * Decoder for {@link Resource Resources}.
  *
  * @author Arjen Poutsma
+ * @author Rossen Stoyanchev
  * @since 5.0
  */
-public class ResourceDecoder extends AbstractDecoder<Resource> {
+public class ResourceDecoder extends AbstractDataBufferDecoder<Resource> {
+
+	/** Name of hint with a filename for the resource(for example, from "Content-Disposition" HTTP header). */
+	public static final String FILENAME_HINT = ResourceDecoder.class.getName() + ".filename";
+
 
 	public ResourceDecoder() {
 		super(MimeTypeUtils.ALL);
@@ -46,37 +40,54 @@ public class ResourceDecoder extends AbstractDecoder<Resource> {
 
 
 	@Override
-	public boolean canDecode(ResolvableType elementType, MimeType mimeType, Map<String, Object> hints) {
-		Class<?> clazz = elementType.getRawClass();
-		return (InputStreamResource.class.equals(clazz) ||
-				clazz.isAssignableFrom(ByteArrayResource.class)) &&
-				super.canDecode(elementType, mimeType, hints);
+	public boolean canDecode(ResolvableType elementType, @Nullable MimeType mimeType) {
+		return (Resource.class.isAssignableFrom(elementType.toClass()) &&
+				super.canDecode(elementType, mimeType));
 	}
 
 	@Override
 	public Flux<Resource> decode(Publisher<DataBuffer> inputStream, ResolvableType elementType,
-			MimeType mimeType, Map<String, Object> hints) {
+			@Nullable MimeType mimeType, @Nullable Map<String, Object> hints) {
 
-		Class<?> clazz = elementType.getRawClass();
+		return Flux.from(decodeToMono(inputStream, elementType, mimeType, hints));
+	}
 
-		Mono<byte[]> byteArray = Flux.from(inputStream).
-				reduce(DataBuffer::write).
-				map(dataBuffer -> {
-					byte[] bytes = new byte[dataBuffer.readableByteCount()];
-					dataBuffer.read(bytes);
-					DataBufferUtils.release(dataBuffer);
-					return bytes;
-				});
+	@Override
+	public Resource decode(DataBuffer dataBuffer, ResolvableType elementType,
+			@Nullable MimeType mimeType, @Nullable Map<String, Object> hints) {
 
+		byte[] bytes = new byte[dataBuffer.readableByteCount()];
+		dataBuffer.read(bytes);
+		DataBufferUtils.release(dataBuffer);
 
-		if (InputStreamResource.class.equals(clazz)) {
-			return Flux.from(byteArray.map(ByteArrayInputStream::new).map(InputStreamResource::new));
+		if (logger.isDebugEnabled()) {
+			logger.debug(Hints.getLogPrefix(hints) + "Read " + bytes.length + " bytes");
 		}
-		else if (clazz.isAssignableFrom(ByteArrayResource.class)) {
-			return Flux.from(byteArray.map(ByteArrayResource::new));
+
+		Class<?> clazz = elementType.toClass();
+		String filename = (hints != null ? (String) hints.get(FILENAME_HINT) : null);
+		if (clazz == InputStreamResource.class) {
+			return new InputStreamResource(new ByteArrayInputStream(bytes)) {
+				@Override
+				public @Nullable String getFilename() {
+					return filename;
+				}
+				@Override
+				public long contentLength() {
+					return bytes.length;
+				}
+			};
+		}
+		else if (Resource.class.isAssignableFrom(clazz)) {
+			return new ByteArrayResource(bytes) {
+				@Override
+				public @Nullable String getFilename() {
+					return filename;
+				}
+			};
 		}
 		else {
-			return Flux.error(new IllegalStateException("Unsupported resource class: " + clazz));
+			throw new IllegalStateException("Unsupported resource class: " + clazz);
 		}
 	}
 

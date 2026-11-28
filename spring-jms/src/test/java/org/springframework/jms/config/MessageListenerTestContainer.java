@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.config;
@@ -20,6 +9,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.jms.JmsException;
 import org.springframework.jms.listener.MessageListenerContainer;
+import org.springframework.jms.support.QosSettings;
 import org.springframework.jms.support.converter.MessageConverter;
 import org.springframework.jms.support.destination.DestinationResolver;
 
@@ -51,39 +41,39 @@ public class MessageListenerTestContainer implements MessageListenerContainer, I
 	}
 
 	public JmsListenerEndpoint getEndpoint() {
-		return endpoint;
+		return this.endpoint;
 	}
 
 	public boolean isStarted() {
-		return startInvoked && initializationInvoked;
+		return this.startInvoked && this.initializationInvoked;
 	}
 
 	public boolean isStopped() {
-		return stopInvoked && destroyInvoked;
+		return this.stopInvoked && this.destroyInvoked;
 	}
 
 	@Override
 	public void start() throws JmsException {
-		if (!initializationInvoked) {
+		if (!this.initializationInvoked) {
 			throw new IllegalStateException("afterPropertiesSet should have been invoked before start on " + this);
 		}
-		if (startInvoked) {
+		if (this.startInvoked) {
 			throw new IllegalStateException("Start already invoked on " + this);
 		}
-		startInvoked = true;
+		this.startInvoked = true;
 	}
 
 	@Override
 	public void stop() throws JmsException {
-		if (stopInvoked) {
+		if (this.stopInvoked) {
 			throw new IllegalStateException("Stop already invoked on " + this);
 		}
-		stopInvoked = true;
+		this.stopInvoked = true;
 	}
 
 	@Override
 	public boolean isRunning() {
-		return startInvoked && !stopInvoked;
+		return this.startInvoked && !this.stopInvoked;
 	}
 
 	@Override
@@ -98,7 +88,7 @@ public class MessageListenerTestContainer implements MessageListenerContainer, I
 
 	@Override
 	public void stop(Runnable callback) {
-		stopInvoked = true;
+		this.stopInvoked = true;
 		callback.run();
 	}
 
@@ -127,26 +117,31 @@ public class MessageListenerTestContainer implements MessageListenerContainer, I
 	}
 
 	@Override
+	public QosSettings getReplyQosSettings() {
+		return null;
+	}
+
+	@Override
 	public void afterPropertiesSet() {
-		initializationInvoked = true;
+		this.initializationInvoked = true;
 	}
 
 	@Override
 	public void destroy() {
-		if (!stopInvoked) {
+		if (!this.stopInvoked) {
 			throw new IllegalStateException("Stop should have been invoked before " + "destroy on " + this);
 		}
-		destroyInvoked = true;
+		this.destroyInvoked = true;
 	}
 
 	@Override
 	public String toString() {
 		final StringBuilder sb = new StringBuilder("TestContainer{");
-		sb.append("endpoint=").append(endpoint);
-		sb.append(", startInvoked=").append(startInvoked);
-		sb.append(", initializationInvoked=").append(initializationInvoked);
-		sb.append(", stopInvoked=").append(stopInvoked);
-		sb.append(", destroyInvoked=").append(destroyInvoked);
+		sb.append("endpoint=").append(this.endpoint);
+		sb.append(", startInvoked=").append(this.startInvoked);
+		sb.append(", initializationInvoked=").append(this.initializationInvoked);
+		sb.append(", stopInvoked=").append(this.stopInvoked);
+		sb.append(", destroyInvoked=").append(this.destroyInvoked);
 		sb.append('}');
 		return sb.toString();
 	}

@@ -1,40 +1,33 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.util;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.UnsupportedCharsetException;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.BiPredicate;
 
-import org.springframework.util.MimeType.SpecificityComparator;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Miscellaneous {@link MimeType} utility methods.
  *
  * @author Arjen Poutsma
  * @author Rossen Stoyanchev
+ * @author Dimitrios Liapis
+ * @author Brian Clozel
+ * @author Sam Brannen
  * @since 4.0
  */
 public abstract class MimeTypeUtils {
@@ -44,8 +37,6 @@ public abstract class MimeTypeUtils {
 					'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', 'A',
 					'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U',
 					'V', 'W', 'X', 'Y', 'Z'};
-
-	private static final Random RND = new Random();
 
 	/**
 	 * Public constant mime type that includes all media ranges (i.e. "&#42;/&#42;").
@@ -58,156 +49,133 @@ public abstract class MimeTypeUtils {
 	public static final String ALL_VALUE = "*/*";
 
 	/**
-	 *  Public constant mime type for {@code application/atom+xml}.
+	 * Public constant mime type for {@code application/graphql+json}.
+	 * @since 5.3.19
+	 * @see <a href="https://github.com/graphql/graphql-over-http">GraphQL over HTTP spec</a>
 	 */
-	public final static MimeType APPLICATION_ATOM_XML;
+	public static final MimeType APPLICATION_GRAPHQL;
 
 	/**
-	 * A String equivalent of {@link MimeTypeUtils#APPLICATION_ATOM_XML}.
+	 * A String equivalent of {@link MimeTypeUtils#APPLICATION_GRAPHQL}.
+	 * @since 5.3.19
 	 */
-	public final static String APPLICATION_ATOM_XML_VALUE = "application/atom+xml";
-
-	/**
-	 * Public constant mime type for {@code application/x-www-form-urlencoded}.
-	 *  */
-	public final static MimeType APPLICATION_FORM_URLENCODED;
-
-	/**
-	 * A String equivalent of {@link MimeTypeUtils#APPLICATION_FORM_URLENCODED}.
-	 */
-	public final static String APPLICATION_FORM_URLENCODED_VALUE = "application/x-www-form-urlencoded";
+	public static final String APPLICATION_GRAPHQL_VALUE = "application/graphql+json";
 
 	/**
 	 * Public constant mime type for {@code application/json}.
-	 * */
-	public final static MimeType APPLICATION_JSON;
+	 */
+	public static final MimeType APPLICATION_JSON;
 
 	/**
 	 * A String equivalent of {@link MimeTypeUtils#APPLICATION_JSON}.
 	 */
-	public final static String APPLICATION_JSON_VALUE = "application/json";
+	public static final String APPLICATION_JSON_VALUE = "application/json";
 
 	/**
 	 * Public constant mime type for {@code application/octet-stream}.
 	 *  */
-	public final static MimeType APPLICATION_OCTET_STREAM;
+	public static final MimeType APPLICATION_OCTET_STREAM;
 
 	/**
 	 * A String equivalent of {@link MimeTypeUtils#APPLICATION_OCTET_STREAM}.
 	 */
-	public final static String APPLICATION_OCTET_STREAM_VALUE = "application/octet-stream";
-
-	/**
-	 * Public constant mime type for {@code application/xhtml+xml}.
-	 *  */
-	public final static MimeType APPLICATION_XHTML_XML;
-
-	/**
-	 * A String equivalent of {@link MimeTypeUtils#APPLICATION_XHTML_XML}.
-	 */
-	public final static String APPLICATION_XHTML_XML_VALUE = "application/xhtml+xml";
+	public static final String APPLICATION_OCTET_STREAM_VALUE = "application/octet-stream";
 
 	/**
 	 * Public constant mime type for {@code application/xml}.
 	 */
-	public final static MimeType APPLICATION_XML;
+	public static final MimeType APPLICATION_XML;
 
 	/**
 	 * A String equivalent of {@link MimeTypeUtils#APPLICATION_XML}.
 	 */
-	public final static String APPLICATION_XML_VALUE = "application/xml";
+	public static final String APPLICATION_XML_VALUE = "application/xml";
 
 	/**
 	 * Public constant mime type for {@code image/gif}.
 	 */
-	public final static MimeType IMAGE_GIF;
+	public static final MimeType IMAGE_GIF;
 
 	/**
 	 * A String equivalent of {@link MimeTypeUtils#IMAGE_GIF}.
 	 */
-	public final static String IMAGE_GIF_VALUE = "image/gif";
+	public static final String IMAGE_GIF_VALUE = "image/gif";
 
 	/**
 	 * Public constant mime type for {@code image/jpeg}.
 	 */
-	public final static MimeType IMAGE_JPEG;
+	public static final MimeType IMAGE_JPEG;
 
 	/**
 	 * A String equivalent of {@link MimeTypeUtils#IMAGE_JPEG}.
 	 */
-	public final static String IMAGE_JPEG_VALUE = "image/jpeg";
+	public static final String IMAGE_JPEG_VALUE = "image/jpeg";
 
 	/**
 	 * Public constant mime type for {@code image/png}.
 	 */
-	public final static MimeType IMAGE_PNG;
+	public static final MimeType IMAGE_PNG;
 
 	/**
 	 * A String equivalent of {@link MimeTypeUtils#IMAGE_PNG}.
 	 */
-	public final static String IMAGE_PNG_VALUE = "image/png";
-
-	/**
-	 * Public constant mime type for {@code multipart/form-data}.
-	 *  */
-	public final static MimeType MULTIPART_FORM_DATA;
-
-	/**
-	 * A String equivalent of {@link MimeTypeUtils#MULTIPART_FORM_DATA}.
-	 */
-	public final static String MULTIPART_FORM_DATA_VALUE = "multipart/form-data";
+	public static final String IMAGE_PNG_VALUE = "image/png";
 
 	/**
 	 * Public constant mime type for {@code text/html}.
 	 *  */
-	public final static MimeType TEXT_HTML;
+	public static final MimeType TEXT_HTML;
 
 	/**
 	 * A String equivalent of {@link MimeTypeUtils#TEXT_HTML}.
 	 */
-	public final static String TEXT_HTML_VALUE = "text/html";
+	public static final String TEXT_HTML_VALUE = "text/html";
 
 	/**
 	 * Public constant mime type for {@code text/plain}.
 	 *  */
-	public final static MimeType TEXT_PLAIN;
+	public static final MimeType TEXT_PLAIN;
 
 	/**
 	 * A String equivalent of {@link MimeTypeUtils#TEXT_PLAIN}.
 	 */
-	public final static String TEXT_PLAIN_VALUE = "text/plain";
+	public static final String TEXT_PLAIN_VALUE = "text/plain";
 
 	/**
 	 * Public constant mime type for {@code text/xml}.
 	 *  */
-	public final static MimeType TEXT_XML;
+	public static final MimeType TEXT_XML;
 
 	/**
 	 * A String equivalent of {@link MimeTypeUtils#TEXT_XML}.
 	 */
-	public final static String TEXT_XML_VALUE = "text/xml";
+	public static final String TEXT_XML_VALUE = "text/xml";
 
+
+	private static final ConcurrentLruCache<String, MimeType> cachedMimeTypes =
+			new ConcurrentLruCache<>(64, MimeTypeUtils::parseMimeTypeInternal);
+
+	private static volatile @Nullable Random random;
 
 	static {
-		ALL = MimeType.valueOf(ALL_VALUE);
-		APPLICATION_ATOM_XML = MimeType.valueOf(APPLICATION_ATOM_XML_VALUE);
-		APPLICATION_FORM_URLENCODED = MimeType.valueOf(APPLICATION_FORM_URLENCODED_VALUE);
-		APPLICATION_JSON = MimeType.valueOf(APPLICATION_JSON_VALUE);
-		APPLICATION_OCTET_STREAM = MimeType.valueOf(APPLICATION_OCTET_STREAM_VALUE);
-		APPLICATION_XHTML_XML = MimeType.valueOf(APPLICATION_XHTML_XML_VALUE);
-		APPLICATION_XML = MimeType.valueOf(APPLICATION_XML_VALUE);
-		IMAGE_GIF = MimeType.valueOf(IMAGE_GIF_VALUE);
-		IMAGE_JPEG = MimeType.valueOf(IMAGE_JPEG_VALUE);
-		IMAGE_PNG = MimeType.valueOf(IMAGE_PNG_VALUE);
-		MULTIPART_FORM_DATA = MimeType.valueOf(MULTIPART_FORM_DATA_VALUE);
-		TEXT_HTML = MimeType.valueOf(TEXT_HTML_VALUE);
-		TEXT_PLAIN = MimeType.valueOf(TEXT_PLAIN_VALUE);
-		TEXT_XML = MimeType.valueOf(TEXT_XML_VALUE);
+		// Not using "parseMimeType" to avoid static init cost
+		ALL = new MimeType(MimeType.WILDCARD_TYPE, MimeType.WILDCARD_TYPE);
+		APPLICATION_GRAPHQL = new MimeType("application", "graphql+json");
+		APPLICATION_JSON = new MimeType("application", "json");
+		APPLICATION_OCTET_STREAM = new MimeType("application", "octet-stream");
+		APPLICATION_XML = new MimeType("application", "xml");
+		IMAGE_GIF = new MimeType("image", "gif");
+		IMAGE_JPEG = new MimeType("image", "jpeg");
+		IMAGE_PNG = new MimeType("image", "png");
+		TEXT_HTML = new MimeType("text", "html");
+		TEXT_PLAIN = new MimeType("text", "plain");
+		TEXT_XML = new MimeType("text", "xml");
 	}
 
 
 	/**
 	 * Parse the given String into a single {@code MimeType}.
+	 * <p>Recently parsed {@code MimeType} values are cached for future retrieval.
 	 * @param mimeType the string to parse
 	 * @return the mime type
 	 * @throws InvalidMimeTypeException if the string cannot be parsed
@@ -216,66 +184,30 @@ public abstract class MimeTypeUtils {
 		if (!StringUtils.hasLength(mimeType)) {
 			throw new InvalidMimeTypeException(mimeType, "'mimeType' must not be empty");
 		}
-		String[] parts = StringUtils.tokenizeToStringArray(mimeType, ";");
-		if (parts.length == 0) {
-			throw new InvalidMimeTypeException(mimeType, "'mimeType' must not be empty");
+		// do not cache multipart mime types with random boundaries
+		if (mimeType.startsWith("multipart")) {
+			return parseMimeTypeInternal(mimeType);
 		}
+		return cachedMimeTypes.get(mimeType);
+	}
 
-		String fullType = parts[0].trim();
-		// java.net.HttpURLConnection returns a *; q=.2 Accept header
-		if (MimeType.WILDCARD_TYPE.equals(fullType)) {
-			fullType = "*/*";
-		}
-		int subIndex = fullType.indexOf('/');
-		if (subIndex == -1) {
-			throw new InvalidMimeTypeException(mimeType, "does not contain '/'");
-		}
-		if (subIndex == fullType.length() - 1) {
-			throw new InvalidMimeTypeException(mimeType, "does not contain subtype after '/'");
-		}
-		String type = fullType.substring(0, subIndex);
-		String subtype = fullType.substring(subIndex + 1, fullType.length());
-		if (MimeType.WILDCARD_TYPE.equals(type) && !MimeType.WILDCARD_TYPE.equals(subtype)) {
-			throw new InvalidMimeTypeException(mimeType, "wildcard type is legal only in '*/*' (all mime types)");
-		}
-
-		Map<String, String> parameters = null;
-		if (parts.length > 1) {
-			parameters = new LinkedHashMap<>(parts.length - 1);
-			for (int i = 1; i < parts.length; i++) {
-				String parameter = parts[i];
-				int eqIndex = parameter.indexOf('=');
-				if (eqIndex != -1) {
-					String attribute = parameter.substring(0, eqIndex);
-					String value = parameter.substring(eqIndex + 1, parameter.length());
-					parameters.put(attribute, value);
-				}
-			}
-		}
-
-		try {
-			return new MimeType(type, subtype, parameters);
-		}
-		catch (UnsupportedCharsetException ex) {
-			throw new InvalidMimeTypeException(mimeType, "unsupported charset '" + ex.getCharsetName() + "'");
-		}
-		catch (IllegalArgumentException ex) {
-			throw new InvalidMimeTypeException(mimeType, ex.getMessage());
-		}
+	private static MimeType parseMimeTypeInternal(String mimeType) {
+		return new MimeTypeParser(mimeType).parse();
 	}
 
 	/**
-	 * Parse the given, comma-separated string into a list of {@code MimeType} objects.
+	 * Parse the comma-separated string into a mutable list of {@code MimeType} objects.
 	 * @param mimeTypes the string to parse
 	 * @return the list of mime types
-	 * @throws IllegalArgumentException if the string cannot be parsed
+	 * @throws InvalidMimeTypeException if the string cannot be parsed
 	 */
+	@SuppressWarnings("removal")
 	public static List<MimeType> parseMimeTypes(String mimeTypes) {
 		if (!StringUtils.hasLength(mimeTypes)) {
 			return Collections.emptyList();
 		}
-		String[] tokens = StringUtils.tokenizeToStringArray(mimeTypes, ",");
-		List<MimeType> result = new ArrayList<>(tokens.length);
+		List<String> tokens = tokenize(mimeTypes);
+		List<MimeType> result = new ArrayList<>(tokens.size());
 		for (String token : tokens) {
 			result.add(parseMimeType(token));
 		}
@@ -283,10 +215,74 @@ public abstract class MimeTypeUtils {
 	}
 
 	/**
-	 * Return a string representation of the given list of {@code MimeType} objects.
-	 * @param mimeTypes the string to parse
-	 * @return the list of mime types
-	 * @throws IllegalArgumentException if the String cannot be parsed
+	 * Tokenize the given comma-separated string of {@code MimeType} objects
+	 * into a {@code List<String>}. Unlike simple tokenization by ",", this
+	 * method takes into account quoted parameters.
+	 * @param mimeTypes the string to tokenize
+	 * @return the list of tokens
+	 * @since 5.1.3
+	 * @deprecated as of 7.1.0 without any replacement.
+	 * Use {@link #parseMimeType(String)} and {@link #parseMimeTypes(String)} instead.
+	 */
+	@Deprecated(since = "7.1.0", forRemoval = true)
+	public static List<String> tokenize(String mimeTypes) {
+		if (!StringUtils.hasLength(mimeTypes)) {
+			return Collections.emptyList();
+		}
+		// Without quoted parameter values, there is no need to track quotes
+		if (mimeTypes.indexOf('"') == -1) {
+			return splitByComma(mimeTypes);
+		}
+		List<String> tokens = new ArrayList<>();
+		boolean inQuotes = false;
+		int startIndex = 0;
+		int i = 0;
+		while (i < mimeTypes.length()) {
+			switch (mimeTypes.charAt(i)) {
+				case '"' -> inQuotes = !inQuotes;
+				case ',' -> {
+					if (!inQuotes) {
+						String trimmed = mimeTypes.substring(startIndex, i).trim();
+						if (!trimmed.isEmpty()) {
+							tokens.add(trimmed);
+						}
+						startIndex = i + 1;
+					}
+				}
+				case '\\' -> i++;
+			}
+			i++;
+		}
+		String trimmed = mimeTypes.substring(startIndex).trim();
+		if (!trimmed.isEmpty()) {
+			tokens.add(trimmed);
+		}
+		return tokens;
+	}
+
+	private static List<String> splitByComma(String mimeTypes) {
+		List<String> tokens = new ArrayList<>();
+		int startIndex = 0;
+		int commaIndex;
+		while ((commaIndex = mimeTypes.indexOf(',', startIndex)) != -1) {
+			String trimmed = mimeTypes.substring(startIndex, commaIndex).trim();
+			if (!trimmed.isEmpty()) {
+				tokens.add(trimmed);
+			}
+			startIndex = commaIndex + 1;
+		}
+		String trimmed = mimeTypes.substring(startIndex).trim();
+		if (!trimmed.isEmpty()) {
+			tokens.add(trimmed);
+		}
+		return tokens;
+	}
+
+	/**
+	 * Generate a string representation of the given collection of {@link MimeType}
+	 * objects.
+	 * @param mimeTypes the {@code MimeType} objects
+	 * @return a string representation of the {@code MimeType} objects
 	 */
 	public static String toString(Collection<? extends MimeType> mimeTypes) {
 		StringBuilder builder = new StringBuilder();
@@ -300,48 +296,70 @@ public abstract class MimeTypeUtils {
 		return builder.toString();
 	}
 
-
 	/**
-	 * Sorts the given list of {@code MimeType} objects by specificity.
-	 * <p>Given two mime types:
-	 * <ol>
-	 * <li>if either mime type has a {@linkplain MimeType#isWildcardType() wildcard type},
-	 * then the mime type without the wildcard is ordered before the other.</li>
-	 * <li>if the two mime types have different {@linkplain MimeType#getType() types},
-	 * then they are considered equal and remain their current order.</li>
-	 * <li>if either mime type has a {@linkplain MimeType#isWildcardSubtype() wildcard subtype}
-	 * , then the mime type without the wildcard is sorted before the other.</li>
-	 * <li>if the two mime types have different {@linkplain MimeType#getSubtype() subtypes},
-	 * then they are considered equal and remain their current order.</li>
-	 * <li>if the two mime types have a different amount of
-	 * {@linkplain MimeType#getParameter(String) parameters}, then the mime type with the most
-	 * parameters is ordered before the other.</li>
-	 * </ol>
-	 * <p>For example: <blockquote>audio/basic &lt; audio/* &lt; *&#047;*</blockquote>
-	 * <blockquote>audio/basic;level=1 &lt; audio/basic</blockquote>
-	 * <blockquote>audio/basic == text/html</blockquote> <blockquote>audio/basic ==
-	 * audio/wave</blockquote>
+	 * Sort the given list of {@code MimeType} objects by
+	 * {@linkplain MimeType#isMoreSpecific(MimeType) specificity}.
+	 * <p>Because of the computational cost, this method throws an exception if
+	 * the given list contains too many elements.
 	 * @param mimeTypes the list of mime types to be sorted
-	 * @see <a href="http://tools.ietf.org/html/rfc7231#section-5.3.2">HTTP 1.1: Semantics
+	 * @throws InvalidMimeTypeException if {@code mimeTypes} contains more than 50 elements
+	 * @see <a href="https://tools.ietf.org/html/rfc7231#section-5.3.2">HTTP 1.1: Semantics
 	 * and Content, section 5.3.2</a>
+	 * @see MimeType#isMoreSpecific(MimeType)
 	 */
-	public static void sortBySpecificity(List<MimeType> mimeTypes) {
+	public static <T extends MimeType> void sortBySpecificity(List<T> mimeTypes) {
 		Assert.notNull(mimeTypes, "'mimeTypes' must not be null");
-		if (mimeTypes.size() > 1) {
-			Collections.sort(mimeTypes, SPECIFICITY_COMPARATOR);
+		if (mimeTypes.size() > 50) {
+			throw new InvalidMimeTypeException(mimeTypes.toString(), "Too many elements");
+		}
+
+		bubbleSort(mimeTypes, MimeType::isLessSpecific);
+	}
+
+	static <T> void bubbleSort(List<T> list, BiPredicate<? super T, ? super T> swap) {
+		int len = list.size();
+		for (int i = 0; i < len; i++) {
+			for (int j = 1; j < len - i ; j++) {
+				T prev = list.get(j - 1);
+				T cur = list.get(j);
+				if (swap.test(prev, cur)) {
+					list.set(j, prev);
+					list.set(j - 1, cur);
+				}
+			}
 		}
 	}
+
 
 	/**
 	 * Generate a random MIME boundary as bytes, often used in multipart mime types.
 	 */
 	public static byte[] generateMultipartBoundary() {
-		byte[] boundary = new byte[RND.nextInt(11) + 30];
+		Random randomToUse = initRandom();
+		byte[] boundary = new byte[randomToUse.nextInt(11) + 30];
 		for (int i = 0; i < boundary.length; i++) {
-			boundary[i] = BOUNDARY_CHARS[RND.nextInt(BOUNDARY_CHARS.length)];
+			boundary[i] = BOUNDARY_CHARS[randomToUse.nextInt(BOUNDARY_CHARS.length)];
 		}
 		return boundary;
 	}
+
+	/**
+	 * Lazily initialize the {@link SecureRandom} for {@link #generateMultipartBoundary()}.
+	 */
+	private static Random initRandom() {
+		Random randomToUse = random;
+		if (randomToUse == null) {
+			synchronized (MimeTypeUtils.class) {
+				randomToUse = random;
+				if (randomToUse == null) {
+					randomToUse = new SecureRandom();
+					random = randomToUse;
+				}
+			}
+		}
+		return randomToUse;
+	}
+
 
 	/**
 	 * Generate a random MIME boundary as String, often used in multipart mime types.
@@ -350,11 +368,334 @@ public abstract class MimeTypeUtils {
 		return new String(generateMultipartBoundary(), StandardCharsets.US_ASCII);
 	}
 
+	private static final class MimeTypeParser {
+
+		private final String input;
+
+		private int index = 0;
+
+		private int mark = 0;
+
+		private String type = "";
+
+		private String subtype = "";
+
+		private @Nullable Map<String, String> parameters;
+
+		private @Nullable String paramName;
+
+		private @Nullable MimeType parsed;
 
 
-	/**
-	 * Comparator used by {@link #sortBySpecificity(List)}.
-	 */
-	public static final Comparator<MimeType> SPECIFICITY_COMPARATOR = new SpecificityComparator<>();
+		private MimeTypeParser(String input) {
+			this.input = unfold(input);
+		}
+
+		/**
+		 * Unfold the given header value as described in RFC 5322 2.2.3:
+		 * unfold long MIME types split by a CRLF + a space or a tab.
+		 */
+		private static String unfold(String input) {
+			if (input.indexOf('\n') == -1) {
+				return input;
+			}
+			int length = input.length();
+			StringBuilder sb = new StringBuilder(length);
+			for (int i = 0; i < length; i++) {
+				char ch = input.charAt(i);
+				if (ch == '\r' && i + 2 < length && input.charAt(i + 1) == '\n') {
+					char next = input.charAt(i + 2);
+					if (next == ' ' || next == '\t') {
+						i++;
+						continue;
+					}
+				}
+				sb.append(ch);
+			}
+			return sb.toString();
+		}
+
+		/**
+		 * Parse the entire input as exactly one MIME type: any leftover
+		 * content the state machine cannot make sense of (for example, a
+		 * comma-separated second MIME type) is rejected rather than ignored.
+		 */
+		private MimeType parse() {
+			ParserState state = ParserState.INITIAL;
+			for (; this.index < this.input.length(); this.index++) {
+				char c = this.input.charAt(this.index);
+				state = state.process(c, this);
+			}
+			state.onEof(this);
+			if (this.parsed == null) {
+				throw new InvalidMimeTypeException(this.input, "'mimeType' must not be empty");
+			}
+			return this.parsed;
+		}
+
+		/**
+		 * Resolve a type for which no '/' was found before a terminator (or
+		 * the end of input) was reached. The only valid case is the bare
+		 * {@code *} some clients (for example, {@code java.net.HttpURLConnection})
+		 * send as shorthand for the {@code *; q=.2}-style wildcard
+		 * (&#42;/&#42;) Accept header; anything else is rejected.
+		 */
+		private void resolveBareType(String candidate) {
+			if (!MimeType.WILDCARD_TYPE.equals(candidate)) {
+				throw new InvalidMimeTypeException(this.input, "does not contain '/'");
+			}
+			this.type = MimeType.WILDCARD_TYPE;
+			this.subtype = MimeType.WILDCARD_TYPE;
+		}
+
+		private void putParameter(String name, String value) {
+			if (this.parameters == null) {
+				this.parameters = new LinkedCaseInsensitiveMap<>(4, Locale.ROOT);
+			}
+			if (this.parameters.put(name, value) != null) {
+				throw new InvalidMimeTypeException(this.input, "duplicate parameter '" + name + "=" + value + "'");
+			}
+		}
+
+		private void emitMimeType() {
+			this.parsed = buildMimeType();
+		}
+
+		private MimeType buildMimeType() {
+			if (MimeType.WILDCARD_TYPE.equals(this.type) && !MimeType.WILDCARD_TYPE.equals(this.subtype)) {
+				throw new InvalidMimeTypeException(this.input, "wildcard type is legal only in '*/*' (all mime types)");
+			}
+			try {
+				return new MimeType(this.type, this.subtype, this.parameters);
+			}
+			catch (UnsupportedCharsetException ex) {
+				throw new InvalidMimeTypeException(this.input, "unsupported charset '" + ex.getCharsetName() + "'");
+			}
+			catch (IllegalArgumentException ex) {
+				throw new InvalidMimeTypeException(this.input, ex.getMessage());
+			}
+		}
+	}
+
+	enum ParserState {
+
+		INITIAL {
+			@Override
+			ParserState process(char c, MimeTypeParser parser) {
+				if (c == ' ' || c == '\t') {
+					return this;
+				}
+				parser.mark = parser.index;
+				return TYPE;
+			}
+		},
+
+		TYPE {
+			@Override
+			ParserState process(char c, MimeTypeParser parser) {
+				if (c == '/') {
+					parser.type = parser.input.substring(parser.mark, parser.index);
+					if (parser.type.isEmpty()) {
+						throw new InvalidMimeTypeException(parser.input, "'type' must not be empty");
+					}
+					parser.mark = parser.index + 1;
+					return SUBTYPE;
+				}
+				if (c == ';' || c == ' ' || c == '\t') {
+					parser.resolveBareType(parser.input.substring(parser.mark, parser.index));
+					return (c == ';' ? WHITESPACE : PARAM_SEPARATOR);
+				}
+				return this;
+			}
+
+			@Override
+			void onEof(MimeTypeParser parser) {
+				parser.resolveBareType(parser.input.substring(parser.mark));
+				parser.emitMimeType();
+			}
+		},
+
+		SUBTYPE {
+			@Override
+			ParserState process(char c, MimeTypeParser parser) {
+				if (c == ';' || c == ' ' || c == '\t') {
+					parser.subtype = parser.input.substring(parser.mark, parser.index);
+					return (c == ';' ? WHITESPACE : PARAM_SEPARATOR);
+				}
+				return this;
+			}
+
+			@Override
+			void onEof(MimeTypeParser parser) {
+				parser.subtype = parser.input.substring(parser.mark);
+				parser.emitMimeType();
+			}
+		},
+
+		PARAM_SEPARATOR {
+			@Override
+			ParserState process(char c, MimeTypeParser parser) {
+				if (c == ' ' || c == '\t') {
+					return this;
+				}
+				if (c == ';') {
+					return WHITESPACE;
+				}
+				throw new InvalidMimeTypeException(parser.input, "Unexpected character '" + c + "', expected ';'");
+			}
+			@Override
+			void onEof(MimeTypeParser parser) {
+				parser.emitMimeType();
+			}
+		},
+
+		WHITESPACE {
+			@Override
+			ParserState process(char c, MimeTypeParser parser) {
+				if (c == ' ' || c == '\t' || c == ';') {
+					return this;
+				}
+				if (c == '=') {
+					throw new InvalidMimeTypeException(parser.input, "missing parameter name before '='");
+				}
+				parser.mark = parser.index;
+				return PARAM_NAME;
+			}
+			@Override
+			void onEof(MimeTypeParser parser) {
+				if (!parser.type.isEmpty()) {
+					parser.emitMimeType();
+				}
+			}
+		},
+
+		PARAM_NAME {
+			@Override
+			ParserState process(char c, MimeTypeParser parser) {
+				if (c == '=') {
+					parser.paramName = parser.input.substring(parser.mark, parser.index);
+					return PARAM_VALUE_START;
+				}
+				if (c == ' ' || c == '\t') {
+					parser.paramName = parser.input.substring(parser.mark, parser.index);
+					return PARAM_NAME_END;
+				}
+				if (c == ';') {
+					parser.paramName = parser.input.substring(parser.mark, parser.index);
+					throw missingParameterValue(parser);
+				}
+				return this;
+			}
+			@Override
+			void onEof(MimeTypeParser parser) {
+				parser.paramName = parser.input.substring(parser.mark);
+				throw missingParameterValue(parser);
+			}
+		},
+
+		PARAM_NAME_END {
+			@Override
+			ParserState process(char c, MimeTypeParser parser) {
+				if (c == ' ' || c == '\t') {
+					return this;
+				}
+				if (c == '=') {
+					return PARAM_VALUE_START;
+				}
+				if (c == ';') {
+					throw missingParameterValue(parser);
+				}
+				throw new InvalidMimeTypeException(parser.input, "Unexpected character '" + c + "' after parameter name");
+			}
+			@Override
+			void onEof(MimeTypeParser parser) {
+				throw missingParameterValue(parser);
+			}
+		},
+
+		PARAM_VALUE_START {
+			@Override
+			ParserState process(char c, MimeTypeParser parser) {
+				if (c == ' ' || c == '\t') {
+					return this;
+				}
+				if (c == ';') {
+					throw missingParameterValue(parser);
+				}
+				if (c == '"') {
+					parser.mark = parser.index;
+					return PARAM_VALUE_QUOTED;
+				}
+				parser.mark = parser.index;
+				return PARAM_VALUE_TOKEN;
+			}
+			@Override
+			void onEof(MimeTypeParser parser) {
+				throw missingParameterValue(parser);
+			}
+		},
+
+		PARAM_VALUE_TOKEN {
+			@Override
+			ParserState process(char c, MimeTypeParser parser) {
+				if (c == ';' || c == ' ' || c == '\t') {
+					extractParameter(parser, parser.input.substring(parser.mark, parser.index));
+					return (c == ';' ? WHITESPACE : PARAM_SEPARATOR);
+				}
+				return this;
+			}
+			@Override
+			void onEof(MimeTypeParser parser) {
+				extractParameter(parser, parser.input.substring(parser.mark));
+				parser.emitMimeType();
+			}
+		},
+
+		PARAM_VALUE_QUOTED {
+			@Override
+			ParserState process(char c, MimeTypeParser parser) {
+				if (c == '"') {
+					extractParameter(parser, parser.input.substring(parser.mark, parser.index + 1));
+					return PARAM_SEPARATOR;
+				}
+				if (c == '\\') {
+					return PARAM_VALUE_ESCAPED;
+				}
+				return this;
+			}
+			@Override
+			void onEof(MimeTypeParser parser) {
+				extractParameter(parser, parser.input.substring(parser.mark));
+				parser.emitMimeType();
+			}
+		},
+
+		PARAM_VALUE_ESCAPED {
+			@Override
+			ParserState process(char c, MimeTypeParser parser) {
+				return PARAM_VALUE_QUOTED;
+			}
+			@Override
+			void onEof(MimeTypeParser parser) {
+				extractParameter(parser, parser.input.substring(parser.mark));
+				parser.emitMimeType();
+			}
+		};
+
+		private static void extractParameter(MimeTypeParser parser, String input) {
+			Assert.hasText(parser.paramName, "'paramName' must not be empty");
+			parser.putParameter(parser.paramName, input);
+		}
+
+		private static InvalidMimeTypeException missingParameterValue(MimeTypeParser parser) {
+			return new InvalidMimeTypeException(parser.input, "missing value for parameter '" + parser.paramName + "'");
+		}
+
+		abstract ParserState process(char c, MimeTypeParser parser);
+
+		void onEof(MimeTypeParser parser) {
+			// Only specific states need to flush here.
+		}
+	}
 
 }

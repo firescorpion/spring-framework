@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.annotation;
@@ -22,41 +11,34 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.core.type.AnnotationMetadata;
 import org.springframework.util.Assert;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Dave Syer
  */
-public class Spr11202Tests {
+class Spr11202Tests {
 
-	private AnnotationConfigApplicationContext context;
-
-	@After
-	public void close() {
-		if (context != null) {
-			context.close();
-		}
+	@Test
+	void withImporter() {
+		ConfigurableApplicationContext context = new AnnotationConfigApplicationContext(Wrapper.class);
+		assertThat(context.getBean("value")).isEqualTo("foo");
+		context.close();
 	}
 
-	@Test // Fails
-	public void testWithImporter() {
-		context = new AnnotationConfigApplicationContext(Wrapper.class);
-		assertEquals("foo", context.getBean("value"));
-	}
-
-	@Test // Passes
-	public void testWithoutImporter() {
-		context = new AnnotationConfigApplicationContext(Config.class);
-		assertEquals("foo", context.getBean("value"));
+	@Test
+	void withoutImporter() {
+		ConfigurableApplicationContext context = new AnnotationConfigApplicationContext(Config.class);
+		assertThat(context.getBean("value")).isEqualTo("foo");
+		context.close();
 	}
 
 
@@ -65,6 +47,7 @@ public class Spr11202Tests {
 	protected static class Wrapper {
 	}
 
+
 	protected static class Selector implements ImportSelector {
 
 		@Override
@@ -72,6 +55,7 @@ public class Spr11202Tests {
 			return new String[] {Config.class.getName()};
 		}
 	}
+
 
 	@Configuration
 	protected static class Config {
@@ -82,7 +66,7 @@ public class Spr11202Tests {
 		}
 
 		@Bean
-		public String value() throws Exception {
+		public String value() {
 			String name = foo().getObject().getName();
 			Assert.state(name != null, "Name cannot be null");
 			return name;
@@ -90,10 +74,11 @@ public class Spr11202Tests {
 
 		@Bean
 		@Conditional(NoBarCondition.class)
-		public String bar() throws Exception {
+		public String bar() {
 			return "bar";
 		}
 	}
+
 
 	protected static class NoBarCondition implements Condition {
 
@@ -106,18 +91,20 @@ public class Spr11202Tests {
 		}
 	}
 
+
 	@Retention(RetentionPolicy.RUNTIME)
 	@Documented
 	@Target(ElementType.TYPE)
-	protected static @interface Bar {
+	protected @interface Bar {
 	}
+
 
 	protected static class FooFactoryBean implements FactoryBean<Foo>, InitializingBean {
 
 		private Foo foo = new Foo();
 
 		@Override
-		public Foo getObject() throws Exception {
+		public Foo getObject() {
 			return foo;
 		}
 
@@ -132,10 +119,11 @@ public class Spr11202Tests {
 		}
 
 		@Override
-		public void afterPropertiesSet() throws Exception {
+		public void afterPropertiesSet() {
 			this.foo.name = "foo";
 		}
 	}
+
 
 	protected static class Foo {
 

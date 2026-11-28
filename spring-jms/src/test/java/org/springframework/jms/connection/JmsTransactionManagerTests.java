@@ -1,65 +1,55 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.connection;
 
-import javax.jms.Connection;
-import javax.jms.ConnectionFactory;
-import javax.jms.Destination;
-import javax.jms.JMSException;
-import javax.jms.Message;
-import javax.jms.MessageProducer;
-import javax.jms.Session;
-
-import org.junit.After;
-import org.junit.Test;
+import jakarta.jms.Connection;
+import jakarta.jms.ConnectionFactory;
+import jakarta.jms.Destination;
+import jakarta.jms.JMSException;
+import jakarta.jms.Message;
+import jakarta.jms.MessageProducer;
+import jakarta.jms.Session;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.jms.StubQueue;
 import org.springframework.jms.core.JmsTemplate;
-import org.springframework.jms.core.MessageCreator;
 import org.springframework.jms.core.SessionCallback;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
-import org.springframework.transaction.support.TransactionCallbackWithoutResult;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * @author Juergen Hoeller
  * @since 26.07.2004
  */
-public class JmsTransactionManagerTests {
+class JmsTransactionManagerTests {
 
-	@After
-	public void verifyTransactionSynchronizationManager() {
-		assertTrue(TransactionSynchronizationManager.getResourceMap().isEmpty());
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+	@AfterEach
+	void verifyTransactionSynchronizationManagerState() {
+		assertThat(TransactionSynchronizationManager.getResourceMap()).isEmpty();
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 	}
 
 
 	@Test
-	public void testTransactionCommit() throws JMSException {
-		ConnectionFactory cf = mock(ConnectionFactory.class);
-		Connection con = mock(Connection.class);
-		final Session session = mock(Session.class);
+	void transactionCommit() throws JMSException {
+		ConnectionFactory cf = mock();
+		Connection con = mock();
+		final Session session = mock();
 
 		given(cf.createConnection()).willReturn(con);
 		given(con.createSession(true, Session.AUTO_ACKNOWLEDGE)).willReturn(session);
@@ -67,12 +57,9 @@ public class JmsTransactionManagerTests {
 		JmsTransactionManager tm = new JmsTransactionManager(cf);
 		TransactionStatus ts = tm.getTransaction(new DefaultTransactionDefinition());
 		JmsTemplate jt = new JmsTemplate(cf);
-		jt.execute(new SessionCallback<Void>() {
-			@Override
-			public Void doInJms(Session sess) {
-				assertTrue(sess == session);
-				return null;
-			}
+		jt.execute((SessionCallback<Void>) sess -> {
+			assertThat(session).isSameAs(sess);
+			return null;
 		});
 		tm.commit(ts);
 
@@ -82,10 +69,10 @@ public class JmsTransactionManagerTests {
 	}
 
 	@Test
-	public void testTransactionRollback() throws JMSException {
-		ConnectionFactory cf = mock(ConnectionFactory.class);
-		Connection con = mock(Connection.class);
-		final Session session = mock(Session.class);
+	void transactionRollback() throws JMSException {
+		ConnectionFactory cf = mock();
+		Connection con = mock();
+		final Session session = mock();
 
 		given(cf.createConnection()).willReturn(con);
 		given(con.createSession(true, Session.AUTO_ACKNOWLEDGE)).willReturn(session);
@@ -93,12 +80,9 @@ public class JmsTransactionManagerTests {
 		JmsTransactionManager tm = new JmsTransactionManager(cf);
 		TransactionStatus ts = tm.getTransaction(new DefaultTransactionDefinition());
 		JmsTemplate jt = new JmsTemplate(cf);
-		jt.execute(new SessionCallback<Void>() {
-			@Override
-			public Void doInJms(Session sess) {
-				assertTrue(sess == session);
-				return null;
-			}
+		jt.execute((SessionCallback<Void>) sess -> {
+			assertThat(session).isSameAs(sess);
+			return null;
 		});
 		tm.rollback(ts);
 
@@ -108,10 +92,10 @@ public class JmsTransactionManagerTests {
 	}
 
 	@Test
-	public void testParticipatingTransactionWithCommit() throws JMSException {
-		ConnectionFactory cf = mock(ConnectionFactory.class);
-		Connection con = mock(Connection.class);
-		final Session session = mock(Session.class);
+	void participatingTransactionWithCommit() throws JMSException {
+		ConnectionFactory cf = mock();
+		Connection con = mock();
+		final Session session = mock();
 
 		given(cf.createConnection()).willReturn(con);
 		given(con.createSession(true, Session.AUTO_ACKNOWLEDGE)).willReturn(session);
@@ -119,26 +103,16 @@ public class JmsTransactionManagerTests {
 		JmsTransactionManager tm = new JmsTransactionManager(cf);
 		TransactionStatus ts = tm.getTransaction(new DefaultTransactionDefinition());
 		final JmsTemplate jt = new JmsTemplate(cf);
-		jt.execute(new SessionCallback<Void>() {
-			@Override
-			public Void doInJms(Session sess) {
-				assertTrue(sess == session);
-				return null;
-			}
+		jt.execute((SessionCallback<Void>) sess -> {
+			assertThat(session).isSameAs(sess);
+			return null;
 		});
 		TransactionTemplate tt = new TransactionTemplate(tm);
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				jt.execute(new SessionCallback<Void>() {
-					@Override
-					public Void doInJms(Session sess) {
-						assertTrue(sess == session);
-						return null;
-					}
-				});
-			}
-		});
+		tt.execute(status ->
+				jt.execute((SessionCallback<Void>) sess -> {
+					assertThat(session).isSameAs(sess);
+					return null;
+				}));
 		tm.commit(ts);
 
 		verify(session).commit();
@@ -147,10 +121,10 @@ public class JmsTransactionManagerTests {
 	}
 
 	@Test
-	public void testParticipatingTransactionWithRollbackOnly() throws JMSException {
-		ConnectionFactory cf = mock(ConnectionFactory.class);
-		Connection con = mock(Connection.class);
-		final Session session = mock(Session.class);
+	void participatingTransactionWithRollbackOnly() throws JMSException {
+		ConnectionFactory cf = mock();
+		Connection con = mock();
+		final Session session = mock();
 
 		given(cf.createConnection()).willReturn(con);
 		given(con.createSession(true, Session.AUTO_ACKNOWLEDGE)).willReturn(session);
@@ -158,34 +132,20 @@ public class JmsTransactionManagerTests {
 		JmsTransactionManager tm = new JmsTransactionManager(cf);
 		TransactionStatus ts = tm.getTransaction(new DefaultTransactionDefinition());
 		final JmsTemplate jt = new JmsTemplate(cf);
-		jt.execute(new SessionCallback<Void>() {
-			@Override
-			public Void doInJms(Session sess) {
-				assertTrue(sess == session);
-				return null;
-			}
+		jt.execute((SessionCallback<Void>) sess -> {
+			assertThat(session).isSameAs(sess);
+			return null;
 		});
 		TransactionTemplate tt = new TransactionTemplate(tm);
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				jt.execute(new SessionCallback<Void>() {
-					@Override
-					public Void doInJms(Session sess) {
-						assertTrue(sess == session);
-						return null;
-					}
-				});
-				status.setRollbackOnly();
-			}
+		tt.executeWithoutResult(status -> {
+			jt.execute((SessionCallback<Void>) sess -> {
+				assertThat(session).isSameAs(sess);
+				return null;
+			});
+			status.setRollbackOnly();
 		});
-		try {
-			tm.commit(ts);
-			fail("Should have thrown UnexpectedRollbackException");
-		}
-		catch (UnexpectedRollbackException ex) {
-			// expected
-		}
+		assertThatExceptionOfType(UnexpectedRollbackException.class).isThrownBy(() ->
+				tm.commit(ts));
 
 		verify(session).rollback();
 		verify(session).close();
@@ -193,11 +153,11 @@ public class JmsTransactionManagerTests {
 	}
 
 	@Test
-	public void testSuspendedTransaction() throws JMSException {
-		final ConnectionFactory cf = mock(ConnectionFactory.class);
-		Connection con = mock(Connection.class);
-		final Session session = mock(Session.class);
-		final Session session2 = mock(Session.class);
+	void suspendedTransaction() throws JMSException {
+		final ConnectionFactory cf = mock();
+		Connection con = mock();
+		final Session session = mock();
+		final Session session2 = mock();
 
 		given(cf.createConnection()).willReturn(con);
 		given(con.createSession(true, Session.AUTO_ACKNOWLEDGE)).willReturn(session);
@@ -206,33 +166,20 @@ public class JmsTransactionManagerTests {
 		JmsTransactionManager tm = new JmsTransactionManager(cf);
 		TransactionStatus ts = tm.getTransaction(new DefaultTransactionDefinition());
 		final JmsTemplate jt = new JmsTemplate(cf);
-		jt.execute(new SessionCallback<Void>() {
-			@Override
-			public Void doInJms(Session sess) {
-				assertTrue(sess == session);
-				return null;
-			}
+		jt.execute((SessionCallback<Void>) sess -> {
+			assertThat(session).isSameAs(sess);
+			return null;
 		});
 		TransactionTemplate tt = new TransactionTemplate(tm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				jt.execute(new SessionCallback<Void>() {
-					@Override
-					public Void doInJms(Session sess) {
-						assertTrue(sess != session);
-						return null;
-					}
-				});
-			}
-		});
-		jt.execute(new SessionCallback<Void>() {
-			@Override
-			public Void doInJms(Session sess) {
-				assertTrue(sess == session);
-				return null;
-			}
+		tt.execute(status ->
+				jt.execute((SessionCallback<Void>) sess -> {
+					assertThat(session).isNotSameAs(sess);
+					return null;
+				}));
+		jt.execute((SessionCallback<Void>) sess -> {
+			assertThat(session).isSameAs(sess);
+			return null;
 		});
 		tm.commit(ts);
 
@@ -243,11 +190,11 @@ public class JmsTransactionManagerTests {
 	}
 
 	@Test
-	public void testTransactionSuspension() throws JMSException {
-		final ConnectionFactory cf = mock(ConnectionFactory.class);
-		Connection con = mock(Connection.class);
-		final Session session = mock(Session.class);
-		final Session session2 = mock(Session.class);
+	void transactionSuspension() throws JMSException {
+		final ConnectionFactory cf = mock();
+		Connection con = mock();
+		final Session session = mock();
+		final Session session2 = mock();
 
 		given(cf.createConnection()).willReturn(con);
 		given(con.createSession(true, Session.AUTO_ACKNOWLEDGE)).willReturn(session, session2);
@@ -255,33 +202,20 @@ public class JmsTransactionManagerTests {
 		JmsTransactionManager tm = new JmsTransactionManager(cf);
 		TransactionStatus ts = tm.getTransaction(new DefaultTransactionDefinition());
 		final JmsTemplate jt = new JmsTemplate(cf);
-		jt.execute(new SessionCallback<Void>() {
-			@Override
-			public Void doInJms(Session sess) {
-				assertTrue(sess == session);
-				return null;
-			}
+		jt.execute((SessionCallback<Void>) sess -> {
+			assertThat(session).isSameAs(sess);
+			return null;
 		});
 		TransactionTemplate tt = new TransactionTemplate(tm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				jt.execute(new SessionCallback<Void>() {
-					@Override
-					public Void doInJms(Session sess) {
-						assertTrue(sess != session);
-						return null;
-					}
-				});
-			}
-		});
-		jt.execute(new SessionCallback<Void>() {
-			@Override
-			public Void doInJms(Session sess) {
-				assertTrue(sess == session);
-				return null;
-			}
+		tt.execute(status ->
+				jt.execute((SessionCallback<Void>) sess -> {
+					assertThat(session).isNotSameAs(sess);
+					return null;
+				}));
+		jt.execute((SessionCallback<Void>) sess -> {
+			assertThat(session).isSameAs(sess);
+			return null;
 		});
 		tm.commit(ts);
 
@@ -293,14 +227,14 @@ public class JmsTransactionManagerTests {
 	}
 
 	@Test
-	public void testTransactionCommitWithMessageProducer() throws JMSException {
+	void transactionCommitWithMessageProducer() throws JMSException {
 		Destination dest = new StubQueue();
 
-		ConnectionFactory cf = mock(ConnectionFactory.class);
-		Connection con = mock(Connection.class);
-		Session session = mock(Session.class);
-		MessageProducer producer = mock(MessageProducer.class);
-		final Message message = mock(Message.class);
+		ConnectionFactory cf = mock();
+		Connection con = mock();
+		Session session = mock();
+		MessageProducer producer = mock();
+		final Message message = mock();
 
 		given(cf.createConnection()).willReturn(con);
 		given(con.createSession(true, Session.AUTO_ACKNOWLEDGE)).willReturn(session);
@@ -310,12 +244,7 @@ public class JmsTransactionManagerTests {
 		JmsTransactionManager tm = new JmsTransactionManager(cf);
 		TransactionStatus ts = tm.getTransaction(new DefaultTransactionDefinition());
 		JmsTemplate jt = new JmsTemplate(cf);
-		jt.send(dest, new MessageCreator() {
-			@Override
-			public Message createMessage(Session session) throws JMSException {
-				return message;
-			}
-		});
+		jt.send(dest, sess -> message);
 		tm.commit(ts);
 
 		verify(producer).send(message);
@@ -323,6 +252,41 @@ public class JmsTransactionManagerTests {
 		verify(producer).close();
 		verify(session).close();
 		verify(con).close();
+	}
+
+	@Test
+	void lazyTransactionalSession() throws JMSException {
+		ConnectionFactory cf = mock();
+		Connection con = mock();
+		final Session session = mock();
+
+		JmsTransactionManager tm = new JmsTransactionManager(cf);
+		tm.setLazyResourceRetrieval(true);
+		TransactionStatus ts = tm.getTransaction(new DefaultTransactionDefinition());
+
+		given(cf.createConnection()).willReturn(con);
+		given(con.createSession(true, Session.AUTO_ACKNOWLEDGE)).willReturn(session);
+
+		JmsTemplate jt = new JmsTemplate(cf);
+		jt.execute((SessionCallback<Void>) sess -> {
+			assertThat(session).isSameAs(sess);
+			return null;
+		});
+		tm.commit(ts);
+
+		verify(session).commit();
+		verify(session).close();
+		verify(con).close();
+	}
+
+	@Test
+	void lazyWithoutSessionAccess() {
+		ConnectionFactory cf = mock();
+
+		JmsTransactionManager tm = new JmsTransactionManager(cf);
+		tm.setLazyResourceRetrieval(true);
+		TransactionStatus ts = tm.getTransaction(new DefaultTransactionDefinition());
+		tm.commit(ts);
 	}
 
 }

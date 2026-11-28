@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.context.junit.jupiter;
@@ -41,7 +30,7 @@ import org.springframework.core.annotation.AliasFor;
  * {@code @EnabledOnMac} annotation can be created as follows.
  *
  * <pre style="code">
- * {@literal @}Target({ ElementType.TYPE, ElementType.METHOD })
+ * {@literal @}Target({ElementType.TYPE, ElementType.METHOD})
  * {@literal @}Retention(RetentionPolicy.RUNTIME)
  * {@literal @}EnabledIf(
  *     expression = "#{systemProperties['os.name'].toLowerCase().contains('mac')}",
@@ -50,21 +39,32 @@ import org.springframework.core.annotation.AliasFor;
  * public {@literal @}interface EnabledOnMac {}
  * </pre>
  *
+ * <p>Please note that {@code @EnabledOnMac} is meant only as an example of what
+ * is possible. If you have that exact use case, please use the built-in
+ * {@link org.junit.jupiter.api.condition.EnabledOnOs @EnabledOnOs(MAC)} support
+ * in JUnit Jupiter.
+ *
+ * <p>JUnit Jupiter also has a condition annotation named
+ * {@link org.junit.jupiter.api.condition.EnabledIf @EnabledIf}. Thus, if you
+ * wish to use Spring's {@code @EnabledIf} support make sure you import the
+ * annotation type from the correct package.
+ *
  * @author Sam Brannen
  * @since 5.0
  * @see SpringExtension
  * @see DisabledIf
  * @see org.junit.jupiter.api.Disabled
+ * @see org.junit.jupiter.api.condition.EnabledIf
  */
-@Target({ ElementType.TYPE, ElementType.METHOD })
+@Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @ExtendWith(EnabledIfCondition.class)
 public @interface EnabledIf {
 
 	/**
-	 * Alias for {@link #expression}; only intended to be used if an
-	 * explicit {@link #reason} is not provided.
+	 * Alias for {@link #expression}; only intended to be used if {@link #reason}
+	 * and {@link #loadContext} are not specified.
 	 *
 	 * @see #expression
 	 */
@@ -96,6 +96,7 @@ public @interface EnabledIf {
 	 * and {@code @EnabledIf("true")} is logically meaningless.
 	 *
 	 * @see #reason
+	 * @see #loadContext
 	 * @see #value
 	 */
 	@AliasFor("value")
@@ -107,5 +108,20 @@ public @interface EnabledIf {
 	 * @see #expression
 	 */
 	String reason() default "";
+
+	/**
+	 * Whether the {@code ApplicationContext} associated with the current test
+	 * should be eagerly loaded in order to evaluate the {@link #expression}.
+	 *
+	 * <p>Defaults to {@code false} so that test application contexts are not
+	 * eagerly loaded unnecessarily. If an expression is based solely on system
+	 * properties or environment variables or does not interact with beans in
+	 * the test's application context, there is no need to load the context
+	 * prematurely since doing so would be a waste of time if the test ends up
+	 * being disabled.
+	 *
+	 * @see #expression
+	 */
+	boolean loadContext() default false;
 
 }

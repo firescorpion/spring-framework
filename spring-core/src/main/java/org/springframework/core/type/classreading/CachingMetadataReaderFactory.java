@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.type.classreading;
@@ -19,99 +8,168 @@ package org.springframework.core.type.classreading;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentMap;
 
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 
 /**
  * Caching implementation of the {@link MetadataReaderFactory} interface,
- * caching {@link MetadataReader} per Spring {@link Resource} handle
+ * caching a {@link MetadataReader} instance per Spring {@link Resource} handle
  * (i.e. per ".class" file).
  *
  * @author Juergen Hoeller
  * @author Costin Leau
+ * @author Brian Clozel
  * @since 2.5
  */
-public class CachingMetadataReaderFactory extends SimpleMetadataReaderFactory {
+public class CachingMetadataReaderFactory extends AbstractMetadataReaderFactory {
 
-	/** Default maximum number of entries for the MetadataReader cache: 256 */
+	/** Default maximum number of entries for a local MetadataReader cache: 256. */
 	public static final int DEFAULT_CACHE_LIMIT = 256;
 
+	private final MetadataReaderFactory delegate;
 
-	private volatile int cacheLimit = DEFAULT_CACHE_LIMIT;
-
-	@SuppressWarnings("serial")
-	private final Map<Resource, MetadataReader> metadataReaderCache =
-			new LinkedHashMap<Resource, MetadataReader>(DEFAULT_CACHE_LIMIT, 0.75f, true) {
-				@Override
-				protected boolean removeEldestEntry(Map.Entry<Resource, MetadataReader> eldest) {
-					return size() > getCacheLimit();
-				}
-			};
+	/** MetadataReader cache: either local or shared at the ResourceLoader level. */
+	private @Nullable Map<Resource, MetadataReader> metadataReaderCache;
 
 
 	/**
-	 * Create a new CachingMetadataReaderFactory for the default class loader.
+	 * Create a new CachingMetadataReaderFactory for the default class loader,
+	 * using a local resource cache.
 	 */
 	public CachingMetadataReaderFactory() {
-		super();
+		this(MetadataReaderFactory.create((ClassLoader) null));
 	}
 
 	/**
-	 * Create a new CachingMetadataReaderFactory for the given resource loader.
-	 * @param resourceLoader the Spring ResourceLoader to use
-	 * (also determines the ClassLoader to use)
-	 */
-	public CachingMetadataReaderFactory(ResourceLoader resourceLoader) {
-		super(resourceLoader);
-	}
-
-	/**
-	 * Create a new CachingMetadataReaderFactory for the given class loader.
+	 * Create a new CachingMetadataReaderFactory for the given {@link ClassLoader},
+	 * using a local resource cache.
 	 * @param classLoader the ClassLoader to use
 	 */
-	public CachingMetadataReaderFactory(ClassLoader classLoader) {
-		super(classLoader);
+	public CachingMetadataReaderFactory(@Nullable ClassLoader classLoader) {
+		this(MetadataReaderFactory.create(classLoader));
+	}
+
+	/**
+	 * Create a new CachingMetadataReaderFactory for the given {@link ResourceLoader},
+	 * using a shared resource cache if supported or a local resource cache otherwise.
+	 * @param resourceLoader the Spring ResourceLoader to use
+	 * (also determines the ClassLoader to use)
+	 * @see DefaultResourceLoader#getResourceCache
+	 */
+	public CachingMetadataReaderFactory(@Nullable ResourceLoader resourceLoader) {
+		this(MetadataReaderFactory.create(resourceLoader));
+	}
+
+	CachingMetadataReaderFactory(MetadataReaderFactory delegate) {
+		super(delegate.getResourceLoader());
+		this.delegate = delegate;
+		if (getResourceLoader() instanceof DefaultResourceLoader defaultResourceLoader) {
+			this.metadataReaderCache = defaultResourceLoader.getResourceCache(MetadataReader.class);
+		}
+		else {
+			setCacheLimit(DEFAULT_CACHE_LIMIT);
+		}
 	}
 
 
 	/**
 	 * Specify the maximum number of entries for the MetadataReader cache.
-	 * Default is 256.
+	 * <p>Default is 256 for a local cache, whereas a shared cache is
+	 * typically unbounded. This method enforces a local resource cache,
+	 * even if the {@link ResourceLoader} supports a shared resource cache.
 	 */
 	public void setCacheLimit(int cacheLimit) {
-		this.cacheLimit = cacheLimit;
+		if (cacheLimit <= 0) {
+			this.metadataReaderCache = null;
+		}
+		else if (this.metadataReaderCache instanceof LocalResourceCache localResourceCache) {
+			localResourceCache.setCacheLimit(cacheLimit);
+		}
+		else {
+			this.metadataReaderCache = new LocalResourceCache(cacheLimit);
+		}
 	}
 
 	/**
 	 * Return the maximum number of entries for the MetadataReader cache.
 	 */
 	public int getCacheLimit() {
-		return this.cacheLimit;
+		if (this.metadataReaderCache instanceof LocalResourceCache localResourceCache) {
+			return localResourceCache.getCacheLimit();
+		}
+		else {
+			return (this.metadataReaderCache != null ? Integer.MAX_VALUE : 0);
+		}
 	}
-
 
 	@Override
 	public MetadataReader getMetadataReader(Resource resource) throws IOException {
-		if (getCacheLimit() <= 0) {
-			return super.getMetadataReader(resource);
-		}
-		synchronized (this.metadataReaderCache) {
+		if (this.metadataReaderCache instanceof ConcurrentMap) {
+			// No synchronization necessary...
 			MetadataReader metadataReader = this.metadataReaderCache.get(resource);
 			if (metadataReader == null) {
-				metadataReader = super.getMetadataReader(resource);
+				metadataReader = this.delegate.getMetadataReader(resource);
 				this.metadataReaderCache.put(resource, metadataReader);
 			}
 			return metadataReader;
 		}
+		else if (this.metadataReaderCache != null) {
+			synchronized (this.metadataReaderCache) {
+				MetadataReader metadataReader = this.metadataReaderCache.get(resource);
+				if (metadataReader == null) {
+					metadataReader = this.delegate.getMetadataReader(resource);
+					this.metadataReaderCache.put(resource, metadataReader);
+				}
+				return metadataReader;
+			}
+		}
+		else {
+			return this.delegate.getMetadataReader(resource);
+		}
 	}
 
 	/**
-	 * Clear the entire MetadataReader cache, removing all cached class metadata.
+	 * Clear the local MetadataReader cache, if any, removing all cached class metadata.
 	 */
 	public void clearCache() {
-		synchronized (this.metadataReaderCache) {
-			this.metadataReaderCache.clear();
+		if (this.metadataReaderCache instanceof LocalResourceCache) {
+			synchronized (this.metadataReaderCache) {
+				this.metadataReaderCache.clear();
+			}
+		}
+		else if (this.metadataReaderCache != null) {
+			// Shared resource cache -> reset to local cache.
+			setCacheLimit(DEFAULT_CACHE_LIMIT);
+		}
+	}
+
+
+	@SuppressWarnings("serial")
+	private static class LocalResourceCache extends LinkedHashMap<Resource, MetadataReader> {
+
+		private volatile int cacheLimit;
+
+		public LocalResourceCache(int cacheLimit) {
+			super(cacheLimit, 0.75f, true);
+			this.cacheLimit = cacheLimit;
+		}
+
+		public void setCacheLimit(int cacheLimit) {
+			this.cacheLimit = cacheLimit;
+		}
+
+		public int getCacheLimit() {
+			return this.cacheLimit;
+		}
+
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<Resource, MetadataReader> eldest) {
+			return size() > this.cacheLimit;
 		}
 	}
 

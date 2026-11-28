@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.messaging.simp.stomp;
@@ -21,16 +10,16 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.Map;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.messaging.simp.SimpMessageType;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Juergen Hoeller
  */
-public class StompCommandTests {
+class StompCommandTests {
 
 	private static final Collection<StompCommand> destinationRequired =
 			Arrays.asList(StompCommand.SEND, StompCommand.SUBSCRIBE, StompCommand.MESSAGE);
@@ -59,41 +48,41 @@ public class StompCommandTests {
 
 
 	@Test
-	public void getMessageType() throws Exception {
+	void getMessageType() {
 		for (StompCommand stompCommand : StompCommand.values()) {
 			SimpMessageType simp = messageTypes.get(stompCommand);
 			if (simp == null) {
 				simp = SimpMessageType.OTHER;
 			}
-			assertSame(simp, stompCommand.getMessageType());
+			assertThat(stompCommand.getMessageType()).isSameAs(simp);
 		}
 	}
 
 	@Test
-	public void requiresDestination() throws Exception {
+	void requiresDestination() {
 		for (StompCommand stompCommand : StompCommand.values()) {
-			assertEquals(destinationRequired.contains(stompCommand), stompCommand.requiresDestination());
+			assertThat(stompCommand.requiresDestination()).isEqualTo(destinationRequired.contains(stompCommand));
 		}
 	}
 
 	@Test
-	public void requiresSubscriptionId() throws Exception {
+	void requiresSubscriptionId() {
 		for (StompCommand stompCommand : StompCommand.values()) {
-			assertEquals(subscriptionIdRequired.contains(stompCommand), stompCommand.requiresSubscriptionId());
+			assertThat(stompCommand.requiresSubscriptionId()).isEqualTo(subscriptionIdRequired.contains(stompCommand));
 		}
 	}
 
 	@Test
-	public void requiresContentLength() throws Exception {
+	void requiresContentLength() {
 		for (StompCommand stompCommand : StompCommand.values()) {
-			assertEquals(contentLengthRequired.contains(stompCommand), stompCommand.requiresContentLength());
+			assertThat(stompCommand.requiresContentLength()).isEqualTo(contentLengthRequired.contains(stompCommand));
 		}
 	}
 
 	@Test
-	public void isBodyAllowed() throws Exception {
+	void isBodyAllowed() {
 		for (StompCommand stompCommand : StompCommand.values()) {
-			assertEquals(bodyAllowed.contains(stompCommand), stompCommand.isBodyAllowed());
+			assertThat(stompCommand.isBodyAllowed()).isEqualTo(bodyAllowed.contains(stompCommand));
 		}
 	}
 

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.context;
@@ -20,10 +9,12 @@ import java.util.Arrays;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.context.ApplicationContextInitializer;
-import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.annotation.AnnotationAttributes;
+import org.springframework.core.style.DefaultToStringStyler;
+import org.springframework.core.style.SimpleValueStyler;
 import org.springframework.core.style.ToStringCreator;
 import org.springframework.util.Assert;
 import org.springframework.util.ObjectUtils;
@@ -51,17 +42,17 @@ public class ContextConfigurationAttributes {
 
 	private final Class<?> declaringClass;
 
-	private Class<?>[] classes;
+	private Class<?>[] classes = new Class<?>[0];
 
-	private String[] locations;
+	private String[] locations = new String[0];
 
 	private final boolean inheritLocations;
 
-	private final Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>[] initializers;
+	private final Class<? extends ApplicationContextInitializer<?>>[] initializers;
 
 	private final boolean inheritInitializers;
 
-	private final String name;
+	private final @Nullable String name;
 
 	private final Class<? extends ContextLoader> contextLoaderClass;
 
@@ -72,9 +63,9 @@ public class ContextConfigurationAttributes {
 	 * either explicitly or implicitly
 	 * @since 4.3
 	 */
-	@SuppressWarnings("unchecked")
+	@SuppressWarnings({ "unchecked", "rawtypes" })
 	public ContextConfigurationAttributes(Class<?> declaringClass) {
-		this(declaringClass, EMPTY_LOCATIONS, EMPTY_CLASSES, false, (Class[]) EMPTY_CLASSES, true, ContextLoader.class);
+		this(declaringClass, EMPTY_LOCATIONS, EMPTY_CLASSES, true, (Class[]) EMPTY_CLASSES, true, ContextLoader.class);
 	}
 
 	/**
@@ -100,9 +91,10 @@ public class ContextConfigurationAttributes {
 	 */
 	@SuppressWarnings("unchecked")
 	public ContextConfigurationAttributes(Class<?> declaringClass, AnnotationAttributes annAttrs) {
-		this(declaringClass, annAttrs.getStringArray("locations"), annAttrs.getClassArray("classes"), annAttrs.getBoolean("inheritLocations"),
-				(Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>[]) annAttrs.getClassArray("initializers"),
-				annAttrs.getBoolean("inheritInitializers"), annAttrs.getString("name"), (Class<? extends ContextLoader>) annAttrs.getClass("loader"));
+		this(declaringClass, annAttrs.getStringArray("locations"), annAttrs.getClassArray("classes"),
+				annAttrs.getBoolean("inheritLocations"),
+				(Class<? extends ApplicationContextInitializer<?>>[]) annAttrs.getClassArray("initializers"),
+				annAttrs.getBoolean("inheritInitializers"), annAttrs.getString("name"), annAttrs.getClass("loader"));
 	}
 
 	/**
@@ -122,7 +114,7 @@ public class ContextConfigurationAttributes {
 	 */
 	public ContextConfigurationAttributes(
 			Class<?> declaringClass, String[] locations, Class<?>[] classes, boolean inheritLocations,
-			Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>[] initializers,
+			Class<? extends ApplicationContextInitializer<?>>[] initializers,
 			boolean inheritInitializers, Class<? extends ContextLoader> contextLoaderClass) {
 
 		this(declaringClass, locations, classes, inheritLocations, initializers, inheritInitializers, null,
@@ -147,11 +139,11 @@ public class ContextConfigurationAttributes {
 	 */
 	public ContextConfigurationAttributes(
 			Class<?> declaringClass, String[] locations, Class<?>[] classes, boolean inheritLocations,
-			Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>[] initializers,
-			boolean inheritInitializers, String name, Class<? extends ContextLoader> contextLoaderClass) {
+			Class<? extends ApplicationContextInitializer<?>>[] initializers,
+			boolean inheritInitializers, @Nullable String name, Class<? extends ContextLoader> contextLoaderClass) {
 
-		Assert.notNull(declaringClass, "declaringClass must not be null");
-		Assert.notNull(contextLoaderClass, "contextLoaderClass must not be null");
+		Assert.notNull(declaringClass, "'declaringClass' must not be null");
+		Assert.notNull(contextLoaderClass, "'contextLoaderClass' must not be null");
 
 		if (!ObjectUtils.isEmpty(locations) && !ObjectUtils.isEmpty(classes) && logger.isDebugEnabled()) {
 			logger.debug(String.format(
@@ -198,7 +190,7 @@ public class ContextConfigurationAttributes {
 	 * <p>Note: this is a mutable property. The returned value may therefore
 	 * represent a <em>processed</em> value that does not match the original value
 	 * declared via {@link ContextConfiguration @ContextConfiguration}.
-	 * @return the annotated classes; potentially {@code null} or <em>empty</em>
+	 * @return the annotated classes (potentially {<em>empty</em>)
 	 * @see ContextConfiguration#classes
 	 * @see #setClasses(Class[])
 	 */
@@ -214,7 +206,7 @@ public class ContextConfigurationAttributes {
 	 * @see #hasLocations()
 	 */
 	public boolean hasClasses() {
-		return !ObjectUtils.isEmpty(getClasses());
+		return (getClasses().length > 0);
 	}
 
 	/**
@@ -232,10 +224,10 @@ public class ContextConfigurationAttributes {
 	 * <p>Note: this is a mutable property. The returned value may therefore
 	 * represent a <em>processed</em> value that does not match the original value
 	 * declared via {@link ContextConfiguration @ContextConfiguration}.
-	 * @return the resource locations; potentially {@code null} or <em>empty</em>
+	 * @return the resource locations (potentially <em>empty</em>)
 	 * @see ContextConfiguration#value
 	 * @see ContextConfiguration#locations
-	 * @see #setLocations(String[])
+	 * @see #setLocations
 	 */
 	public String[] getLocations() {
 		return this.locations;
@@ -249,7 +241,7 @@ public class ContextConfigurationAttributes {
 	 * @see #hasClasses()
 	 */
 	public boolean hasLocations() {
-		return !ObjectUtils.isEmpty(getLocations());
+		return (getLocations().length > 0);
 	}
 
 	/**
@@ -280,7 +272,7 @@ public class ContextConfigurationAttributes {
 	 * @return the {@code ApplicationContextInitializer} classes
 	 * @since 3.2
 	 */
-	public Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>[] getInitializers() {
+	public Class<? extends ApplicationContextInitializer<?>>[] getInitializers() {
 		return this.initializers;
 	}
 
@@ -298,10 +290,10 @@ public class ContextConfigurationAttributes {
 	 * Get the name of the context hierarchy level that was declared via
 	 * {@link ContextConfiguration @ContextConfiguration}.
 	 * @return the name of the context hierarchy level or {@code null} if not applicable
-	 * @see ContextConfiguration#name()
 	 * @since 3.2.2
+	 * @see ContextConfiguration#name()
 	 */
-	public String getName() {
+	public @Nullable String getName() {
 		return this.name;
 	}
 
@@ -328,22 +320,16 @@ public class ContextConfigurationAttributes {
 	 * {@link #getContextLoaderClass() ContextLoader class}.
 	 */
 	@Override
-	public boolean equals(Object other) {
-		if (this == other) {
-			return true;
-		}
-		if (!(other instanceof ContextConfigurationAttributes)) {
-			return false;
-		}
-		ContextConfigurationAttributes otherAttr = (ContextConfigurationAttributes) other;
-		return (ObjectUtils.nullSafeEquals(this.declaringClass, otherAttr.declaringClass) &&
-				Arrays.equals(this.classes, otherAttr.classes)) &&
-				Arrays.equals(this.locations, otherAttr.locations) &&
-				this.inheritLocations == otherAttr.inheritLocations &&
-				Arrays.equals(this.initializers, otherAttr.initializers) &&
-				this.inheritInitializers == otherAttr.inheritInitializers &&
-				ObjectUtils.nullSafeEquals(this.name, otherAttr.name) &&
-				ObjectUtils.nullSafeEquals(this.contextLoaderClass, otherAttr.contextLoaderClass);
+	public boolean equals(@Nullable Object other) {
+		return (this == other || (other instanceof ContextConfigurationAttributes that &&
+				ObjectUtils.nullSafeEquals(this.declaringClass, that.declaringClass) &&
+				Arrays.equals(this.classes, that.classes)) &&
+				Arrays.equals(this.locations, that.locations) &&
+				this.inheritLocations == that.inheritLocations &&
+				Arrays.equals(this.initializers, that.initializers) &&
+				this.inheritInitializers == that.inheritInitializers &&
+				ObjectUtils.nullSafeEquals(this.name, that.name) &&
+				ObjectUtils.nullSafeEquals(this.contextLoaderClass, that.contextLoaderClass));
 	}
 
 	/**
@@ -366,15 +352,15 @@ public class ContextConfigurationAttributes {
 	 */
 	@Override
 	public String toString() {
-		return new ToStringCreator(this)
-				.append("declaringClass", this.declaringClass.getName())
-				.append("classes", ObjectUtils.nullSafeToString(this.classes))
-				.append("locations", ObjectUtils.nullSafeToString(this.locations))
+		return new ToStringCreator(this, new DefaultToStringStyler(new SimpleValueStyler()))
+				.append("declaringClass", this.declaringClass)
+				.append("classes", this.classes)
+				.append("locations", this.locations)
 				.append("inheritLocations", this.inheritLocations)
-				.append("initializers", ObjectUtils.nullSafeToString(this.initializers))
+				.append("initializers", this.initializers)
 				.append("inheritInitializers", this.inheritInitializers)
 				.append("name", this.name)
-				.append("contextLoaderClass", this.contextLoaderClass.getName())
+				.append("contextLoaderClass", this.contextLoaderClass)
 				.toString();
 	}
 

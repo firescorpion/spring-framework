@@ -1,22 +1,12 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.util.xml;
 
 import java.util.Iterator;
+
 import javax.xml.namespace.QName;
 import javax.xml.stream.Location;
 import javax.xml.stream.XMLEventReader;
@@ -36,12 +26,13 @@ import javax.xml.stream.events.StartDocument;
 import javax.xml.stream.events.StartElement;
 import javax.xml.stream.events.XMLEvent;
 
+import org.jspecify.annotations.Nullable;
 import org.xml.sax.Attributes;
+import org.xml.sax.ContentHandler;
 import org.xml.sax.SAXException;
 import org.xml.sax.ext.Locator2;
 import org.xml.sax.helpers.AttributesImpl;
 
-import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 /**
@@ -65,18 +56,17 @@ class StaxEventXMLReader extends AbstractStaxXMLReader {
 
 	private String xmlVersion = DEFAULT_XML_VERSION;
 
-	private String encoding;
+	private @Nullable String encoding;
 
 
 	/**
-	 * Constructs a new instance of the {@code StaxEventXmlReader} that reads from the given
-	 * {@code XMLEventReader}. The supplied event reader must be in {@code XMLStreamConstants.START_DOCUMENT} or
-	 * {@code XMLStreamConstants.START_ELEMENT} state.
+	 * Constructs a new instance of the {@code StaxEventXmlReader} that reads from
+	 * the given {@code XMLEventReader}. The supplied event reader must be in
+	 * {@code XMLStreamConstants.START_DOCUMENT} or {@code XMLStreamConstants.START_ELEMENT} state.
 	 * @param reader the {@code XMLEventReader} to read from
 	 * @throws IllegalStateException if the reader is not at the start of a document or element
 	 */
 	StaxEventXMLReader(XMLEventReader reader) {
-		Assert.notNull(reader, "'reader' must not be null");
 		try {
 			XMLEvent event = reader.peek();
 			if (event != null && !(event.isStartDocument() || event.isStartElement())) {
@@ -102,47 +92,33 @@ class StaxEventXMLReader extends AbstractStaxXMLReader {
 				documentStarted = true;
 			}
 			switch (event.getEventType()) {
-				case XMLStreamConstants.START_DOCUMENT:
+				case XMLStreamConstants.START_DOCUMENT -> {
 					handleStartDocument(event);
 					documentStarted = true;
-					break;
-				case XMLStreamConstants.START_ELEMENT:
+				}
+				case XMLStreamConstants.START_ELEMENT -> {
 					elementDepth++;
 					handleStartElement(event.asStartElement());
-					break;
-				case XMLStreamConstants.END_ELEMENT:
+				}
+				case XMLStreamConstants.END_ELEMENT -> {
 					elementDepth--;
 					if (elementDepth >= 0) {
 						handleEndElement(event.asEndElement());
 					}
-					break;
-				case XMLStreamConstants.PROCESSING_INSTRUCTION:
-					handleProcessingInstruction((ProcessingInstruction) event);
-					break;
-				case XMLStreamConstants.CHARACTERS:
-				case XMLStreamConstants.SPACE:
-				case XMLStreamConstants.CDATA:
-					handleCharacters(event.asCharacters());
-					break;
-				case XMLStreamConstants.END_DOCUMENT:
+				}
+				case XMLStreamConstants.PROCESSING_INSTRUCTION ->
+						handleProcessingInstruction((ProcessingInstruction) event);
+				case XMLStreamConstants.CHARACTERS, XMLStreamConstants.SPACE, XMLStreamConstants.CDATA ->
+						handleCharacters(event.asCharacters());
+				case XMLStreamConstants.END_DOCUMENT -> {
 					handleEndDocument();
 					documentEnded = true;
-					break;
-				case XMLStreamConstants.NOTATION_DECLARATION:
-					handleNotationDeclaration((NotationDeclaration) event);
-					break;
-				case XMLStreamConstants.ENTITY_DECLARATION:
-					handleEntityDeclaration((EntityDeclaration) event);
-					break;
-				case XMLStreamConstants.COMMENT:
-					handleComment((Comment) event);
-					break;
-				case XMLStreamConstants.DTD:
-					handleDtd((DTD) event);
-					break;
-				case XMLStreamConstants.ENTITY_REFERENCE:
-					handleEntityReference((EntityReference) event);
-					break;
+				}
+				case XMLStreamConstants.NOTATION_DECLARATION -> handleNotationDeclaration((NotationDeclaration) event);
+				case XMLStreamConstants.ENTITY_DECLARATION -> handleEntityDeclaration((EntityDeclaration) event);
+				case XMLStreamConstants.COMMENT -> handleComment((Comment) event);
+				case XMLStreamConstants.DTD -> handleDtd((DTD) event);
+				case XMLStreamConstants.ENTITY_REFERENCE -> handleEntityReference((EntityReference) event);
 			}
 		}
 		if (documentStarted && !documentEnded) {
@@ -162,9 +138,11 @@ class StaxEventXMLReader extends AbstractStaxXMLReader {
 				this.encoding = startDocument.getCharacterEncodingScheme();
 			}
 		}
-		if (getContentHandler() != null) {
+
+		ContentHandler contentHandler = getContentHandler();
+		if (contentHandler != null) {
 			final Location location = event.getLocation();
-			getContentHandler().setDocumentLocator(new Locator2() {
+			contentHandler.setDocumentLocator(new Locator2() {
 				@Override
 				public int getColumnNumber() {
 					return (location != null ? location.getColumnNumber() : -1);
@@ -174,11 +152,11 @@ class StaxEventXMLReader extends AbstractStaxXMLReader {
 					return (location != null ? location.getLineNumber() : -1);
 				}
 				@Override
-				public String getPublicId() {
+				public @Nullable String getPublicId() {
 					return (location != null ? location.getPublicId() : null);
 				}
 				@Override
-				public String getSystemId() {
+				public @Nullable String getSystemId() {
 					return (location != null ? location.getSystemId() : null);
 				}
 				@Override
@@ -186,11 +164,11 @@ class StaxEventXMLReader extends AbstractStaxXMLReader {
 					return xmlVersion;
 				}
 				@Override
-				public String getEncoding() {
+				public @Nullable String getEncoding() {
 					return encoding;
 				}
 			});
-			getContentHandler().startDocument();
+			contentHandler.startDocument();
 		}
 	}
 
@@ -285,7 +263,7 @@ class StaxEventXMLReader extends AbstractStaxXMLReader {
 
 	private void handleDtd(DTD dtd) throws SAXException {
 		if (getLexicalHandler() != null) {
-			javax.xml.stream.Location location = dtd.getLocation();
+			Location location = dtd.getLocation();
 			getLexicalHandler().startDTD(null, location.getPublicId(), location.getSystemId());
 		}
 		if (getLexicalHandler() != null) {

@@ -1,73 +1,57 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.server.standard;
 
-import javax.servlet.ServletContext;
-import javax.websocket.Endpoint;
-import javax.websocket.EndpointConfig;
-import javax.websocket.Session;
-import javax.websocket.server.ServerContainer;
-import javax.websocket.server.ServerEndpoint;
-
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.servlet.ServletContext;
+import jakarta.websocket.Endpoint;
+import jakarta.websocket.EndpointConfig;
+import jakarta.websocket.Session;
+import jakarta.websocket.server.ServerContainer;
+import jakarta.websocket.server.ServerEndpoint;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.mock.web.test.MockServletContext;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
+import org.springframework.web.testfixture.servlet.MockServletContext;
 
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
- * Test fixture for {@link ServerEndpointExporter}.
+ * Tests for {@link ServerEndpointExporter}.
  *
  * @author Rossen Stoyanchev
  * @author Juergen Hoeller
  */
-public class ServerEndpointExporterTests {
+class ServerEndpointExporterTests {
 
-	private ServerContainer serverContainer;
+	private ServerContainer serverContainer = mock();
 
-	private ServletContext servletContext;
+	private ServletContext servletContext = new MockServletContext();
+
+	private ServerEndpointExporter exporter = new ServerEndpointExporter();
 
 	private AnnotationConfigWebApplicationContext webAppContext;
 
-	private ServerEndpointExporter exporter;
 
-
-	@Before
-	public void setup() {
-		this.serverContainer = mock(ServerContainer.class);
-
-		this.servletContext = new MockServletContext();
-		this.servletContext.setAttribute("javax.websocket.server.ServerContainer", this.serverContainer);
+	@BeforeEach
+	void setup() {
+		this.servletContext.setAttribute("jakarta.websocket.server.ServerContainer", this.serverContainer);
 
 		this.webAppContext = new AnnotationConfigWebApplicationContext();
 		this.webAppContext.register(Config.class);
 		this.webAppContext.setServletContext(this.servletContext);
 		this.webAppContext.refresh();
-
-		this.exporter = new ServerEndpointExporter();
 	}
 
 
 	@Test
-	public void addAnnotatedEndpointClasses() throws Exception {
+	void addAnnotatedEndpointClasses() throws Exception {
 		this.exporter.setAnnotatedEndpointClasses(AnnotatedDummyEndpoint.class);
 		this.exporter.setApplicationContext(this.webAppContext);
 		this.exporter.afterPropertiesSet();
@@ -78,7 +62,7 @@ public class ServerEndpointExporterTests {
 	}
 
 	@Test
-	public void addAnnotatedEndpointClassesWithServletContextOnly() throws Exception {
+	void addAnnotatedEndpointClassesWithServletContextOnly() throws Exception {
 		this.exporter.setAnnotatedEndpointClasses(AnnotatedDummyEndpoint.class, AnnotatedDummyEndpointBean.class);
 		this.exporter.setServletContext(this.servletContext);
 		this.exporter.afterPropertiesSet();
@@ -89,7 +73,7 @@ public class ServerEndpointExporterTests {
 	}
 
 	@Test
-	public void addAnnotatedEndpointClassesWithExplicitServerContainerOnly() throws Exception {
+	void addAnnotatedEndpointClassesWithExplicitServerContainerOnly() throws Exception {
 		this.exporter.setAnnotatedEndpointClasses(AnnotatedDummyEndpoint.class, AnnotatedDummyEndpointBean.class);
 		this.exporter.setServerContainer(this.serverContainer);
 		this.exporter.afterPropertiesSet();
@@ -100,7 +84,7 @@ public class ServerEndpointExporterTests {
 	}
 
 	@Test
-	public void addServerEndpointConfigBean() throws Exception {
+	void addServerEndpointConfigBean() throws Exception {
 		ServerEndpointRegistration endpointRegistration = new ServerEndpointRegistration("/dummy", new DummyEndpoint());
 		this.webAppContext.getBeanFactory().registerSingleton("dummyEndpoint", endpointRegistration);
 
@@ -112,7 +96,7 @@ public class ServerEndpointExporterTests {
 	}
 
 	@Test
-	public void addServerEndpointConfigBeanWithExplicitServletContext() throws Exception {
+	void addServerEndpointConfigBeanWithExplicitServletContext() throws Exception {
 		ServerEndpointRegistration endpointRegistration = new ServerEndpointRegistration("/dummy", new DummyEndpoint());
 		this.webAppContext.getBeanFactory().registerSingleton("dummyEndpoint", endpointRegistration);
 
@@ -125,10 +109,10 @@ public class ServerEndpointExporterTests {
 	}
 
 	@Test
-	public void addServerEndpointConfigBeanWithExplicitServerContainer() throws Exception {
+	void addServerEndpointConfigBeanWithExplicitServerContainer() throws Exception {
 		ServerEndpointRegistration endpointRegistration = new ServerEndpointRegistration("/dummy", new DummyEndpoint());
 		this.webAppContext.getBeanFactory().registerSingleton("dummyEndpoint", endpointRegistration);
-		this.servletContext.removeAttribute("javax.websocket.server.ServerContainer");
+		this.servletContext.removeAttribute("jakarta.websocket.server.ServerContainer");
 
 		this.exporter.setServerContainer(this.serverContainer);
 		this.exporter.setApplicationContext(this.webAppContext);
@@ -161,7 +145,7 @@ public class ServerEndpointExporterTests {
 	static class Config {
 
 		@Bean
-		public AnnotatedDummyEndpointBean annotatedEndpoint1() {
+		AnnotatedDummyEndpointBean annotatedEndpoint1() {
 			return new AnnotatedDummyEndpointBean();
 		}
 	}

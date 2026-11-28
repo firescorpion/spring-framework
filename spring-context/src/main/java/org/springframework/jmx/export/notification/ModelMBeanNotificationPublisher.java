@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jmx.export.notification;
@@ -90,8 +79,8 @@ public class ModelMBeanNotificationPublisher implements NotificationPublisher {
 		Assert.notNull(notification, "Notification must not be null");
 		replaceNotificationSourceIfNecessary(notification);
 		try {
-			if (notification instanceof AttributeChangeNotification) {
-				this.modelMBean.sendAttributeChangeNotification((AttributeChangeNotification) notification);
+			if (notification instanceof AttributeChangeNotification acn) {
+				this.modelMBean.sendAttributeChangeNotification(acn);
 			}
 			else {
 				this.modelMBean.sendNotification(notification);
@@ -103,8 +92,9 @@ public class ModelMBeanNotificationPublisher implements NotificationPublisher {
 	}
 
 	/**
+	 * Replaces the notification source if necessary to do so.
 	 * From the {@link Notification javadoc}:
-	 * <p><i>"It is strongly recommended that notification senders use the object name
+	 * <i>"It is strongly recommended that notification senders use the object name
 	 * rather than a reference to the MBean object as the source."</i>
 	 * @param notification the {@link Notification} whose
 	 * {@link javax.management.Notification#getSource()} might need massaging

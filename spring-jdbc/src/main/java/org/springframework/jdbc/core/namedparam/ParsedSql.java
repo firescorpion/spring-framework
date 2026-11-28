@@ -1,23 +1,14 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.core.namedparam;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Holds information about a parsed SQL statement.
@@ -28,11 +19,11 @@ import java.util.List;
  */
 public class ParsedSql {
 
-	private String originalSql;
+	final String originalSql;
 
-	private List<String> parameterNames = new ArrayList<>();
+	final List<String> parameterNames = new ArrayList<>();
 
-	private List<int[]> parameterIndexes = new ArrayList<>();
+	private final List<int[]> parameterIndexes = new ArrayList<>();
 
 	private int namedParameterCount;
 
@@ -49,13 +40,6 @@ public class ParsedSql {
 		this.originalSql = originalSql;
 	}
 
-	/**
-	 * Return the SQL statement that is being parsed.
-	 */
-	String getOriginalSql() {
-		return this.originalSql;
-	}
-
 
 	/**
 	 * Add a named parameter parsed from this SQL statement.
@@ -69,11 +53,12 @@ public class ParsedSql {
 	}
 
 	/**
-	 * Return all of the parameters (bind variables) in the parsed SQL statement.
-	 * Repeated occurrences of the same parameter name are included here.
+	 * Return all the parameters (bind variables) in the parsed SQL statement.
+	 * Repeated occurrences of the same parameter name are included only once.
+	 * @since 7.1.1
 	 */
-	List<String> getParameterNames() {
-		return this.parameterNames;
+	public Set<String> getParameterNames() {
+		return new LinkedHashSet<>(this.parameterNames);
 	}
 
 	/**
@@ -81,7 +66,7 @@ public class ParsedSql {
 	 * @param parameterPosition the position of the parameter
 	 * (as index in the parameter names List)
 	 * @return the start index and end index, combined into
-	 * a int array of length 2
+	 * an int array of length 2
 	 */
 	int[] getParameterIndexes(int parameterPosition) {
 		return this.parameterIndexes.get(parameterPosition);
@@ -98,27 +83,29 @@ public class ParsedSql {
 	/**
 	 * Return the count of named parameters in the SQL statement.
 	 * Each parameter name counts once; repeated occurrences do not count here.
+	 * @since 7.1.1
 	 */
-	int getNamedParameterCount() {
+	public int getNamedParameterCount() {
 		return this.namedParameterCount;
 	}
 
 	/**
-	 * Set the count of all of the unnamed parameters in the SQL statement.
+	 * Set the count of all the unnamed parameters in the SQL statement.
 	 */
 	void setUnnamedParameterCount(int unnamedParameterCount) {
 		this.unnamedParameterCount = unnamedParameterCount;
 	}
 
 	/**
-	 * Return the count of all of the unnamed parameters in the SQL statement.
+	 * Return the count of all the unnamed parameters in the SQL statement.
+	 * @since 7.1.1
 	 */
-	int getUnnamedParameterCount() {
+	public int getUnnamedParameterCount() {
 		return this.unnamedParameterCount;
 	}
 
 	/**
-	 * Set the total count of all of the parameters in the SQL statement.
+	 * Set the total count of all the parameters in the SQL statement.
 	 * Repeated occurrences of the same parameter name do count here.
 	 */
 	void setTotalParameterCount(int totalParameterCount) {
@@ -126,7 +113,7 @@ public class ParsedSql {
 	}
 
 	/**
-	 * Return the total count of all of the parameters in the SQL statement.
+	 * Return the total count of all the parameters in the SQL statement.
 	 * Repeated occurrences of the same parameter name do count here.
 	 */
 	int getTotalParameterCount() {

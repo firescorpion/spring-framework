@@ -1,23 +1,11 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.util;
 
 import java.io.Serializable;
-import java.io.UnsupportedEncodingException;
 import java.net.URI;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -25,8 +13,11 @@ import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
 import org.springframework.util.MultiValueMap;
@@ -38,6 +29,8 @@ import org.springframework.util.MultiValueMap;
  * URI template variables.
  *
  * @author Arjen Poutsma
+ * @author Juergen Hoeller
+ * @author Rossen Stoyanchev
  * @since 3.1
  * @see UriComponentsBuilder
  */
@@ -48,97 +41,94 @@ public abstract class UriComponents implements Serializable {
 	private static final Pattern NAMES_PATTERN = Pattern.compile("\\{([^/]+?)\\}");
 
 
-	private final String scheme;
+	private final @Nullable String scheme;
 
-	private final String fragment;
+	private final @Nullable String fragment;
 
 
-	protected UriComponents(String scheme, String fragment) {
+	protected UriComponents(@Nullable String scheme, @Nullable String fragment) {
 		this.scheme = scheme;
 		this.fragment = fragment;
 	}
 
 
-	// component getters
+	// Component getters
 
 	/**
-	 * Returns the scheme. Can be {@code null}.
+	 * Return the scheme. Can be {@code null}.
 	 */
-	public final String getScheme() {
+	public final @Nullable String getScheme() {
 		return this.scheme;
 	}
 
 	/**
-	 * Returns the scheme specific part. Can be {@code null}.
+	 * Return the fragment. Can be {@code null}.
 	 */
-	public abstract String getSchemeSpecificPart();
+	public final @Nullable String getFragment() {
+		return this.fragment;
+	}
 
 	/**
-	 * Returns the user info. Can be {@code null}.
+	 * Return the scheme specific part. Can be {@code null}.
 	 */
-	public abstract String getUserInfo();
+	public abstract @Nullable String getSchemeSpecificPart();
 
 	/**
-	 * Returns the host. Can be {@code null}.
+	 * Return the user info. Can be {@code null}.
 	 */
-	public abstract String getHost();
+	public abstract @Nullable String getUserInfo();
 
 	/**
-	 * Returns the port. Returns {@code -1} if no port has been set.
+	 * Return the host. Can be {@code null}.
+	 */
+	public abstract @Nullable String getHost();
+
+	/**
+	 * Return the port. {@code -1} if no port has been set.
 	 */
 	public abstract int getPort();
 
 	/**
-	 * Returns the path. Can be {@code null}.
+	 * Return the path. Can be {@code null}.
 	 */
-	public abstract String getPath();
+	public abstract @Nullable String getPath();
 
 	/**
-	 * Returns the list of path segments. Empty if no path has been set.
+	 * Return the list of path segments. Empty if no path has been set.
 	 */
 	public abstract List<String> getPathSegments();
 
 	/**
-	 * Returns the query. Can be {@code null}.
+	 * Return the query. Can be {@code null}.
 	 */
-	public abstract String getQuery();
+	public abstract @Nullable String getQuery();
 
 	/**
-	 * Returns the map of query parameters. Empty if no query has been set.
+	 * Return the map of query parameters. Empty if no query has been set.
 	 */
 	public abstract MultiValueMap<String, String> getQueryParams();
 
-	/**
-	 * Returns the fragment. Can be {@code null}.
-	 */
-	public final String getFragment() {
-		return this.fragment;
-	}
-
 
 	/**
-	 * Encode all URI components using their specific encoding rules, and returns the
-	 * result as a new {@code UriComponents} instance. This method uses UTF-8 to encode.
-	 * @return the encoded URI components
+	 * Invoke this <em>after</em> expanding URI variables to encode the
+	 * resulting URI component values.
+	 * <p>In comparison to {@link UriComponentsBuilder#encode()}, this method
+	 * <em>only</em> replaces non-ASCII and illegal (within a given URI
+	 * component type) characters, but not characters with reserved meaning.
+	 * For most cases, {@link UriComponentsBuilder#encode()} is more likely
+	 * to give the expected result.
+	 * @see UriComponentsBuilder#encode()
 	 */
 	public final UriComponents encode() {
-		try {
-			return encode(StandardCharsets.UTF_8);
-		}
-		catch (UnsupportedEncodingException ex) {
-			// should not occur
-			throw new IllegalStateException(ex);
-		}
+		return encode(StandardCharsets.UTF_8);
 	}
 
 	/**
-	 * Encode all URI components using their specific encoding rules, and
-	 * returns the result as a new {@code UriComponents} instance.
-	 * @param charset the encoding of the values contained in this map
-	 * @return the encoded URI components
-	 * @throws UnsupportedEncodingException if the given encoding is not supported
+	 * A variant of {@link #encode()} with a charset other than "UTF-8".
+	 * @param charset the charset to use for encoding
+	 * @see UriComponentsBuilder#encode(Charset)
 	 */
-	public abstract UriComponents encode(Charset charset) throws UnsupportedEncodingException;
+	public abstract UriComponents encode(Charset charset);
 
 	/**
 	 * Replace all URI template variables with the values from a given map.
@@ -147,7 +137,7 @@ public abstract class UriComponents implements Serializable {
 	 * @param uriVariables the map of URI variables
 	 * @return the expanded URI components
 	 */
-	public final UriComponents expand(Map<String, ?> uriVariables) {
+	public final UriComponents expand(Map<String, ? extends @Nullable Object> uriVariables) {
 		Assert.notNull(uriVariables, "'uriVariables' must not be null");
 		return expandInternal(new MapTemplateVariables(uriVariables));
 	}
@@ -158,7 +148,7 @@ public abstract class UriComponents implements Serializable {
 	 * @param uriVariableValues the URI variable values
 	 * @return the expanded URI components
 	 */
-	public final UriComponents expand(Object... uriVariableValues) {
+	public final UriComponents expand(@Nullable Object... uriVariableValues) {
 		Assert.notNull(uriVariableValues, "'uriVariableValues' must not be null");
 		return expandInternal(new VarArgsTemplateVariables(uriVariableValues));
 	}
@@ -176,28 +166,44 @@ public abstract class UriComponents implements Serializable {
 
 	/**
 	 * Replace all URI template variables with the values from the given {@link
-	 * UriTemplateVariables}
-	 * @param uriVariables URI template values
-	 * @return the expanded uri components
+	 * UriTemplateVariables}.
+	 * @param uriVariables the URI template values
+	 * @return the expanded URI components
 	 */
 	abstract UriComponents expandInternal(UriTemplateVariables uriVariables);
 
 	/**
-	 * Normalize the path removing sequences like "path/..".
+	 * Normalize the path removing sequences like "path/..". Note that
+	 * normalization is applied to the full path, and not to individual path
+	 * segments.
 	 * @see org.springframework.util.StringUtils#cleanPath(String)
 	 */
 	public abstract UriComponents normalize();
 
 	/**
-	 * Return a URI string from this {@code UriComponents} instance.
+	 * Concatenate all URI components to return the fully formed URI String.
+	 * <p>This method amounts to simple String concatenation of the current
+	 * URI component values and as such the result may contain illegal URI
+	 * characters, for example if URI variables have not been expanded or if
+	 * encoding has not been applied via {@link UriComponentsBuilder#encode()}
+	 * or {@link #encode()}.
 	 */
 	public abstract String toUriString();
 
 	/**
-	 * Return a {@code URI} from this {@code UriComponents} instance.
+	 * Create a {@link URI} from this instance as follows:
+	 * <p>If the current instance is {@link #encode() encoded}, form the full
+	 * URI String via {@link #toUriString()}, and then pass it to the single
+	 * argument {@link URI} constructor which preserves percent encoding.
+	 * <p>If not yet encoded, pass individual URI component values to the
+	 * multi-argument {@link URI} constructor which quotes illegal characters
+	 * that cannot appear in their respective URI component.
 	 */
 	public abstract URI toUri();
 
+	/**
+	 * A simple pass-through to {@link #toUriString()}.
+	 */
 	@Override
 	public final String toString() {
 		return toUriString();
@@ -210,9 +216,15 @@ public abstract class UriComponents implements Serializable {
 	protected abstract void copyToUriComponentsBuilder(UriComponentsBuilder builder);
 
 
-	// static expansion helpers
+	// Static expansion helpers
 
-	static String expandUriComponent(String source, UriTemplateVariables uriVariables) {
+	static @Nullable String expandUriComponent(@Nullable String source, UriTemplateVariables uriVariables) {
+		return expandUriComponent(source, uriVariables, null);
+	}
+
+	static @Nullable String expandUriComponent(@Nullable String source, UriTemplateVariables uriVariables,
+			@Nullable UnaryOperator<String> encoder) {
+
 		if (source == null) {
 			return null;
 		}
@@ -223,17 +235,17 @@ public abstract class UriComponents implements Serializable {
 			source = sanitizeSource(source);
 		}
 		Matcher matcher = NAMES_PATTERN.matcher(source);
-		StringBuffer sb = new StringBuffer();
+		StringBuilder sb = new StringBuilder();
 		while (matcher.find()) {
 			String match = matcher.group(1);
-			String variableName = getVariableName(match);
-			Object variableValue = uriVariables.getValue(variableName);
-			if (UriTemplateVariables.SKIP_VALUE.equals(variableValue)) {
+			String varName = getVariableName(match);
+			Object varValue = uriVariables.getValue(varName);
+			if (UriTemplateVariables.SKIP_VALUE.equals(varValue)) {
 				continue;
 			}
-			String variableValueString = getVariableValueAsString(variableValue);
-			String replacement = Matcher.quoteReplacement(variableValueString);
-			matcher.appendReplacement(sb, replacement);
+			String formatted = getVariableValueAsString(varValue);
+			formatted = encoder != null ? encoder.apply(formatted) : Matcher.quoteReplacement(formatted);
+			matcher.appendReplacement(sb, formatted);
 		}
 		matcher.appendTail(sb);
 		return sb.toString();
@@ -244,8 +256,10 @@ public abstract class UriComponents implements Serializable {
 	 */
 	private static String sanitizeSource(String source) {
 		int level = 0;
-		StringBuilder sb = new StringBuilder();
-		for (char c : source.toCharArray()) {
+		int lastCharIndex = 0;
+		char[] chars = new char[source.length()];
+		for (int i = 0; i < source.length(); i++) {
+			char c = source.charAt(i);
 			if (c == '{') {
 				level++;
 			}
@@ -255,9 +269,9 @@ public abstract class UriComponents implements Serializable {
 			if (level > 1 || (level == 1 && c == '}')) {
 				continue;
 			}
-			sb.append(c);
+			chars[lastCharIndex++] = c;
 		}
-		return sb.toString();
+		return new String(chars, 0, lastCharIndex);
 	}
 
 	private static String getVariableName(String match) {
@@ -265,17 +279,22 @@ public abstract class UriComponents implements Serializable {
 		return (colonIdx != -1 ? match.substring(0, colonIdx) : match);
 	}
 
-	private static String getVariableValueAsString(Object variableValue) {
+	private static String getVariableValueAsString(@Nullable Object variableValue) {
 		return (variableValue != null ? variableValue.toString() : "");
 	}
 
 
 	/**
-	 * Defines the contract for URI Template variables
+	 * Defines the contract for URI Template variables.
 	 * @see HierarchicalUriComponents#expand
 	 */
 	public interface UriTemplateVariables {
 
+		/**
+		 * Constant for a value that indicates a URI variable name should be
+		 * ignored and left as is. This is useful for partial expanding of some
+		 * but not all URI variables.
+		 */
 		Object SKIP_VALUE = UriTemplateVariables.class;
 
 		/**
@@ -285,7 +304,7 @@ public abstract class UriComponents implements Serializable {
 		 * @param name the variable name
 		 * @return the variable value, possibly {@code null} or {@link #SKIP_VALUE}
 		 */
-		Object getValue(String name);
+		@Nullable Object getValue(@Nullable String name);
 	}
 
 
@@ -294,14 +313,14 @@ public abstract class UriComponents implements Serializable {
 	 */
 	private static class MapTemplateVariables implements UriTemplateVariables {
 
-		private final Map<String, ?> uriVariables;
+		private final Map<String, ? extends @Nullable Object> uriVariables;
 
-		public MapTemplateVariables(Map<String, ?> uriVariables) {
+		public MapTemplateVariables(Map<String, ? extends @Nullable Object> uriVariables) {
 			this.uriVariables = uriVariables;
 		}
 
 		@Override
-		public Object getValue(String name) {
+		public @Nullable Object getValue(@Nullable String name) {
 			if (!this.uriVariables.containsKey(name)) {
 				throw new IllegalArgumentException("Map has no value for '" + name + "'");
 			}
@@ -315,14 +334,14 @@ public abstract class UriComponents implements Serializable {
 	 */
 	private static class VarArgsTemplateVariables implements UriTemplateVariables {
 
-		private final Iterator<Object> valueIterator;
+		private final Iterator<@Nullable Object> valueIterator;
 
-		public VarArgsTemplateVariables(Object... uriVariableValues) {
+		public VarArgsTemplateVariables(@Nullable Object... uriVariableValues) {
 			this.valueIterator = Arrays.asList(uriVariableValues).iterator();
 		}
 
 		@Override
-		public Object getValue(String name) {
+		public @Nullable Object getValue(@Nullable String name) {
 			if (!this.valueIterator.hasNext()) {
 				throw new IllegalArgumentException("Not enough variable values available to expand '" + name + "'");
 			}

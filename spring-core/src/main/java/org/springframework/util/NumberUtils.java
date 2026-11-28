@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.util;
@@ -21,9 +10,9 @@ import java.math.BigInteger;
 import java.text.DecimalFormat;
 import java.text.NumberFormat;
 import java.text.ParseException;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Set;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * Miscellaneous utility methods for number conversion and parsing.
@@ -40,25 +29,25 @@ public abstract class NumberUtils {
 
 	private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
 
+	// -2^63: exactly Long.MIN_VALUE, an inclusive lower bound
+	private static final double LONG_MIN_AS_DOUBLE = -0x1p63;
+
+	// 2^63: Long.MAX_VALUE + 1, an exclusive upper bound
+	private static final double LONG_MAX_PLUS_ONE_AS_DOUBLE = 0x1p63;
+
 	/**
 	 * Standard number types (all immutable):
 	 * Byte, Short, Integer, Long, BigInteger, Float, Double, BigDecimal.
 	 */
-	public static final Set<Class<?>> STANDARD_NUMBER_TYPES;
-
-	static {
-		Set<Class<?>> numberTypes = new HashSet<>(8);
-		numberTypes.add(Byte.class);
-		numberTypes.add(Short.class);
-		numberTypes.add(Integer.class);
-		numberTypes.add(Long.class);
-		numberTypes.add(BigInteger.class);
-		numberTypes.add(Float.class);
-		numberTypes.add(Double.class);
-		numberTypes.add(BigDecimal.class);
-		STANDARD_NUMBER_TYPES = Collections.unmodifiableSet(numberTypes);
-	}
-
+	public static final Set<Class<?>> STANDARD_NUMBER_TYPES = Set.of(
+			Byte.class,
+			Short.class,
+			Integer.class,
+			Long.class,
+			BigInteger.class,
+			Float.class,
+			Double.class,
+			BigDecimal.class);
 
 	/**
 	 * Convert the given number into an instance of the given target class.
@@ -66,7 +55,9 @@ public abstract class NumberUtils {
 	 * @param targetClass the target class to convert to
 	 * @return the converted number
 	 * @throws IllegalArgumentException if the target class is not supported
-	 * (i.e. not a standard Number subclass as included in the JDK)
+	 * (i.e. not a standard Number subclass as included in the JDK), or if the
+	 * number cannot be converted to an integral target class without overflow
+	 * (including {@code NaN} and infinite floating-point values)
 	 * @see java.lang.Byte
 	 * @see java.lang.Short
 	 * @see java.lang.Integer
@@ -112,14 +103,22 @@ public abstract class NumberUtils {
 			return (T) Long.valueOf(value);
 		}
 		else if (BigInteger.class == targetClass) {
-			if (number instanceof BigDecimal) {
+			if (number instanceof BigDecimal bigDecimal) {
 				// do not lose precision - use BigDecimal's own conversion
-				return (T) ((BigDecimal) number).toBigInteger();
+				return (T) bigDecimal.toBigInteger();
 			}
-			else {
-				// original value is not a Big* number - use standard long conversion
-				return (T) BigInteger.valueOf(number.longValue());
+			if (number instanceof Double || number instanceof Float) {
+				double value = number.doubleValue();
+				if (!Double.isFinite(value)) {
+					raiseOverflowException(number, targetClass);
+				}
+				// do not lose precision - use the exact BigDecimal representation; in contrast
+				// to the BigDecimal target below, BigDecimal(double) is safe here since the
+				// fractional part gets truncated anyway
+				return (T) new BigDecimal(value).toBigInteger();
 			}
+			// original value is not a Big* or floating-point number - use standard long conversion
+			return (T) BigInteger.valueOf(number.longValue());
 		}
 		else if (Float.class == targetClass) {
 			return (T) Float.valueOf(number.floatValue());
@@ -139,8 +138,8 @@ public abstract class NumberUtils {
 	}
 
 	/**
-	 * Check for a {@code BigInteger}/{@code BigDecimal} long overflow
-	 * before returning the given number as a long value.
+	 * Check for a {@code BigInteger}/{@code BigDecimal}/{@code Double}/{@code Float}
+	 * long overflow before returning the given number as a long value.
 	 * @param number the number to convert
 	 * @param targetClass the target class to convert to
 	 * @return the long value, if convertible without overflow
@@ -149,13 +148,20 @@ public abstract class NumberUtils {
 	 */
 	private static long checkedLongValue(Number number, Class<? extends Number> targetClass) {
 		BigInteger bigInt = null;
-		if (number instanceof BigInteger) {
-			bigInt = (BigInteger) number;
+		if (number instanceof BigInteger bigInteger) {
+			bigInt = bigInteger;
 		}
-		else if (number instanceof BigDecimal) {
-			bigInt = ((BigDecimal) number).toBigInteger();
+		else if (number instanceof BigDecimal bigDecimal) {
+			bigInt = bigDecimal.toBigInteger();
 		}
-		// Effectively analogous to JDK 8's BigInteger.longValueExact()
+		else if (number instanceof Double || number instanceof Float) {
+			double value = number.doubleValue();
+			// Also rejecting NaN and infinite values
+			if (!(value >= LONG_MIN_AS_DOUBLE && value < LONG_MAX_PLUS_ONE_AS_DOUBLE)) {
+				raiseOverflowException(number, targetClass);
+			}
+		}
+		// Effectively analogous to Java's BigInteger.longValueExact()
 		if (bigInt != null && (bigInt.compareTo(LONG_MIN) < 0 || bigInt.compareTo(LONG_MAX) > 0)) {
 			raiseOverflowException(number, targetClass);
 		}
@@ -176,8 +182,10 @@ public abstract class NumberUtils {
 	/**
 	 * Parse the given {@code text} into a {@link Number} instance of the given
 	 * target class, using the corresponding {@code decode} / {@code valueOf} method.
-	 * <p>Trims the input {@code String} before attempting to parse the number.
-	 * <p>Supports numbers in hex format (with leading "0x", "0X", or "#") as well.
+	 * <p>Trims all whitespace (leading, trailing, and in between characters) from
+	 * the input {@code String} before attempting to parse the number.
+	 * <p>Supports numbers in hex format (with leading "0x", "0X", or "#",
+	 * optionally preceded by a "+" or "-" sign) as well.
 	 * @param text the text to convert
 	 * @param targetClass the target class to parse into
 	 * @return the parsed number
@@ -243,14 +251,17 @@ public abstract class NumberUtils {
 	 * @see #convertNumberToTargetClass
 	 * @see #parseNumber(String, Class)
 	 */
-	public static <T extends Number> T parseNumber(String text, Class<T> targetClass, NumberFormat numberFormat) {
+	@SuppressWarnings("NullAway") // Dataflow analysis limitation
+	public static <T extends Number> T parseNumber(
+			String text, Class<T> targetClass, @Nullable NumberFormat numberFormat) {
+
 		if (numberFormat != null) {
 			Assert.notNull(text, "Text must not be null");
 			Assert.notNull(targetClass, "Target class must not be null");
 			DecimalFormat decimalFormat = null;
 			boolean resetBigDecimal = false;
-			if (numberFormat instanceof DecimalFormat) {
-				decimalFormat = (DecimalFormat) numberFormat;
+			if (numberFormat instanceof DecimalFormat dc) {
+				decimalFormat = dc;
 				if (BigDecimal.class == targetClass && !decimalFormat.isParseBigDecimal()) {
 					decimalFormat.setParseBigDecimal(true);
 					resetBigDecimal = true;
@@ -280,7 +291,7 @@ public abstract class NumberUtils {
 	 * {@code Integer.valueOf}, etc.
 	 */
 	private static boolean isHexNumber(String value) {
-		int index = (value.startsWith("-") ? 1 : 0);
+		int index = (value.startsWith("-") || value.startsWith("+") ? 1 : 0);
 		return (value.startsWith("0x", index) || value.startsWith("0X", index) || value.startsWith("#", index));
 	}
 
@@ -294,9 +305,11 @@ public abstract class NumberUtils {
 		int index = 0;
 		boolean negative = false;
 
-		// Handle minus sign, if present.
-		if (value.startsWith("-")) {
-			negative = true;
+		// Handle sign, if present.
+		// Note: value is never empty here, since isHexNumber() has already matched it.
+		char firstChar = value.charAt(0);
+		if (firstChar == '-' || firstChar == '+') {
+			negative = (firstChar == '-');
 			index++;
 		}
 

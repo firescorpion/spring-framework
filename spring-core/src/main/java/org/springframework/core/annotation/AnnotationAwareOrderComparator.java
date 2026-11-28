@@ -1,35 +1,25 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.annotation;
 
 import java.lang.reflect.AnnotatedElement;
-import java.lang.reflect.Method;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.DecoratingProxy;
 import org.springframework.core.OrderComparator;
+import org.springframework.core.annotation.MergedAnnotations.SearchStrategy;
 
 /**
  * {@code AnnotationAwareOrderComparator} is an extension of
  * {@link OrderComparator} that supports Spring's
  * {@link org.springframework.core.Ordered} interface as well as the
- * {@link Order @Order} and {@link javax.annotation.Priority @Priority}
+ * {@link Order @Order} and {@link jakarta.annotation.Priority @Priority}
  * annotations, with an order value provided by an {@code Ordered}
  * instance overriding a statically defined annotation value (if any).
  *
@@ -42,7 +32,7 @@ import org.springframework.core.OrderComparator;
  * @since 2.0.1
  * @see org.springframework.core.Ordered
  * @see org.springframework.core.annotation.Order
- * @see javax.annotation.Priority
+ * @see jakarta.annotation.Priority
  */
 public class AnnotationAwareOrderComparator extends OrderComparator {
 
@@ -54,74 +44,58 @@ public class AnnotationAwareOrderComparator extends OrderComparator {
 
 	/**
 	 * This implementation checks for {@link Order @Order} or
-	 * {@link javax.annotation.Priority @Priority} on various kinds of
+	 * {@link jakarta.annotation.Priority @Priority} on various kinds of
 	 * elements, in addition to the {@link org.springframework.core.Ordered}
 	 * check in the superclass.
 	 */
-	protected Integer findOrder(Object obj) {
-		// Check for regular Ordered interface
+	@Override
+	protected @Nullable Integer findOrder(Object obj) {
 		Integer order = super.findOrder(obj);
 		if (order != null) {
 			return order;
 		}
+		return findOrderFromAnnotation(obj);
+	}
 
-		// Check for @Order and @Priority on various kinds of elements
-		if (obj instanceof Class) {
-			return OrderUtils.getOrder((Class<?>) obj);
+	private @Nullable Integer findOrderFromAnnotation(Object obj) {
+		AnnotatedElement element = (obj instanceof AnnotatedElement ae ? ae : obj.getClass());
+		MergedAnnotations annotations = MergedAnnotations.from(element, SearchStrategy.TYPE_HIERARCHY);
+		Integer order = OrderUtils.getOrderFromAnnotations(element, annotations);
+		if (order == null && obj instanceof DecoratingProxy decoratingProxy) {
+			return findOrderFromAnnotation(decoratingProxy.getDecoratedClass());
 		}
-		else if (obj instanceof Method) {
-			Order ann = AnnotationUtils.findAnnotation((Method) obj, Order.class);
-			if (ann != null) {
-				return ann.value();
-			}
-		}
-		else if (obj instanceof AnnotatedElement) {
-			Order ann = AnnotationUtils.getAnnotation((AnnotatedElement) obj, Order.class);
-			if (ann != null) {
-				return ann.value();
-			}
-		}
-		else if (obj != null) {
-			order = OrderUtils.getOrder(obj.getClass());
-			if (order == null && obj instanceof DecoratingProxy) {
-				order = OrderUtils.getOrder(((DecoratingProxy) obj).getDecoratedClass());
-			}
-		}
-
 		return order;
 	}
 
 	/**
-	 * This implementation retrieves an @{@link javax.annotation.Priority}
+	 * This implementation retrieves an @{@link jakarta.annotation.Priority}
 	 * value, allowing for additional semantics over the regular @{@link Order}
 	 * annotation: typically, selecting one object over another in case of
 	 * multiple matches but only one object to be returned.
 	 */
-	public Integer getPriority(Object obj) {
-		Integer priority = null;
-		if (obj instanceof Class) {
-			priority = OrderUtils.getPriority((Class<?>) obj);
+	@Override
+	public @Nullable Integer getPriority(Object obj) {
+		if (obj instanceof Class<?> clazz) {
+			return OrderUtils.getPriority(clazz);
 		}
-		else if (obj != null) {
-			priority = OrderUtils.getPriority(obj.getClass());
-			if (priority == null && obj instanceof DecoratingProxy) {
-				priority = OrderUtils.getOrder(((DecoratingProxy) obj).getDecoratedClass());
-			}
+		Integer priority = OrderUtils.getPriority(obj.getClass());
+		if (priority == null && obj instanceof DecoratingProxy decoratingProxy) {
+			return getPriority(decoratingProxy.getDecoratedClass());
 		}
 		return priority;
 	}
 
 
 	/**
-	 * Sort the given List with a default AnnotationAwareOrderComparator.
+	 * Sort the given list with a default {@link AnnotationAwareOrderComparator}.
 	 * <p>Optimized to skip sorting for lists with size 0 or 1,
 	 * in order to avoid unnecessary array extraction.
 	 * @param list the List to sort
-	 * @see java.util.Collections#sort(java.util.List, java.util.Comparator)
+	 * @see java.util.List#sort(java.util.Comparator)
 	 */
 	public static void sort(List<?> list) {
 		if (list.size() > 1) {
-			Collections.sort(list, INSTANCE);
+			list.sort(INSTANCE);
 		}
 	}
 
@@ -147,11 +121,11 @@ public class AnnotationAwareOrderComparator extends OrderComparator {
 	 * @see java.util.Arrays#sort(Object[], java.util.Comparator)
 	 */
 	public static void sortIfNecessary(Object value) {
-		if (value instanceof Object[]) {
-			sort((Object[]) value);
+		if (value instanceof Object[] objects) {
+			sort(objects);
 		}
-		else if (value instanceof List) {
-			sort((List<?>) value);
+		else if (value instanceof List<?> list) {
+			sort(list);
 		}
 	}
 

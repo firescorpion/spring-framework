@@ -1,129 +1,214 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.config.annotation;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Predicate;
+
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.util.AntPathMatcher;
 import org.springframework.util.PathMatcher;
 import org.springframework.web.util.UrlPathHelper;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 /**
- * Helps with configuring HandlerMappings path matching options such as trailing
- * slash match, suffix registration, path matcher and path helper.
- *
- * <p>Configured path matcher and path helper instances are shared for:
+ * Configure path matching options. The options are applied to the following:
  * <ul>
- * <li>RequestMappings</li>
- * <li>ViewControllerMappings</li>
- * <li>ResourcesMappings</li>
+ * <li>{@link WebMvcConfigurationSupport#requestMappingHandlerMapping}</li>
+ * <li>{@link WebMvcConfigurationSupport#viewControllerHandlerMapping}</li>
+ * <li>{@link WebMvcConfigurationSupport#beanNameHandlerMapping}</li>
+ * <li>{@link WebMvcConfigurationSupport#routerFunctionMapping}</li>
+ * <li>{@link WebMvcConfigurationSupport#resourceHandlerMapping}</li>
  * </ul>
  *
  * @author Brian Clozel
+ * @author Rossen Stoyanchev
  * @since 4.0.3
- * @see org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
- * @see org.springframework.web.servlet.handler.SimpleUrlHandlerMapping
  */
 public class PathMatchConfigurer {
 
-	private Boolean suffixPatternMatch;
+	private boolean preferPathMatcher = false;
 
-	private Boolean trailingSlashMatch;
+	private @Nullable PathPatternParser patternParser;
 
-	private Boolean registeredSuffixPatternMatch;
+	private @Nullable Map<String, Predicate<Class<?>>> pathPrefixes;
 
-	private UrlPathHelper urlPathHelper;
+	private @Nullable UrlPathHelper urlPathHelper;
 
-	private PathMatcher pathMatcher;
+	private @Nullable PathMatcher pathMatcher;
+
+	private @Nullable PathPatternParser defaultPatternParser;
+
+	private @Nullable UrlPathHelper defaultUrlPathHelper;
+
+	private @Nullable PathMatcher defaultPathMatcher;
 
 
 	/**
-	 * Whether to use suffix pattern match (".*") when matching patterns to
-	 * requests. If enabled a method mapped to "/users" also matches to "/users.*".
-	 * <p>By default this is set to {@code true}.
-	 * @see #registeredSuffixPatternMatch
+	 * Set the {@link PathPatternParser} to parse {@link PathPattern patterns}
+	 * with for URL path matching. Parsed patterns provide a more modern and
+	 * efficient alternative to String path matching via {@link AntPathMatcher}.
+	 * <p>By default, as of 6.0, a {@link PathPatternParser} with default
+	 * settings is used, which enables parsed {@link PathPattern patterns}.
+	 * Set this property to {@code null} to fall back on String path matching via
+	 * {@link AntPathMatcher} instead, or alternatively, setting one of the above
+	 * listed {@code AntPathMatcher} related properties has the same effect.
+	 * @param patternParser the parser to pre-parse patterns with
+	 * @since 5.3
 	 */
-	public PathMatchConfigurer setUseSuffixPatternMatch(Boolean suffixPatternMatch) {
-		this.suffixPatternMatch = suffixPatternMatch;
+	public PathMatchConfigurer setPatternParser(@Nullable PathPatternParser patternParser) {
+		this.patternParser = patternParser;
+		this.preferPathMatcher = (patternParser == null);
 		return this;
 	}
 
 	/**
-	 * Whether to match to URLs irrespective of the presence of a trailing slash.
-	 * If enabled a method mapped to "/users" also matches to "/users/".
-	 * <p>The default value is {@code true}.
+	 * Configure a path prefix to apply to matching controller methods.
+	 * <p>Prefixes are used to enrich the mappings of every {@code @RequestMapping}
+	 * method whose controller type is matched by the corresponding
+	 * {@code Predicate}. The prefix for the first matching predicate is used.
+	 * <p>Consider using {@link org.springframework.web.method.HandlerTypePredicate
+	 * HandlerTypePredicate} to group controllers.
+	 * @param prefix the prefix to apply
+	 * @param predicate a predicate for matching controller types
+	 * @since 5.1
 	 */
-	public PathMatchConfigurer setUseTrailingSlashMatch(Boolean trailingSlashMatch) {
-		this.trailingSlashMatch = trailingSlashMatch;
+	public PathMatchConfigurer addPathPrefix(String prefix, Predicate<Class<?>> predicate) {
+		if (this.pathPrefixes == null) {
+			this.pathPrefixes = new LinkedHashMap<>();
+		}
+		this.pathPrefixes.put(prefix, predicate);
 		return this;
 	}
 
 	/**
-	 * Whether suffix pattern matching should work only against path extensions
-	 * explicitly registered when you
-	 * {@link WebMvcConfigurer#configureContentNegotiation configure content
-	 * negotiation}. This is generally recommended to reduce ambiguity and to
-	 * avoid issues such as when a "." appears in the path for other reasons.
-	 * <p>By default this is set to "false".
-	 * @see WebMvcConfigurer#configureContentNegotiation
+	 * Set the UrlPathHelper to use to resolve the mapping path for the application.
+	 * <p><strong>Note:</strong> This property is mutually exclusive with
+	 * {@link #setPatternParser(PathPatternParser)}. If set, it enables use of
+	 * String path matching, unless a {@code PathPatternParser} is also
+	 * explicitly set in which case this property is ignored.
+	 * <p>By default, this is an instance of {@link UrlPathHelper} with default
+	 * settings.
+	 * @deprecated use of {@link PathMatcher} and {@link UrlPathHelper} is deprecated
+	 * for use at runtime in web modules in favor of parsed patterns with
+	 * {@link PathPatternParser}.
 	 */
-	public PathMatchConfigurer setUseRegisteredSuffixPatternMatch(
-			Boolean registeredSuffixPatternMatch) {
-
-		this.registeredSuffixPatternMatch = registeredSuffixPatternMatch;
-		return this;
-	}
-
-	/**
-	 * Set the UrlPathHelper to use for resolution of lookup paths.
-	 * <p>Use this to override the default UrlPathHelper with a custom subclass,
-	 * or to share common UrlPathHelper settings across multiple HandlerMappings
-	 * and MethodNameResolvers.
-	 */
+	@Deprecated(since = "7.0", forRemoval = true)
 	public PathMatchConfigurer setUrlPathHelper(UrlPathHelper urlPathHelper) {
 		this.urlPathHelper = urlPathHelper;
+		this.preferPathMatcher = true;
 		return this;
 	}
 
 	/**
-	 * Set the PathMatcher implementation to use for matching URL paths
-	 * against registered URL patterns. Default is AntPathMatcher.
-	 * @see org.springframework.util.AntPathMatcher
+	 * Set the PathMatcher to use for String pattern matching.
+	 * <p><strong>Note:</strong> This property is mutually exclusive with
+	 * {@link #setPatternParser(PathPatternParser)}. If set, it enables use of
+	 * String path matching, unless a {@code PathPatternParser} is also
+	 * explicitly set in which case this property is ignored.
+	 * <p>By default, this is an instance of {@link AntPathMatcher} with default
+	 * settings.
+	 * @deprecated use of {@link PathMatcher} is deprecated for use at runtime
+	 * in web modules in favor of parsed patterns with {@link PathPatternParser}.
 	 */
+	@Deprecated(since = "7.0", forRemoval = true)
 	public PathMatchConfigurer setPathMatcher(PathMatcher pathMatcher) {
 		this.pathMatcher = pathMatcher;
+		this.preferPathMatcher = true;
 		return this;
 	}
 
-	public Boolean isUseSuffixPatternMatch() {
-		return this.suffixPatternMatch;
+
+	/**
+	 * Whether to prefer {@link PathMatcher}. This is the case when either is true:
+	 * <ul>
+	 * <li>{@link PathPatternParser} is explicitly set to {@code null}.
+	 * <li>{@link PathPatternParser} is not explicitly set, and a
+	 * {@link PathMatcher} related option is explicitly set.
+	 * </ul>
+	 * @since 6.0
+	 * @deprecated use of {@link PathMatcher} is deprecated for use at runtime
+	 * in web modules in favor of parsed patterns with {@link PathPatternParser}.
+	 */
+	@Deprecated(since = "7.0", forRemoval = true)
+	protected boolean preferPathMatcher() {
+		return (this.patternParser == null && this.preferPathMatcher);
 	}
 
-	public Boolean isUseTrailingSlashMatch() {
-		return this.trailingSlashMatch;
+	/**
+	 * Return the {@link PathPatternParser} to use, if configured.
+	 * @since 5.3
+	 */
+	public @Nullable PathPatternParser getPatternParser() {
+		return this.patternParser;
 	}
 
-	public Boolean isUseRegisteredSuffixPatternMatch() {
-		return this.registeredSuffixPatternMatch;
+	protected @Nullable Map<String, Predicate<Class<?>>> getPathPrefixes() {
+		return this.pathPrefixes;
 	}
 
-	public UrlPathHelper getUrlPathHelper() {
+	@Deprecated(since = "7.0", forRemoval = true)
+	public @Nullable UrlPathHelper getUrlPathHelper() {
 		return this.urlPathHelper;
 	}
 
-	public PathMatcher getPathMatcher() {
+	@Deprecated(since = "7.0", forRemoval = true)
+	public @Nullable PathMatcher getPathMatcher() {
 		return this.pathMatcher;
 	}
 
+	/**
+	 * Return the configured UrlPathHelper or a default, shared instance otherwise.
+	 * @since 5.3
+	 * @deprecated use of {@link PathMatcher} and {@link UrlPathHelper} is deprecated
+	 * for use at runtime in web modules in favor of parsed patterns with
+	 * {@link PathPatternParser}.
+	 */
+	@Deprecated(since = "7.0", forRemoval = true)
+	protected UrlPathHelper getUrlPathHelperOrDefault() {
+		if (this.urlPathHelper != null) {
+			return this.urlPathHelper;
+		}
+		if (this.defaultUrlPathHelper == null) {
+			this.defaultUrlPathHelper = new UrlPathHelper();
+		}
+		return this.defaultUrlPathHelper;
+	}
+
+	/**
+	 * Return the configured PathMatcher or a default, shared instance otherwise.
+	 * @since 5.3
+	 * @deprecated use of {@link PathMatcher} is deprecated for use at runtime
+	 * in web modules in favor of parsed patterns with {@link PathPatternParser}.
+	 */
+	@Deprecated(since = "7.0", forRemoval = true)
+	protected PathMatcher getPathMatcherOrDefault() {
+		if (this.pathMatcher != null) {
+			return this.pathMatcher;
+		}
+		if (this.defaultPathMatcher == null) {
+			this.defaultPathMatcher = new AntPathMatcher();
+		}
+		return this.defaultPathMatcher;
+	}
+
+	/**
+	 * Return the configured PathPatternParser or a default, shared instance otherwise.
+	 * @since 5.3.4
+	 */
+	public PathPatternParser getPatternParserOrDefault() {
+		if (this.patternParser != null) {
+			return this.patternParser;
+		}
+		if (this.defaultPatternParser == null) {
+			this.defaultPatternParser = new PathPatternParser();
+		}
+		return this.defaultPatternParser;
+	}
 }

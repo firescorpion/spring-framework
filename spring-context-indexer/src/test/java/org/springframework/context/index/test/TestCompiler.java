@@ -1,27 +1,16 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.index.test;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.List;
-import java.util.stream.Collectors;
+
 import javax.annotation.processing.Processor;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -29,12 +18,11 @@ import javax.tools.StandardJavaFileManager;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
 
-import org.junit.rules.TemporaryFolder;
-
 /**
  * Wrapper to make the {@link JavaCompiler} easier to use in tests.
  *
  * @author Stephane Nicoll
+ * @author Sam Brannen
  */
 public class TestCompiler {
 
@@ -46,24 +34,23 @@ public class TestCompiler {
 
 	private final File outputLocation;
 
-	public TestCompiler(TemporaryFolder temporaryFolder) throws IOException {
-		this(ToolProvider.getSystemJavaCompiler(), temporaryFolder);
+
+	public TestCompiler(Path tempDir) throws IOException {
+		this(ToolProvider.getSystemJavaCompiler(), tempDir);
 	}
 
-	public TestCompiler(JavaCompiler compiler, TemporaryFolder temporaryFolder)
-			throws IOException {
+	public TestCompiler(JavaCompiler compiler, Path tempDir) throws IOException {
 		this.compiler = compiler;
 		this.fileManager = compiler.getStandardFileManager(null, null, null);
-		this.outputLocation = temporaryFolder.newFolder();
+		this.outputLocation = tempDir.toFile();
 		Iterable<? extends File> temp = Collections.singletonList(this.outputLocation);
 		this.fileManager.setLocation(StandardLocation.CLASS_OUTPUT, temp);
 		this.fileManager.setLocation(StandardLocation.SOURCE_OUTPUT, temp);
 	}
 
+
 	public TestCompilationTask getTask(Class<?>... types) {
-		List<String> names = Arrays.stream(types).map(Class::getName)
-				.collect(Collectors.toList());
-		return getTask(names.toArray(new String[names.size()]));
+		return getTask(Arrays.stream(types).map(Class::getName).toArray(String[]::new));
 	}
 
 	public TestCompilationTask getTask(String... types) {
@@ -71,10 +58,9 @@ public class TestCompiler {
 		return getTask(javaFileObjects);
 	}
 
-	private TestCompilationTask getTask(
-			Iterable<? extends JavaFileObject> javaFileObjects) {
-		return new TestCompilationTask(this.compiler.getTask(null, this.fileManager, null,
-				null, null, javaFileObjects));
+	private TestCompilationTask getTask(Iterable<? extends JavaFileObject> javaFileObjects) {
+		return new TestCompilationTask(
+				this.compiler.getTask(null, this.fileManager, null, null, null, javaFileObjects));
 	}
 
 	public File getOutputLocation() {
@@ -101,6 +87,7 @@ public class TestCompiler {
 		return ORIGINAL_SOURCE_FOLDER;
 	}
 
+
 	/**
 	 * A compilation task.
 	 */
@@ -118,7 +105,6 @@ public class TestCompiler {
 				throw new IllegalStateException("Compilation failed");
 			}
 		}
-
 	}
 
 }

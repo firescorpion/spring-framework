@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core;
@@ -23,6 +12,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.util.Assert;
 import org.springframework.util.ReflectionUtils;
 
@@ -31,7 +22,7 @@ import org.springframework.util.ReflectionUtils;
  * in public static final members. The {@code asXXXX} methods of this class
  * allow these constant values to be accessed via their string names.
  *
- * <p>Consider class Foo containing {@code public final static int CONSTANT1 = 66;}
+ * <p>Consider class Foo containing {@code public static final int CONSTANT1 = 66;}
  * An instance of this class wrapping {@code Foo.class} will return the constant value
  * of 66 from its {@code asNumber} method given the argument {@code "CONSTANT1"}.
  *
@@ -42,13 +33,16 @@ import org.springframework.util.ReflectionUtils;
  * @author Rod Johnson
  * @author Juergen Hoeller
  * @since 16.03.2003
+ * @deprecated since 6.1 with no replacement; use an enum, map, or similar custom
+ * solution instead
  */
+@Deprecated(since = "6.1")
 public class Constants {
 
-	/** The name of the introspected class */
+	/** The name of the introspected class. */
 	private final String className;
 
-	/** Map from String field name to object value */
+	/** Map from String field name to object value. */
 	private final Map<String, Object> fieldCache = new HashMap<>();
 
 
@@ -59,7 +53,7 @@ public class Constants {
 	 * @throws IllegalArgumentException if the supplied {@code clazz} is {@code null}
 	 */
 	public Constants(Class<?> clazz) {
-		Assert.notNull(clazz);
+		Assert.notNull(clazz, "Class must not be null");
 		this.className = clazz.getName();
 		Field[] fields = clazz.getFields();
 		for (Field field : fields) {
@@ -104,16 +98,16 @@ public class Constants {
 	 * Return a constant value cast to a Number.
 	 * @param code the name of the field (never {@code null})
 	 * @return the Number value
-	 * @see #asObject
 	 * @throws ConstantException if the field name wasn't found
 	 * or if the type wasn't compatible with Number
+	 * @see #asObject
 	 */
 	public Number asNumber(String code) throws ConstantException {
 		Object obj = asObject(code);
-		if (!(obj instanceof Number)) {
+		if (!(obj instanceof Number number)) {
 			throw new ConstantException(this.className, code, "not a Number");
 		}
-		return (Number) obj;
+		return number;
 	}
 
 	/**
@@ -121,8 +115,8 @@ public class Constants {
 	 * @param code the name of the field (never {@code null})
 	 * @return the String value
 	 * Works even if it's not a string (invokes {@code toString()}).
-	 * @see #asObject
 	 * @throws ConstantException if the field name wasn't found
+	 * @see #asObject
 	 */
 	public String asString(String code) throws ConstantException {
 		return asObject(code).toString();
@@ -131,7 +125,7 @@ public class Constants {
 	/**
 	 * Parse the given String (upper or lower case accepted) and return
 	 * the appropriate value if it's the name of a constant field in the
-	 * class that we're analysing.
+	 * class that we're analyzing.
 	 * @param code the name of the field (never {@code null})
 	 * @return the Object value
 	 * @throws ConstantException if there's no such field
@@ -157,7 +151,7 @@ public class Constants {
 	 * @param namePrefix prefix of the constant names to search (may be {@code null})
 	 * @return the set of constant names
 	 */
-	public Set<String> getNames(String namePrefix) {
+	public Set<String> getNames(@Nullable String namePrefix) {
 		String prefixToUse = (namePrefix != null ? namePrefix.trim().toUpperCase(Locale.ENGLISH) : "");
 		Set<String> names = new HashSet<>();
 		for (String code : this.fieldCache.keySet()) {
@@ -189,7 +183,7 @@ public class Constants {
 	 * @param nameSuffix suffix of the constant names to search (may be {@code null})
 	 * @return the set of constant names
 	 */
-	public Set<String> getNamesForSuffix(String nameSuffix) {
+	public Set<String> getNamesForSuffix(@Nullable String nameSuffix) {
 		String suffixToUse = (nameSuffix != null ? nameSuffix.trim().toUpperCase(Locale.ENGLISH) : "");
 		Set<String> names = new HashSet<>();
 		for (String code : this.fieldCache.keySet()) {
@@ -211,14 +205,14 @@ public class Constants {
 	 * @param namePrefix prefix of the constant names to search (may be {@code null})
 	 * @return the set of values
 	 */
-	public Set<Object> getValues(String namePrefix) {
+	public Set<Object> getValues(@Nullable String namePrefix) {
 		String prefixToUse = (namePrefix != null ? namePrefix.trim().toUpperCase(Locale.ENGLISH) : "");
 		Set<Object> values = new HashSet<>();
-		for (String code : this.fieldCache.keySet()) {
+		this.fieldCache.forEach((code, value) -> {
 			if (code.startsWith(prefixToUse)) {
-				values.add(this.fieldCache.get(code));
+				values.add(value);
 			}
-		}
+		});
 		return values;
 	}
 
@@ -243,14 +237,14 @@ public class Constants {
 	 * @param nameSuffix suffix of the constant names to search (may be {@code null})
 	 * @return the set of values
 	 */
-	public Set<Object> getValuesForSuffix(String nameSuffix) {
+	public Set<Object> getValuesForSuffix(@Nullable String nameSuffix) {
 		String suffixToUse = (nameSuffix != null ? nameSuffix.trim().toUpperCase(Locale.ENGLISH) : "");
 		Set<Object> values = new HashSet<>();
-		for (String code : this.fieldCache.keySet()) {
+		this.fieldCache.forEach((code, value) -> {
 			if (code.endsWith(suffixToUse)) {
-				values.add(this.fieldCache.get(code));
+				values.add(value);
 			}
-		}
+		});
 		return values;
 	}
 
@@ -263,7 +257,7 @@ public class Constants {
 	 * @return the name of the constant field
 	 * @throws ConstantException if the value wasn't found
 	 */
-	public String toCode(Object value, String namePrefix) throws ConstantException {
+	public String toCode(Object value, @Nullable String namePrefix) throws ConstantException {
 		String prefixToUse = (namePrefix != null ? namePrefix.trim().toUpperCase(Locale.ENGLISH) : "");
 		for (Map.Entry<String, Object> entry : this.fieldCache.entrySet()) {
 			if (entry.getKey().startsWith(prefixToUse) && entry.getValue().equals(value)) {
@@ -294,7 +288,7 @@ public class Constants {
 	 * @return the name of the constant field
 	 * @throws ConstantException if the value wasn't found
 	 */
-	public String toCodeForSuffix(Object value, String nameSuffix) throws ConstantException {
+	public String toCodeForSuffix(Object value, @Nullable String nameSuffix) throws ConstantException {
 		String suffixToUse = (nameSuffix != null ? nameSuffix.trim().toUpperCase(Locale.ENGLISH) : "");
 		for (Map.Entry<String, Object> entry : this.fieldCache.entrySet()) {
 			if (entry.getKey().endsWith(suffixToUse) && entry.getValue().equals(value)) {
@@ -309,10 +303,10 @@ public class Constants {
 	 * Convert the given bean property name to a constant name prefix.
 	 * <p>Uses a common naming idiom: turning all lower case characters to
 	 * upper case, and prepending upper case characters with an underscore.
-	 * <p>Example: "imageSize" -> "IMAGE_SIZE"<br>
-	 * Example: "imagesize" -> "IMAGESIZE".<br>
-	 * Example: "ImageSize" -> "_IMAGE_SIZE".<br>
-	 * Example: "IMAGESIZE" -> "_I_M_A_G_E_S_I_Z_E"
+	 * <p>Example: "imageSize" &rarr; "IMAGE_SIZE"<br>
+	 * Example: "imagesize" &rarr; "IMAGESIZE".<br>
+	 * Example: "ImageSize" &rarr; "_IMAGE_SIZE".<br>
+	 * Example: "IMAGESIZE" &rarr; "_I_M_A_G_E_S_I_Z_E"
 	 * @param propertyName the name of the bean property
 	 * @return the corresponding constant name prefix
 	 * @see #getValuesForProperty
@@ -323,7 +317,7 @@ public class Constants {
 		for (int i = 0; i < propertyName.length(); i++) {
 			char c = propertyName.charAt(i);
 			if (Character.isUpperCase(c)) {
-				parsedPrefix.append("_");
+				parsedPrefix.append('_');
 				parsedPrefix.append(c);
 			}
 			else {
@@ -331,6 +325,35 @@ public class Constants {
 			}
 		}
 		return parsedPrefix.toString();
+	}
+
+
+	/**
+	 * Exception thrown when the {@link Constants} class is asked for
+	 * an invalid constant name.
+	 */
+	@SuppressWarnings("serial")
+	public static class ConstantException extends IllegalArgumentException {
+
+		/**
+		 * Thrown when an invalid constant name is requested.
+		 * @param className name of the class containing the constant definitions
+		 * @param field invalid constant name
+		 * @param message description of the problem
+		 */
+		public ConstantException(String className, String field, String message) {
+			super("Field '" + field + "' " + message + " in class [" + className + "]");
+		}
+
+		/**
+		 * Thrown when an invalid constant value is looked up.
+		 * @param className name of the class containing the constant definitions
+		 * @param namePrefix prefix of the searched constant names
+		 * @param value the looked up constant value
+		 */
+		public ConstantException(String className, String namePrefix, Object value) {
+			super("No '" + namePrefix + "' field with value '" + value + "' found in class [" + className + "]");
+		}
 	}
 
 }

@@ -1,24 +1,13 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.resource;
 
 import java.io.IOException;
-import javax.servlet.http.HttpServletRequest;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
@@ -43,12 +32,16 @@ public class CachingResourceTransformer implements ResourceTransformer {
 	private final Cache cache;
 
 
-	public CachingResourceTransformer(CacheManager cacheManager, String cacheName) {
-		this(cacheManager.getCache(cacheName));
-	}
-
 	public CachingResourceTransformer(Cache cache) {
 		Assert.notNull(cache, "Cache is required");
+		this.cache = cache;
+	}
+
+	public CachingResourceTransformer(CacheManager cacheManager, String cacheName) {
+		Cache cache = cacheManager.getCache(cacheName);
+		if (cache == null) {
+			throw new IllegalArgumentException("Cache '" + cacheName + "' not found");
+		}
 		this.cache = cache;
 	}
 
@@ -67,17 +60,11 @@ public class CachingResourceTransformer implements ResourceTransformer {
 
 		Resource transformed = this.cache.get(resource, Resource.class);
 		if (transformed != null) {
-			if (logger.isTraceEnabled()) {
-				logger.trace("Found match: " + transformed);
-			}
+			logger.trace("Resource resolved from cache");
 			return transformed;
 		}
 
 		transformed = transformerChain.transform(request, resource);
-
-		if (logger.isTraceEnabled()) {
-			logger.trace("Putting transformed resource in cache: " + transformed);
-		}
 		this.cache.put(resource, transformed);
 
 		return transformed;

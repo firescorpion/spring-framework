@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2008 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.view.document;
@@ -19,12 +8,13 @@ package org.springframework.web.servlet.view.document;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Map;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 
 import com.lowagie.text.pdf.PdfReader;
 import com.lowagie.text.pdf.PdfStamper;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.util.Assert;
 import org.springframework.web.servlet.view.AbstractUrlBasedView;
 
 /**
@@ -32,12 +22,22 @@ import org.springframework.web.servlet.view.AbstractUrlBasedView;
  * document with an AcroForm. Application-specific view classes
  * will extend this class to merge the PDF form with model data.
  *
+ * <p>This view implementation uses Bruno Lowagie's
+ * <a href="https://www.lowagie.com/iText">iText</a> API.
+ * Known to work with the original iText 2.1.7 as well as its fork
+ * <a href="https://github.com/LibrePDF/OpenPDF">OpenPDF</a>.
+ * <b>We strongly recommend OpenPDF since it is actively maintained
+ * and fixes an important vulnerability for untrusted PDF content.</b>
+ *
  * <p>Thanks to Bryant Larsen for the suggestion and the original prototype!
  *
  * @author Juergen Hoeller
  * @since 2.5.4
  * @see AbstractPdfView
+ * @deprecated since 7.0. Libraries or applications can provide their own {@code View}
+ * class or perform rendering in web handlers directly.
  */
+@Deprecated(since = "7.0", forRemoval = true)
 public abstract class AbstractPdfStamperView extends AbstractUrlBasedView {
 
 	public AbstractPdfStamperView(){
@@ -75,7 +75,9 @@ public abstract class AbstractPdfStamperView extends AbstractUrlBasedView {
 	 * @see #setUrl
 	 */
 	protected PdfReader readPdfResource() throws IOException {
-		return new PdfReader(getApplicationContext().getResource(getUrl()).getInputStream());
+		String url = getUrl();
+		Assert.state(url != null, "'url' not set");
+		return new PdfReader(obtainApplicationContext().getResource(url).getInputStream());
 	}
 
 	/**
@@ -89,7 +91,7 @@ public abstract class AbstractPdfStamperView extends AbstractUrlBasedView {
 	 *
 	 * // set some values on the form
 	 * form.setField("field1", "value1");
-	 * form.setField("field2", "Vvlue2");
+	 * form.setField("field2", "value2");
 	 *
 	 * // set the disposition and filename
 	 * response.setHeader("Content-disposition", "attachment; FILENAME=someName.pdf");</pre>
@@ -99,7 +101,7 @@ public abstract class AbstractPdfStamperView extends AbstractUrlBasedView {
 	 * @param model the model Map
 	 * @param stamper the PdfStamper instance that will contain the AcroFields.
 	 * You may also customize this PdfStamper instance according to your needs,
-	 * e.g. setting the "formFlattening" property.
+	 * for example, setting the "formFlattening" property.
 	 * @param request in case we need locale etc. Shouldn't look at attributes.
 	 * @param response in case we need to set cookies. Shouldn't write to it.
 	 * @throws Exception any exception that occurred during document building

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.annotation;
@@ -20,12 +9,14 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.config.BeanDefinition;
 
 /**
  * Simple {@link ScopeMetadataResolver} implementation that follows JSR-330 scoping rules:
- * defaulting to prototype scope unless {@link javax.inject.Singleton} is present.
+ * defaulting to prototype scope unless {@link jakarta.inject.Singleton} is present.
  *
  * <p>This scope resolver can be used with {@link ClassPathBeanDefinitionScanner} and
  * {@link AnnotatedBeanDefinitionReader} for standard JSR-330 compliance. However,
@@ -45,7 +36,7 @@ public class Jsr330ScopeMetadataResolver implements ScopeMetadataResolver {
 
 
 	public Jsr330ScopeMetadataResolver() {
-		registerScope("javax.inject.Singleton", BeanDefinition.SCOPE_SINGLETON);
+		registerScope("jakarta.inject.Singleton", BeanDefinition.SCOPE_SINGLETON);
 	}
 
 
@@ -72,11 +63,11 @@ public class Jsr330ScopeMetadataResolver implements ScopeMetadataResolver {
 	/**
 	 * Resolve the given annotation type into a named Spring scope.
 	 * <p>The default implementation simply checks against registered scopes.
-	 * Can be overridden for custom mapping rules, e.g. naming conventions.
+	 * Can be overridden for custom mapping rules, for example, naming conventions.
 	 * @param annotationType the JSR-330 annotation type
 	 * @return the Spring scope name
 	 */
-	protected String resolveScopeName(String annotationType) {
+	protected @Nullable String resolveScopeName(String annotationType) {
 		return this.scopeMap.get(annotationType);
 	}
 
@@ -85,13 +76,12 @@ public class Jsr330ScopeMetadataResolver implements ScopeMetadataResolver {
 	public ScopeMetadata resolveScopeMetadata(BeanDefinition definition) {
 		ScopeMetadata metadata = new ScopeMetadata();
 		metadata.setScopeName(BeanDefinition.SCOPE_PROTOTYPE);
-		if (definition instanceof AnnotatedBeanDefinition) {
-			AnnotatedBeanDefinition annDef = (AnnotatedBeanDefinition) definition;
+		if (definition instanceof AnnotatedBeanDefinition annDef) {
 			Set<String> annTypes = annDef.getMetadata().getAnnotationTypes();
 			String found = null;
 			for (String annType : annTypes) {
 				Set<String> metaAnns = annDef.getMetadata().getMetaAnnotationTypes(annType);
-				if (metaAnns.contains("javax.inject.Scope")) {
+				if (metaAnns.contains("jakarta.inject.Scope")) {
 					if (found != null) {
 						throw new IllegalStateException("Found ambiguous scope annotations on bean class [" +
 								definition.getBeanClassName() + "]: " + found + ", " + annType);

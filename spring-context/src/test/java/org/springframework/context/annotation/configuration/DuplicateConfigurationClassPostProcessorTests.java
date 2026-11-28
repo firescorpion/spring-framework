@@ -1,22 +1,11 @@
 /*
- * Copyright 2002-2011 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.annotation.configuration;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.context.annotation.Bean;
@@ -33,22 +22,24 @@ import org.springframework.context.support.GenericApplicationContext;
  * @author Chris Beams
  * @since 3.1
  */
-public class DuplicateConfigurationClassPostProcessorTests {
+class DuplicateConfigurationClassPostProcessorTests {
 
 	@Test
-	public void repro() {
+	void repro() {
 		GenericApplicationContext ctx = new GenericApplicationContext();
 		ctx.registerBeanDefinition("a", new RootBeanDefinition(ConfigurationClassPostProcessor.class));
 		ctx.registerBeanDefinition("b", new RootBeanDefinition(ConfigurationClassPostProcessor.class));
 		ctx.registerBeanDefinition("myConfig", new RootBeanDefinition(Config.class));
 		ctx.refresh();
+		ctx.close();
 	}
 
 	@Configuration
 	static class Config {
 		@Bean
-		public String string() {
+		String string() {
 			return "bean";
 		}
 	}
+
 }

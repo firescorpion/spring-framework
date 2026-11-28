@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.factory.xml;
@@ -29,8 +18,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.BeanDefinitionStoreException;
@@ -38,11 +27,13 @@ import org.springframework.beans.factory.config.ListFactoryBean;
 import org.springframework.beans.factory.config.MapFactoryBean;
 import org.springframework.beans.factory.config.SetFactoryBean;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.beans.testfixture.beans.HasMap;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.tests.sample.beans.HasMap;
-import org.springframework.tests.sample.beans.TestBean;
 
-import static org.junit.Assert.*;
+import static java.util.Map.entry;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * Tests for collections in XML bean definitions.
@@ -51,64 +42,65 @@ import static org.junit.Assert.*;
  * @author Chris Beams
  * @since 19.12.2004
  */
-public class XmlBeanCollectionTests {
+@SuppressWarnings({ "rawtypes", "unchecked" })
+class XmlBeanCollectionTests {
 
 	private final DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
 
 
-	@Before
-	public void loadBeans() {
+	@BeforeEach
+	void loadBeans() {
 		new XmlBeanDefinitionReader(this.beanFactory).loadBeanDefinitions(
 				new ClassPathResource("collections.xml", getClass()));
 	}
 
 
 	@Test
-	public void testCollectionFactoryDefaults() throws Exception {
+	void collectionFactoryDefaults() throws Exception {
 		ListFactoryBean listFactory = new ListFactoryBean();
 		listFactory.setSourceList(new LinkedList());
 		listFactory.afterPropertiesSet();
-		assertTrue(listFactory.getObject() instanceof ArrayList);
+		assertThat(listFactory.getObject()).isInstanceOf(ArrayList.class);
 
 		SetFactoryBean setFactory = new SetFactoryBean();
 		setFactory.setSourceSet(new TreeSet());
 		setFactory.afterPropertiesSet();
-		assertTrue(setFactory.getObject() instanceof LinkedHashSet);
+		assertThat(setFactory.getObject()).isInstanceOf(LinkedHashSet.class);
 
 		MapFactoryBean mapFactory = new MapFactoryBean();
 		mapFactory.setSourceMap(new TreeMap());
 		mapFactory.afterPropertiesSet();
-		assertTrue(mapFactory.getObject() instanceof LinkedHashMap);
+		assertThat(mapFactory.getObject()).isInstanceOf(LinkedHashMap.class);
 	}
 
 	@Test
-	public void testRefSubelement() throws Exception {
+	void refSubelement() {
 		//assertTrue("5 beans in reftypes, not " + this.beanFactory.getBeanDefinitionCount(), this.beanFactory.getBeanDefinitionCount() == 5);
 		TestBean jen = (TestBean) this.beanFactory.getBean("jenny");
 		TestBean dave = (TestBean) this.beanFactory.getBean("david");
-		assertTrue(jen.getSpouse() == dave);
+		assertThat(jen.getSpouse()).isSameAs(dave);
 	}
 
 	@Test
-	public void testPropertyWithLiteralValueSubelement() throws Exception {
+	void propertyWithLiteralValueSubelement() {
 		TestBean verbose = (TestBean) this.beanFactory.getBean("verbose");
-		assertTrue(verbose.getName().equals("verbose"));
+		assertThat(verbose.getName()).isEqualTo("verbose");
 	}
 
 	@Test
-	public void testPropertyWithIdRefLocalAttrSubelement() throws Exception {
+	void propertyWithIdRefLocalAttrSubelement() {
 		TestBean verbose = (TestBean) this.beanFactory.getBean("verbose2");
-		assertTrue(verbose.getName().equals("verbose"));
+		assertThat(verbose.getName()).isEqualTo("verbose");
 	}
 
 	@Test
-	public void testPropertyWithIdRefBeanAttrSubelement() throws Exception {
+	void propertyWithIdRefBeanAttrSubelement() {
 		TestBean verbose = (TestBean) this.beanFactory.getBean("verbose3");
-		assertTrue(verbose.getName().equals("verbose"));
+		assertThat(verbose.getName()).isEqualTo("verbose");
 	}
 
 	@Test
-	public void testRefSubelementsBuildCollection() throws Exception {
+	void refSubelementsBuildCollection() {
 		TestBean jen = (TestBean) this.beanFactory.getBean("jenny");
 		TestBean dave = (TestBean) this.beanFactory.getBean("david");
 		TestBean rod = (TestBean) this.beanFactory.getBean("rod");
@@ -117,328 +109,297 @@ public class XmlBeanCollectionTests {
 		// Our bean doesn't modify the collection:
 		// of course it could be a different copy in a real object.
 		Object[] friends = rod.getFriends().toArray();
-		assertTrue(friends.length == 2);
+		assertThat(friends.length).isEqualTo(2);
 
-		assertTrue("First friend must be jen, not " + friends[0], friends[0] == jen);
-		assertTrue(friends[1] == dave);
+		assertThat(friends[0]).as("First friend must be jen, not " + friends[0]).isSameAs(jen);
+		assertThat(friends[1]).isSameAs(dave);
 		// Should be ordered
 	}
 
 	@Test
-	public void testRefSubelementsBuildCollectionWithPrototypes() throws Exception {
+	void refSubelementsBuildCollectionWithPrototypes() {
 		TestBean jen = (TestBean) this.beanFactory.getBean("pJenny");
 		TestBean dave = (TestBean) this.beanFactory.getBean("pDavid");
 		TestBean rod = (TestBean) this.beanFactory.getBean("pRod");
 
 		Object[] friends = rod.getFriends().toArray();
-		assertTrue(friends.length == 2);
-		assertTrue("First friend must be jen, not " + friends[0],
-				friends[0].toString().equals(jen.toString()));
-		assertTrue("Jen not same instance", friends[0] != jen);
-		assertTrue(friends[1].toString().equals(dave.toString()));
-		assertTrue("Dave not same instance", friends[1] != dave);
-		assertEquals("Jen", dave.getSpouse().getName());
+		assertThat(friends.length).isEqualTo(2);
+		assertThat(friends[0].toString()).as("First friend must be jen, not " + friends[0]).isEqualTo(jen.toString());
+		assertThat(friends[0]).as("Jen not same instance").isNotSameAs(jen);
+		assertThat(friends[1].toString()).isEqualTo(dave.toString());
+		assertThat(friends[1]).as("Dave not same instance").isNotSameAs(dave);
+		assertThat(dave.getSpouse().getName()).isEqualTo("Jen");
 
 		TestBean rod2 = (TestBean) this.beanFactory.getBean("pRod");
 		Object[] friends2 = rod2.getFriends().toArray();
-		assertTrue(friends2.length == 2);
-		assertTrue("First friend must be jen, not " + friends2[0],
-				friends2[0].toString().equals(jen.toString()));
-		assertTrue("Jen not same instance", friends2[0] != friends[0]);
-		assertTrue(friends2[1].toString().equals(dave.toString()));
-		assertTrue("Dave not same instance", friends2[1] != friends[1]);
+		assertThat(friends2.length).isEqualTo(2);
+		assertThat(friends2[0].toString()).as("First friend must be jen, not " + friends2[0]).isEqualTo(jen.toString());
+		assertThat(friends2[0]).as("Jen not same instance").isNotSameAs(friends[0]);
+		assertThat(friends2[1].toString()).isEqualTo(dave.toString());
+		assertThat(friends2[1]).as("Dave not same instance").isNotSameAs(friends[1]);
 	}
 
 	@Test
-	public void testRefSubelementsBuildCollectionFromSingleElement() throws Exception {
+	void refSubelementsBuildCollectionFromSingleElement() {
 		TestBean loner = (TestBean) this.beanFactory.getBean("loner");
 		TestBean dave = (TestBean) this.beanFactory.getBean("david");
-		assertTrue(loner.getFriends().size() == 1);
-		assertTrue(loner.getFriends().contains(dave));
+		assertThat(loner.getFriends()).containsOnly(dave);
 	}
 
 	@Test
-	public void testBuildCollectionFromMixtureOfReferencesAndValues() throws Exception {
+	void buildCollectionFromMixtureOfReferencesAndValues() {
 		MixedCollectionBean jumble = (MixedCollectionBean) this.beanFactory.getBean("jumble");
-		assertTrue("Expected 5 elements, not " + jumble.getJumble().size(),
-				jumble.getJumble().size() == 5);
+		assertThat(jumble.getJumble()).as("Expected 5 elements, not " + jumble.getJumble()).hasSize(5);
 		List l = (List) jumble.getJumble();
-		assertTrue(l.get(0).equals(this.beanFactory.getBean("david")));
-		assertTrue(l.get(1).equals("literal"));
-		assertTrue(l.get(2).equals(this.beanFactory.getBean("jenny")));
-		assertTrue(l.get(3).equals("rod"));
+		assertThat(l.get(0)).isEqualTo(this.beanFactory.getBean("david"));
+		assertThat(l.get(1)).isEqualTo("literal");
+		assertThat(l.get(2)).isEqualTo(this.beanFactory.getBean("jenny"));
+		assertThat(l.get(3)).isEqualTo("rod");
 		Object[] array = (Object[]) l.get(4);
-		assertTrue(array[0].equals(this.beanFactory.getBean("david")));
-		assertTrue(array[1].equals("literal2"));
+		assertThat(array[0]).isEqualTo(this.beanFactory.getBean("david"));
+		assertThat(array[1]).isEqualTo("literal2");
 	}
 
 	@Test
-	public void testInvalidBeanNameReference() throws Exception {
-		try {
-			this.beanFactory.getBean("jumble2");
-			fail("Should have thrown BeanCreationException");
-		}
-		catch (BeanCreationException ex) {
-			assertTrue(ex.getCause() instanceof BeanDefinitionStoreException);
-			assertTrue(ex.getCause().getMessage().contains("rod2"));
-		}
+	void invalidBeanNameReference() {
+		assertThatExceptionOfType(BeanCreationException.class).isThrownBy(() ->
+				this.beanFactory.getBean("jumble2"))
+			.withCauseInstanceOf(BeanDefinitionStoreException.class)
+			.withMessageContaining("rod2");
 	}
 
 	@Test
-	public void testEmptyMap() throws Exception {
+	void emptyMap() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("emptyMap");
-		assertTrue(hasMap.getMap().size() == 0);
+		assertThat(hasMap.getMap()).hasSize(0);
 	}
 
 	@Test
-	public void testMapWithLiteralsOnly() throws Exception {
+	void mapWithLiteralsOnly() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("literalMap");
-		assertTrue(hasMap.getMap().size() == 3);
-		assertTrue(hasMap.getMap().get("foo").equals("bar"));
-		assertTrue(hasMap.getMap().get("fi").equals("fum"));
-		assertTrue(hasMap.getMap().get("fa") == null);
+		assertThat(hasMap.getMap()).hasSize(3);
+		assertThat(hasMap.getMap().get("foo")).isEqualTo("bar");
+		assertThat(hasMap.getMap().get("fi")).isEqualTo("fum");
+		assertThat(hasMap.getMap().get("fa")).isNull();
 	}
 
 	@Test
-	public void testMapWithLiteralsAndReferences() throws Exception {
+	void mapWithLiteralsAndReferences() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("mixedMap");
-		assertTrue(hasMap.getMap().size() == 5);
-		assertTrue(hasMap.getMap().get("foo").equals(new Integer(10)));
+		assertThat(hasMap.getMap()).hasSize(5);
+		assertThat(hasMap.getMap().get("foo")).isEqualTo(10);
 		TestBean jenny = (TestBean) this.beanFactory.getBean("jenny");
-		assertTrue(hasMap.getMap().get("jenny") == jenny);
-		assertTrue(hasMap.getMap().get(new Integer(5)).equals("david"));
-		assertTrue(hasMap.getMap().get("bar") instanceof Long);
-		assertTrue(hasMap.getMap().get("bar").equals(new Long(100)));
-		assertTrue(hasMap.getMap().get("baz") instanceof Integer);
-		assertTrue(hasMap.getMap().get("baz").equals(new Integer(200)));
+		assertThat(hasMap.getMap().get("jenny")).isSameAs(jenny);
+		assertThat(hasMap.getMap().get(5)).isEqualTo("david");
+		assertThat(hasMap.getMap().get("bar")).isInstanceOf(Long.class);
+		assertThat(hasMap.getMap().get("bar")).isEqualTo(100L);
+		assertThat(hasMap.getMap().get("baz")).isInstanceOf(Integer.class);
+		assertThat(hasMap.getMap().get("baz")).isEqualTo(200);
 	}
 
 	@Test
-	public void testMapWithLiteralsAndPrototypeReferences() throws Exception {
+	void mapWithLiteralsAndPrototypeReferences() {
 		TestBean jenny = (TestBean) this.beanFactory.getBean("pJenny");
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("pMixedMap");
-		assertTrue(hasMap.getMap().size() == 2);
-		assertTrue(hasMap.getMap().get("foo").equals("bar"));
-		assertTrue(hasMap.getMap().get("jenny").toString().equals(jenny.toString()));
-		assertTrue("Not same instance", hasMap.getMap().get("jenny") != jenny);
+		assertThat(hasMap.getMap()).hasSize(2);
+		assertThat(hasMap.getMap().get("foo")).isEqualTo("bar");
+		assertThat(hasMap.getMap().get("jenny").toString()).isEqualTo(jenny.toString());
+		assertThat(hasMap.getMap().get("jenny")).as("Not same instance").isNotSameAs(jenny);
 
 		HasMap hasMap2 = (HasMap) this.beanFactory.getBean("pMixedMap");
-		assertTrue(hasMap2.getMap().size() == 2);
-		assertTrue(hasMap2.getMap().get("foo").equals("bar"));
-		assertTrue(hasMap2.getMap().get("jenny").toString().equals(jenny.toString()));
-		assertTrue("Not same instance", hasMap2.getMap().get("jenny") != hasMap.getMap().get("jenny"));
+		assertThat(hasMap2.getMap()).hasSize(2);
+		assertThat(hasMap2.getMap().get("foo")).isEqualTo("bar");
+		assertThat(hasMap2.getMap().get("jenny").toString()).isEqualTo(jenny.toString());
+		assertThat(hasMap2.getMap().get("jenny")).as("Not same instance").isNotSameAs(hasMap.getMap().get("jenny"));
 	}
 
 	@Test
-	public void testMapWithLiteralsReferencesAndList() throws Exception {
+	void mapWithLiteralsReferencesAndList() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("mixedMapWithList");
-		assertTrue(hasMap.getMap().size() == 4);
-		assertTrue(hasMap.getMap().get(null).equals("bar"));
+		assertThat(hasMap.getMap()).hasSize(4);
+		assertThat(hasMap.getMap().get(null)).isEqualTo("bar");
 		TestBean jenny = (TestBean) this.beanFactory.getBean("jenny");
-		assertTrue(hasMap.getMap().get("jenny").equals(jenny));
+		assertThat(hasMap.getMap().get("jenny")).isEqualTo(jenny);
 
 		// Check list
 		List l = (List) hasMap.getMap().get("list");
-		assertNotNull(l);
-		assertTrue(l.size() == 4);
-		assertTrue(l.get(0).equals("zero"));
-		assertTrue(l.get(3) == null);
+		assertThat(l).isNotNull();
+		assertThat(l).hasSize(4);
+		assertThat(l.get(0)).isEqualTo("zero");
+		assertThat(l).element(3).isNull();
 
 		// Check nested map in list
 		Map m = (Map) l.get(1);
-		assertNotNull(m);
-		assertTrue(m.size() == 2);
-		assertTrue(m.get("fo").equals("bar"));
-		assertTrue("Map element 'jenny' should be equal to jenny bean, not " + m.get("jen"),
-				m.get("jen").equals(jenny));
+		assertThat(m).isNotNull();
+		assertThat(m).hasSize(2);
+		assertThat(m.get("fo")).isEqualTo("bar");
+		assertThat(m.get("jen")).as("Map element 'jenny' should be equal to jenny bean, not " + m.get("jen")).isEqualTo(jenny);
 
 		// Check nested list in list
 		l = (List) l.get(2);
-		assertNotNull(l);
-		assertTrue(l.size() == 2);
-		assertTrue(l.get(0).equals(jenny));
-		assertTrue(l.get(1).equals("ba"));
+		assertThat(l).isNotNull();
+		assertThat(l).hasSize(2);
+		assertThat(l.get(0)).isEqualTo(jenny);
+		assertThat(l.get(1)).isEqualTo("ba");
 
 		// Check nested map
 		m = (Map) hasMap.getMap().get("map");
-		assertNotNull(m);
-		assertTrue(m.size() == 2);
-		assertTrue(m.get("foo").equals("bar"));
-		assertTrue("Map element 'jenny' should be equal to jenny bean, not " + m.get("jenny"),
-				m.get("jenny").equals(jenny));
+		assertThat(m).isNotNull();
+		assertThat(m).hasSize(2);
+		assertThat(m.get("foo")).isEqualTo("bar");
+		assertThat(m.get("jenny")).as("Map element 'jenny' should be equal to jenny bean, not " + m.get("jenny")).isEqualTo(jenny);
 	}
 
 	@Test
-	public void testEmptySet() throws Exception {
+	void emptySet() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("emptySet");
-		assertTrue(hasMap.getSet().size() == 0);
+		assertThat(hasMap.getSet()).hasSize(0);
 	}
 
 	@Test
-	public void testPopulatedSet() throws Exception {
+	void populatedSet() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("set");
-		assertTrue(hasMap.getSet().size() == 3);
-		assertTrue(hasMap.getSet().contains("bar"));
+		assertThat(hasMap.getSet()).hasSize(3);
+		assertThat(hasMap.getSet().contains("bar")).isTrue();
 		TestBean jenny = (TestBean) this.beanFactory.getBean("jenny");
-		assertTrue(hasMap.getSet().contains(jenny));
-		assertTrue(hasMap.getSet().contains(null));
+		assertThat(hasMap.getSet().contains(jenny)).isTrue();
+		assertThat(hasMap.getSet().contains(null)).isTrue();
 		Iterator it = hasMap.getSet().iterator();
-		assertEquals("bar", it.next());
-		assertEquals(jenny, it.next());
-		assertEquals(null, it.next());
+		assertThat(it.next()).isEqualTo("bar");
+		assertThat(it.next()).isEqualTo(jenny);
+		assertThat(it.next()).isNull();
 	}
 
 	@Test
-	public void testPopulatedConcurrentSet() throws Exception {
+	void populatedConcurrentSet() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("concurrentSet");
-		assertTrue(hasMap.getConcurrentSet().size() == 3);
-		assertTrue(hasMap.getConcurrentSet().contains("bar"));
+		assertThat(hasMap.getConcurrentSet()).hasSize(3);
+		assertThat(hasMap.getConcurrentSet().contains("bar")).isTrue();
 		TestBean jenny = (TestBean) this.beanFactory.getBean("jenny");
-		assertTrue(hasMap.getConcurrentSet().contains(jenny));
-		assertTrue(hasMap.getConcurrentSet().contains(null));
+		assertThat(hasMap.getConcurrentSet().contains(jenny)).isTrue();
+		assertThat(hasMap.getConcurrentSet().contains(null)).isTrue();
 	}
 
 	@Test
-	public void testPopulatedIdentityMap() throws Exception {
+	void populatedIdentityMap() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("identityMap");
-		assertTrue(hasMap.getIdentityMap().size() == 2);
+		assertThat(hasMap.getIdentityMap()).hasSize(2);
 		HashSet set = new HashSet(hasMap.getIdentityMap().keySet());
-		assertTrue(set.contains("foo"));
-		assertTrue(set.contains("jenny"));
+		assertThat(set).contains("foo");
+		assertThat(set).contains("jenny");
 	}
 
 	@Test
-	public void testEmptyProps() throws Exception {
+	void emptyProps() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("emptyProps");
-		assertTrue(hasMap.getProps().size() == 0);
-		assertEquals(hasMap.getProps().getClass(), Properties.class);
+		assertThat(hasMap.getProps()).hasSize(0);
+		assertThat(Properties.class).isEqualTo(hasMap.getProps().getClass());
 	}
 
 	@Test
-	public void testPopulatedProps() throws Exception {
+	void populatedProps() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("props");
-		assertTrue(hasMap.getProps().size() == 2);
-		assertTrue(hasMap.getProps().get("foo").equals("bar"));
-		assertTrue(hasMap.getProps().get("2").equals("TWO"));
+		assertThat(hasMap.getProps()).hasSize(2);
+		assertThat(hasMap.getProps().get("foo")).isEqualTo("bar");
+		assertThat(hasMap.getProps().get("2")).isEqualTo("TWO");
 	}
 
 	@Test
-	public void testObjectArray() throws Exception {
+	void objectArray() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("objectArray");
-		assertTrue(hasMap.getObjectArray().length == 2);
-		assertTrue(hasMap.getObjectArray()[0].equals("one"));
-		assertTrue(hasMap.getObjectArray()[1].equals(this.beanFactory.getBean("jenny")));
+		assertThat(hasMap.getObjectArray().length).isEqualTo(2);
+		assertThat(hasMap.getObjectArray()[0]).isEqualTo("one");
+		assertThat(hasMap.getObjectArray()[1]).isEqualTo(this.beanFactory.getBean("jenny"));
 	}
 
 	@Test
-	public void testIntegerArray() throws Exception {
+	void integerArray() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("integerArray");
-		assertTrue(hasMap.getIntegerArray().length == 3);
-		assertTrue(hasMap.getIntegerArray()[0].intValue() == 0);
-		assertTrue(hasMap.getIntegerArray()[1].intValue() == 1);
-		assertTrue(hasMap.getIntegerArray()[2].intValue() == 2);
+		assertThat(hasMap.getIntegerArray().length).isEqualTo(3);
+		assertThat(hasMap.getIntegerArray()[0]).isEqualTo(0);
+		assertThat(hasMap.getIntegerArray()[1]).isEqualTo(1);
+		assertThat(hasMap.getIntegerArray()[2]).isEqualTo(2);
 	}
 
 	@Test
-	public void testClassArray() throws Exception {
+	void classArray() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("classArray");
-		assertTrue(hasMap.getClassArray().length == 2);
-		assertTrue(hasMap.getClassArray()[0].equals(String.class));
-		assertTrue(hasMap.getClassArray()[1].equals(Exception.class));
+		assertThat(hasMap.getClassArray().length).isEqualTo(2);
+		assertThat(hasMap.getClassArray()[0]).isEqualTo(String.class);
+		assertThat(hasMap.getClassArray()[1]).isEqualTo(Exception.class);
 	}
 
 	@Test
-	public void testClassList() throws Exception {
+	void classList() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("classList");
-		assertTrue(hasMap.getClassList().size()== 2);
-		assertTrue(hasMap.getClassList().get(0).equals(String.class));
-		assertTrue(hasMap.getClassList().get(1).equals(Exception.class));
+		assertThat(hasMap.getClassList()).hasSize(2);
+		assertThat(hasMap.getClassList().get(0)).isEqualTo(String.class);
+		assertThat(hasMap.getClassList().get(1)).isEqualTo(Exception.class);
 	}
 
 	@Test
-	public void testProps() throws Exception {
+	void props() {
 		HasMap hasMap = (HasMap) this.beanFactory.getBean("props");
-		assertEquals(2, hasMap.getProps().size());
-		assertEquals("bar", hasMap.getProps().getProperty("foo"));
-		assertEquals("TWO", hasMap.getProps().getProperty("2"));
+		assertThat(hasMap.getProps()).hasSize(2);
+		assertThat(hasMap.getProps().getProperty("foo")).isEqualTo("bar");
+		assertThat(hasMap.getProps().getProperty("2")).isEqualTo("TWO");
 
 		HasMap hasMap2 = (HasMap) this.beanFactory.getBean("propsViaMap");
-		assertEquals(2, hasMap2.getProps().size());
-		assertEquals("bar", hasMap2.getProps().getProperty("foo"));
-		assertEquals("TWO", hasMap2.getProps().getProperty("2"));
+		assertThat(hasMap2.getProps()).hasSize(2);
+		assertThat(hasMap2.getProps().getProperty("foo")).isEqualTo("bar");
+		assertThat(hasMap2.getProps().getProperty("2")).isEqualTo("TWO");
 	}
 
 	@Test
-	public void testListFactory() throws Exception {
+	void listFactory() {
 		List list = (List) this.beanFactory.getBean("listFactory");
-		assertTrue(list instanceof LinkedList);
-		assertTrue(list.size() == 2);
-		assertEquals("bar", list.get(0));
-		assertEquals("jenny", list.get(1));
+		assertThat(list).isInstanceOf(LinkedList.class).containsExactly("bar", "jenny");
 	}
 
 	@Test
-	public void testPrototypeListFactory() throws Exception {
+	void prototypeListFactory() {
 		List list = (List) this.beanFactory.getBean("pListFactory");
-		assertTrue(list instanceof LinkedList);
-		assertTrue(list.size() == 2);
-		assertEquals("bar", list.get(0));
-		assertEquals("jenny", list.get(1));
+		assertThat(list).isInstanceOf(LinkedList.class).containsExactly("bar", "jenny");
 	}
 
 	@Test
-	public void testSetFactory() throws Exception {
+	void setFactory() {
 		Set set = (Set) this.beanFactory.getBean("setFactory");
-		assertTrue(set instanceof TreeSet);
-		assertTrue(set.size() == 2);
-		assertTrue(set.contains("bar"));
-		assertTrue(set.contains("jenny"));
+		assertThat(set).isInstanceOf(TreeSet.class).containsOnly("bar", "jenny");
 	}
 
 	@Test
-	public void testPrototypeSetFactory() throws Exception {
+	void prototypeSetFactory() {
 		Set set = (Set) this.beanFactory.getBean("pSetFactory");
-		assertTrue(set instanceof TreeSet);
-		assertTrue(set.size() == 2);
-		assertTrue(set.contains("bar"));
-		assertTrue(set.contains("jenny"));
+		assertThat(set).isInstanceOf(TreeSet.class).containsOnly("bar", "jenny");
 	}
 
 	@Test
-	public void testMapFactory() throws Exception {
+	void mapFactory() {
 		Map map = (Map) this.beanFactory.getBean("mapFactory");
-		assertTrue(map instanceof TreeMap);
-		assertTrue(map.size() == 2);
-		assertEquals("bar", map.get("foo"));
-		assertEquals("jenny", map.get("jen"));
+		assertThat(map).isInstanceOf(TreeMap.class).containsOnly(
+				entry("foo", "bar"), entry("jen", "jenny"));
 	}
 
 	@Test
-	public void testPrototypeMapFactory() throws Exception {
+	void prototypeMapFactory() {
 		Map map = (Map) this.beanFactory.getBean("pMapFactory");
-		assertTrue(map instanceof TreeMap);
-		assertTrue(map.size() == 2);
-		assertEquals("bar", map.get("foo"));
-		assertEquals("jenny", map.get("jen"));
+		assertThat(map).isInstanceOf(TreeMap.class).containsOnly(
+				entry("foo", "bar"), entry("jen", "jenny"));
 	}
 
 	@Test
-	public void testChoiceBetweenSetAndMap() {
+	void choiceBetweenSetAndMap() {
 		MapAndSet sam = (MapAndSet) this.beanFactory.getBean("setAndMap");
-		assertTrue("Didn't choose constructor with Map argument", sam.getObject() instanceof Map);
+		assertThat(sam.getObject()).as("Didn't choose constructor with Map argument").isInstanceOf(Map.class);
 		Map map = (Map) sam.getObject();
-		assertEquals(3, map.size());
-		assertEquals("val1", map.get("key1"));
-		assertEquals("val2", map.get("key2"));
-		assertEquals("val3", map.get("key3"));
+		assertThat(map).containsOnly(entry("key1", "val1"), entry("key2", "val2"), entry("key3", "val3"));
 	}
 
 	@Test
-	public void testEnumSetFactory() throws Exception {
+	void enumSetFactory() {
 		Set set = (Set) this.beanFactory.getBean("enumSetFactory");
-		assertTrue(set.size() == 2);
-		assertTrue(set.contains("ONE"));
-		assertTrue(set.contains("TWO"));
+		assertThat(set).containsOnly("ONE", "TWO");
 	}
 
 

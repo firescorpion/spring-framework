@@ -1,77 +1,70 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.util;
 
-import javax.servlet.jsp.PageContext;
-import javax.servlet.jsp.tagext.Tag;
-import javax.servlet.jsp.tagext.TagSupport;
+import jakarta.servlet.jsp.PageContext;
+import jakarta.servlet.jsp.tagext.Tag;
+import jakarta.servlet.jsp.tagext.TagSupport;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Test;
-
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 /**
- * Unit tests for the {@link TagUtils} class.
+ * Tests for the {@link TagUtils} class.
  *
  * @author Alef Arendsen
  * @author Rick Evans
  */
-public class TagUtilsTests {
+class TagUtilsTests {
 
 	@Test
-	public void getScopeSunnyDay() {
-		assertEquals(TagUtils.SCOPE_PAGE, "page");
-		assertEquals(TagUtils.SCOPE_APPLICATION, "application");
-		assertEquals(TagUtils.SCOPE_SESSION, "session");
-		assertEquals(TagUtils.SCOPE_REQUEST, "request");
+	void getScopeSunnyDay() {
+		assertThat(TagUtils.SCOPE_PAGE).isEqualTo("page");
+		assertThat(TagUtils.SCOPE_APPLICATION).isEqualTo("application");
+		assertThat(TagUtils.SCOPE_SESSION).isEqualTo("session");
+		assertThat(TagUtils.SCOPE_REQUEST).isEqualTo("request");
 
-		assertEquals(PageContext.PAGE_SCOPE, TagUtils.getScope("page"));
-		assertEquals(PageContext.REQUEST_SCOPE, TagUtils.getScope("request"));
-		assertEquals(PageContext.SESSION_SCOPE, TagUtils.getScope("session"));
-		assertEquals(PageContext.APPLICATION_SCOPE, TagUtils.getScope("application"));
+		assertThat(TagUtils.getScope("page")).isEqualTo(PageContext.PAGE_SCOPE);
+		assertThat(TagUtils.getScope("request")).isEqualTo(PageContext.REQUEST_SCOPE);
+		assertThat(TagUtils.getScope("session")).isEqualTo(PageContext.SESSION_SCOPE);
+		assertThat(TagUtils.getScope("application")).isEqualTo(PageContext.APPLICATION_SCOPE);
 
 		// non-existent scope
-		assertEquals("TagUtils.getScope(..) with a non-existent scope argument must " +
-				"just return the default scope (PageContext.PAGE_SCOPE).", PageContext.PAGE_SCOPE,
-				TagUtils.getScope("bla"));
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void getScopeWithNullScopeArgument() {
-		TagUtils.getScope(null);
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void hasAncestorOfTypeWhereAncestorTagIsNotATagType() throws Exception {
-		assertFalse(TagUtils.hasAncestorOfType(new TagSupport(), String.class));
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void hasAncestorOfTypeWithNullTagArgument() throws Exception {
-		assertFalse(TagUtils.hasAncestorOfType(null, TagSupport.class));
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void hasAncestorOfTypeWithNullAncestorTagClassArgument() throws Exception {
-		assertFalse(TagUtils.hasAncestorOfType(new TagSupport(), null));
+		assertThat(TagUtils.getScope("bla")).as("TagUtils.getScope(..) with a non-existent scope argument must " +
+				"just return the default scope (PageContext.PAGE_SCOPE).").isEqualTo(PageContext.PAGE_SCOPE);
 	}
 
 	@Test
-	public void hasAncestorOfTypeTrueScenario() throws Exception {
+	void getScopeWithNullScopeArgument() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				TagUtils.getScope(null));
+	}
+
+	@Test
+	void hasAncestorOfTypeWhereAncestorTagIsNotATagType() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				TagUtils.hasAncestorOfType(new TagSupport(), String.class));
+	}
+
+	@Test
+	void hasAncestorOfTypeWithNullTagArgument() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				TagUtils.hasAncestorOfType(null, TagSupport.class));
+	}
+
+	@Test
+	void hasAncestorOfTypeWithNullAncestorTagClassArgument() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				TagUtils.hasAncestorOfType(new TagSupport(), null));
+	}
+
+	@Test
+	void hasAncestorOfTypeTrueScenario() {
 		Tag a = new TagA();
 		Tag b = new TagB();
 		Tag c = new TagC();
@@ -79,11 +72,11 @@ public class TagUtilsTests {
 		a.setParent(b);
 		b.setParent(c);
 
-		assertTrue(TagUtils.hasAncestorOfType(a, TagC.class));
+		assertThat(TagUtils.hasAncestorOfType(a, TagC.class)).isTrue();
 	}
 
 	@Test
-	public void hasAncestorOfTypeFalseScenario() throws Exception {
+	void hasAncestorOfTypeFalseScenario() {
 		Tag a = new TagA();
 		Tag b = new TagB();
 		Tag anotherB = new TagB();
@@ -91,38 +84,41 @@ public class TagUtilsTests {
 		a.setParent(b);
 		b.setParent(anotherB);
 
-		assertFalse(TagUtils.hasAncestorOfType(a, TagC.class));
+		assertThat(TagUtils.hasAncestorOfType(a, TagC.class)).isFalse();
 	}
 
 	@Test
-	public void hasAncestorOfTypeWhenTagHasNoParent() throws Exception {
-		assertFalse(TagUtils.hasAncestorOfType(new TagA(), TagC.class));
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void assertHasAncestorOfTypeWithNullTagName() throws Exception {
-		TagUtils.assertHasAncestorOfType(new TagA(), TagC.class, null, "c");
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void assertHasAncestorOfTypeWithNullAncestorTagName() throws Exception {
-		TagUtils.assertHasAncestorOfType(new TagA(), TagC.class, "a", null);
-	}
-
-	@Test(expected = IllegalStateException.class)
-	public void assertHasAncestorOfTypeThrowsExceptionOnFail() throws Exception {
-				Tag a = new TagA();
-				Tag b = new TagB();
-				Tag anotherB = new TagB();
-
-				a.setParent(b);
-				b.setParent(anotherB);
-
-				TagUtils.assertHasAncestorOfType(a, TagC.class, "a", "c");
+	void hasAncestorOfTypeWhenTagHasNoParent() {
+		assertThat(TagUtils.hasAncestorOfType(new TagA(), TagC.class)).isFalse();
 	}
 
 	@Test
-	public void testAssertHasAncestorOfTypeDoesNotThrowExceptionOnPass() throws Exception {
+	void assertHasAncestorOfTypeWithNullTagName() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				TagUtils.assertHasAncestorOfType(new TagA(), TagC.class, null, "c"));
+	}
+
+	@Test
+	void assertHasAncestorOfTypeWithNullAncestorTagName() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				TagUtils.assertHasAncestorOfType(new TagA(), TagC.class, "a", null));
+	}
+
+	@Test
+	void assertHasAncestorOfTypeThrowsExceptionOnFail() {
+		Tag a = new TagA();
+		Tag b = new TagB();
+		Tag anotherB = new TagB();
+
+		a.setParent(b);
+		b.setParent(anotherB);
+
+		assertThatIllegalStateException().isThrownBy(() ->
+				TagUtils.assertHasAncestorOfType(a, TagC.class, "a", "c"));
+	}
+
+	@Test
+	void assertHasAncestorOfTypeDoesNotThrowExceptionOnPass() {
 		Tag a = new TagA();
 		Tag b = new TagB();
 		Tag c = new TagC();

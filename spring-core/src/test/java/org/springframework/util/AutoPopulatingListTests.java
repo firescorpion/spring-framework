@@ -1,74 +1,66 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.util;
 
-import java.util.LinkedList;
+import java.util.ArrayList;
 
-import org.junit.Test;
+import org.assertj.core.api.InstanceOfAssertFactories;
+import org.junit.jupiter.api.Test;
 
+import org.springframework.core.testfixture.io.SerializationTestUtils;
 import org.springframework.tests.sample.objects.TestObject;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Rob Harrop
  * @author Juergen Hoeller
  */
-public class AutoPopulatingListTests {
+@SuppressWarnings({"deprecation", "removal"})
+class AutoPopulatingListTests {
 
 	@Test
-	public void withClass() throws Exception {
+	void withClass() {
 		doTestWithClass(new AutoPopulatingList<>(TestObject.class));
 	}
 
 	@Test
-	public void withClassAndUserSuppliedBackingList() throws Exception {
-		doTestWithClass(new AutoPopulatingList<Object>(new LinkedList<>(), TestObject.class));
+	void withClassAndUserSuppliedBackingList() {
+		doTestWithClass(new AutoPopulatingList<>(new ArrayList<>(), TestObject.class));
 	}
 
 	@Test
-	public void withElementFactory() throws Exception {
+	void withElementFactory() {
 		doTestWithElementFactory(new AutoPopulatingList<>(new MockElementFactory()));
 	}
 
 	@Test
-	public void withElementFactoryAndUserSuppliedBackingList() throws Exception {
-		doTestWithElementFactory(new AutoPopulatingList<Object>(new LinkedList<>(), new MockElementFactory()));
+	void withElementFactoryAndUserSuppliedBackingList() {
+		doTestWithElementFactory(new AutoPopulatingList<>(new ArrayList<>(), new MockElementFactory()));
 	}
 
 	private void doTestWithClass(AutoPopulatingList<Object> list) {
 		Object lastElement = null;
 		for (int x = 0; x < 10; x++) {
 			Object element = list.get(x);
-			assertNotNull("Element is null", list.get(x));
-			assertTrue("Element is incorrect type", element instanceof TestObject);
-			assertNotSame(lastElement, element);
+			assertThat(list.get(x)).as("Element is null").isNotNull();
+			assertThat(element).as("Element is incorrect type").isInstanceOf(TestObject.class);
+			assertThat(element).isNotSameAs(lastElement);
 			lastElement = element;
 		}
 
 		String helloWorld = "Hello World!";
 		list.add(10, null);
 		list.add(11, helloWorld);
-		assertEquals(helloWorld, list.get(11));
+		assertThat(list).element(11, InstanceOfAssertFactories.STRING).isEqualTo(helloWorld);
 
-		assertTrue(list.get(10) instanceof TestObject);
-		assertTrue(list.get(12) instanceof TestObject);
-		assertTrue(list.get(13) instanceof TestObject);
-		assertTrue(list.get(20) instanceof TestObject);
+		assertThat(list.get(10)).isInstanceOf(TestObject.class);
+		assertThat(list.get(12)).isInstanceOf(TestObject.class);
+		assertThat(list.get(13)).isInstanceOf(TestObject.class);
+		assertThat(list.get(20)).isInstanceOf(TestObject.class);
 	}
 
 	private void doTestWithElementFactory(AutoPopulatingList<Object> list) {
@@ -77,15 +69,15 @@ public class AutoPopulatingListTests {
 		for (int x = 0; x < list.size(); x++) {
 			Object element = list.get(x);
 			if (element instanceof TestObject) {
-				assertEquals(x, ((TestObject) element).getAge());
+				assertThat(((TestObject) element).getAge()).isEqualTo(x);
 			}
 		}
 	}
 
 	@Test
-	public void serialization() throws Exception {
+	void serialization() throws Exception {
 		AutoPopulatingList<?> list = new AutoPopulatingList<Object>(TestObject.class);
-		assertEquals(list, SerializationTestUtils.serializeAndDeserialize(list));
+		assertThat(SerializationTestUtils.serializeAndDeserialize(list)).isEqualTo(list);
 	}
 
 

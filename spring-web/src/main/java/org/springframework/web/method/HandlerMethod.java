@@ -1,34 +1,44 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.method;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.AnnotatedParameterizedType;
+import java.lang.reflect.AnnotatedType;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.StringJoiner;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.BeanFactory;
-import org.springframework.core.BridgeMethodResolver;
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.core.annotation.SynthesizingMethodParameter;
+import org.springframework.core.annotation.AnnotatedMethod;
+import org.springframework.core.annotation.AnnotationUtils;
+import org.springframework.core.annotation.MergedAnnotation;
+import org.springframework.core.annotation.MergedAnnotationPredicates;
+import org.springframework.core.annotation.MergedAnnotations;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.util.Assert;
 import org.springframework.util.ClassUtils;
+import org.springframework.util.StringUtils;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.validation.annotation.ValidationAnnotationUtils;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 /**
  * Encapsulates information about a handler method consisting of a
@@ -36,9 +46,10 @@ import org.springframework.util.ClassUtils;
  * Provides convenient access to method parameters, the method return value,
  * method annotations, etc.
  *
- * <p>The class may be created with a bean instance or with a bean name (e.g. lazy-init bean,
- * prototype bean). Use {@link #createWithResolvedBean()} to obtain a {@code HandlerMethod}
- * instance with a bean instance resolved through the associated {@link BeanFactory}.
+ * <p>The class may be created with a bean instance or with a bean name
+ * (for example, lazy-init bean, prototype bean). Use {@link #createWithResolvedBean()}
+ * to obtain a {@code HandlerMethod} instance with a bean instance resolved
+ * through the associated {@link BeanFactory}.
  *
  * @author Arjen Poutsma
  * @author Rossen Stoyanchev
@@ -46,39 +57,61 @@ import org.springframework.util.ClassUtils;
  * @author Sam Brannen
  * @since 3.1
  */
-public class HandlerMethod {
+public class HandlerMethod extends AnnotatedMethod {
 
-	/** Logger that is available to subclasses */
-	protected final Log logger = LogFactory.getLog(getClass());
+	/** Logger that is available to subclasses. */
+	protected static final Log logger = LogFactory.getLog(HandlerMethod.class);
+
+	private static final Class<?>[] EMPTY_CLASS_ARRAY = new Class<?>[0];
+
 
 	private final Object bean;
 
-	private final BeanFactory beanFactory;
+	private final @Nullable BeanFactory beanFactory;
+
+	private final @Nullable MessageSource messageSource;
 
 	private final Class<?> beanType;
 
-	private final Method method;
+	private final boolean validateArguments;
 
-	private final Method bridgedMethod;
+	private final boolean validateReturnValue;
 
-	private final MethodParameter[] parameters;
+	private Class<?> @Nullable [] validationGroups;
 
-	private final HandlerMethod resolvedFromHandlerMethod;
+	private @Nullable HttpStatusCode responseStatus;
+
+	private @Nullable String responseStatusReason;
+
+	private @Nullable HandlerMethod resolvedFromHandlerMethod;
+
+	private volatile @Nullable HandlerMethod resolvedBeanHandlerMethod;
+
+	private final String description;
 
 
 	/**
 	 * Create an instance from a bean instance and a method.
 	 */
 	public HandlerMethod(Object bean, Method method) {
-		Assert.notNull(bean, "Bean is required");
-		Assert.notNull(method, "Method is required");
+		this(bean, method, null);
+	}
+
+	/**
+	 * Variant of {@link #HandlerMethod(Object, Method)} that
+	 * also accepts a {@link MessageSource} for use from subclasses.
+	 * @since 5.3.10
+	 */
+	protected HandlerMethod(Object bean, Method method, @Nullable MessageSource messageSource) {
+		super(method);
 		this.bean = bean;
 		this.beanFactory = null;
+		this.messageSource = messageSource;
 		this.beanType = ClassUtils.getUserClass(bean);
-		this.method = method;
-		this.bridgedMethod = BridgeMethodResolver.findBridgedMethod(method);
-		this.parameters = initMethodParameters();
-		this.resolvedFromHandlerMethod = null;
+		this.validateArguments = false;
+		this.validateReturnValue = false;
+		evaluateResponseStatus();
+		this.description = initDescription(this.beanType, method);
 	}
 
 	/**
@@ -86,15 +119,15 @@ public class HandlerMethod {
 	 * @throws NoSuchMethodException when the method cannot be found
 	 */
 	public HandlerMethod(Object bean, String methodName, Class<?>... parameterTypes) throws NoSuchMethodException {
-		Assert.notNull(bean, "Bean is required");
-		Assert.notNull(methodName, "Method name is required");
+		super(bean.getClass().getMethod(methodName, parameterTypes));
 		this.bean = bean;
 		this.beanFactory = null;
+		this.messageSource = null;
 		this.beanType = ClassUtils.getUserClass(bean);
-		this.method = bean.getClass().getMethod(methodName, parameterTypes);
-		this.bridgedMethod = BridgeMethodResolver.findBridgedMethod(this.method);
-		this.parameters = initMethodParameters();
-		this.resolvedFromHandlerMethod = null;
+		this.validateArguments = false;
+		this.validateReturnValue = false;
+		evaluateResponseStatus();
+		this.description = initDescription(this.beanType, getMethod());
 	}
 
 	/**
@@ -103,69 +136,114 @@ public class HandlerMethod {
 	 * re-create the {@code HandlerMethod} with an initialized bean.
 	 */
 	public HandlerMethod(String beanName, BeanFactory beanFactory, Method method) {
+		this(beanName, beanFactory, null, method);
+	}
+
+	/**
+	 * Variant of {@link #HandlerMethod(String, BeanFactory, Method)} that
+	 * also accepts a {@link MessageSource}.
+	 */
+	public HandlerMethod(
+			String beanName, BeanFactory beanFactory,
+			@Nullable MessageSource messageSource, Method method) {
+
+		super(method);
 		Assert.hasText(beanName, "Bean name is required");
 		Assert.notNull(beanFactory, "BeanFactory is required");
-		Assert.notNull(method, "Method is required");
 		this.bean = beanName;
 		this.beanFactory = beanFactory;
-		this.beanType = ClassUtils.getUserClass(beanFactory.getType(beanName));
-		this.method = method;
-		this.bridgedMethod = BridgeMethodResolver.findBridgedMethod(method);
-		this.parameters = initMethodParameters();
-		this.resolvedFromHandlerMethod = null;
+		this.messageSource = messageSource;
+		Class<?> beanType = beanFactory.getType(beanName);
+		if (beanType == null) {
+			throw new IllegalStateException("Cannot resolve bean type for bean with name '" + beanName + "'");
+		}
+		this.beanType = ClassUtils.getUserClass(beanType);
+		this.validateArguments = false;
+		this.validateReturnValue = false;
+		evaluateResponseStatus();
+		this.description = initDescription(this.beanType, method);
 	}
 
 	/**
 	 * Copy constructor for use in subclasses.
 	 */
 	protected HandlerMethod(HandlerMethod handlerMethod) {
-		Assert.notNull(handlerMethod, "HandlerMethod is required");
-		this.bean = handlerMethod.bean;
-		this.beanFactory = handlerMethod.beanFactory;
-		this.beanType = handlerMethod.beanType;
-		this.method = handlerMethod.method;
-		this.bridgedMethod = handlerMethod.bridgedMethod;
-		this.parameters = handlerMethod.parameters;
-		this.resolvedFromHandlerMethod = handlerMethod.resolvedFromHandlerMethod;
+		this(handlerMethod, null, false);
 	}
 
 	/**
-	 * Re-create HandlerMethod with the resolved handler.
+	 * Re-create new HandlerMethod instance that copies the given HandlerMethod
+	 * but replaces the handler, and optionally checks for the presence of
+	 * validation annotations.
+	 * <p>Subclasses can override this to ensure that a HandlerMethod is of the
+	 * same type if re-created.
+	 * @since 6.2.3
 	 */
-	private HandlerMethod(HandlerMethod handlerMethod, Object handler) {
-		Assert.notNull(handlerMethod, "HandlerMethod is required");
-		Assert.notNull(handler, "Handler object is required");
-		this.bean = handler;
+	protected HandlerMethod(HandlerMethod handlerMethod, @Nullable Object handler, boolean initValidateFlags) {
+		super(handlerMethod);
+		this.bean = (handler != null ? handler : handlerMethod.bean);
 		this.beanFactory = handlerMethod.beanFactory;
+		this.messageSource = handlerMethod.messageSource;
 		this.beanType = handlerMethod.beanType;
-		this.method = handlerMethod.method;
-		this.bridgedMethod = handlerMethod.bridgedMethod;
-		this.parameters = handlerMethod.parameters;
-		this.resolvedFromHandlerMethod = handlerMethod;
+
+		this.validateArguments = (initValidateFlags ?
+				MethodValidationInitializer.checkArguments(this.beanType, getMethodParameters()) :
+				handlerMethod.validateArguments);
+
+		this.validateReturnValue = (initValidateFlags ?
+				MethodValidationInitializer.checkReturnValue(this.beanType, getBridgedMethod()) :
+				handlerMethod.validateReturnValue);
+
+		this.validationGroups = (handler != null && (shouldValidateArguments() || shouldValidateReturnValue()) ?
+				ValidationAnnotationUtils.determineValidationGroups(handler, getBridgedMethod()) :
+				handlerMethod.validationGroups);
+
+		this.responseStatus = handlerMethod.responseStatus;
+		this.responseStatusReason = handlerMethod.responseStatusReason;
+
+		this.resolvedFromHandlerMethod = (handlerMethod.resolvedFromHandlerMethod != null ?
+				handlerMethod.resolvedFromHandlerMethod : handlerMethod);
+
+		this.description = handlerMethod.toString();
 	}
 
 
-	private MethodParameter[] initMethodParameters() {
-		int count = this.bridgedMethod.getParameterCount();
-		MethodParameter[] result = new MethodParameter[count];
-		for (int i = 0; i < count; i++) {
-			result[i] = new HandlerMethodParameter(i);
+	private void evaluateResponseStatus() {
+		ResponseStatus annotation = getMethodAnnotation(ResponseStatus.class);
+		if (annotation == null) {
+			annotation = AnnotatedElementUtils.findMergedAnnotation(getBeanType(), ResponseStatus.class);
 		}
-		return result;
+		if (annotation != null) {
+			String reason = annotation.reason();
+			String resolvedReason = (StringUtils.hasText(reason) && this.messageSource != null ?
+					this.messageSource.getMessage(reason, null, reason, LocaleContextHolder.getLocale()) :
+					reason);
+
+			this.responseStatus = annotation.code();
+			this.responseStatusReason = resolvedReason;
+			if (StringUtils.hasText(this.responseStatusReason) && getMethod().getReturnType() != void.class) {
+				if (logger.isWarnEnabled()) {
+					logger.warn("Return value of [" + getMethod() +
+							"] will be ignored since @ResponseStatus 'reason' attribute is set.");
+				}
+			}
+		}
 	}
+
+	private static String initDescription(Class<?> beanType, Method method) {
+		StringJoiner joiner = new StringJoiner(", ", "(", ")");
+		for (Class<?> paramType : method.getParameterTypes()) {
+			joiner.add(paramType.getSimpleName());
+		}
+		return beanType.getName() + "#" + method.getName() + joiner;
+	}
+
 
 	/**
-	 * Returns the bean for this handler method.
+	 * Return the bean for this handler method.
 	 */
 	public Object getBean() {
 		return this.bean;
-	}
-
-	/**
-	 * Returns the method for this handler method.
-	 */
-	public Method getMethod() {
-		return this.method;
 	}
 
 	/**
@@ -177,84 +255,112 @@ public class HandlerMethod {
 		return this.beanType;
 	}
 
-	/**
-	 * If the bean method is a bridge method, this method returns the bridged
-	 * (user-defined) method. Otherwise it returns the same method as {@link #getMethod()}.
-	 */
-	protected Method getBridgedMethod() {
-		return this.bridgedMethod;
+	@Override
+	protected Class<?> getContainingClass() {
+		return this.beanType;
 	}
 
 	/**
-	 * Returns the method parameters for this handler method.
+	 * Whether the method arguments are a candidate for method validation, which
+	 * is the case when there are parameter {@code jakarta.validation.Constraint}
+	 * annotations.
+	 * <p>The presence of {@code jakarta.validation.Valid} by itself does not
+	 * trigger method validation since such parameters are already validated at
+	 * the level of argument resolvers.
+	 * <p><strong>Note:</strong> if the class is annotated with {@link Validated},
+	 * this method returns false, deferring to method validation via AOP proxy.
+	 * @since 6.1
 	 */
-	public MethodParameter[] getMethodParameters() {
-		return this.parameters;
+	public boolean shouldValidateArguments() {
+		return this.validateArguments;
 	}
 
 	/**
-	 * Return the HandlerMethod from which this HandlerMethod instance was
-	 * resolved via {@link #createWithResolvedBean()}.
+	 * Whether the method return value is a candidate for method validation, which
+	 * is the case when there are method {@code jakarta.validation.Constraint}
+	 * or {@code jakarta.validation.Valid} annotations.
+	 * <p><strong>Note:</strong> if the class is annotated with {@link Validated},
+	 * this method returns false, deferring to method validation via AOP proxy.
+	 * @since 6.1
 	 */
-	public HandlerMethod getResolvedFromHandlerMethod() {
+	public boolean shouldValidateReturnValue() {
+		return this.validateReturnValue;
+	}
+
+	/**
+	 * Return validation groups declared in
+	 * {@link org.springframework.validation.annotation.Validated @Validated}
+	 * either on the method, or on the containing target class of the method, or
+	 * for an AOP proxy without a target (with all behavior in advisors), also
+	 * check on proxied interfaces.
+	 * @since 7.0.4
+	 */
+	public Class<?>[] getValidationGroups() {
+		return (this.validationGroups != null ? this.validationGroups : EMPTY_CLASS_ARRAY);
+	}
+
+	/**
+	 * Return the specified response status, if any.
+	 * @since 4.3.8
+	 * @see ResponseStatus#code()
+	 */
+	protected @Nullable HttpStatusCode getResponseStatus() {
+		return this.responseStatus;
+	}
+
+	/**
+	 * Return the associated response status reason, if any.
+	 * @since 4.3.8
+	 * @see ResponseStatus#reason()
+	 */
+	protected @Nullable String getResponseStatusReason() {
+		return this.responseStatusReason;
+	}
+
+	/**
+	 * Return the original HandlerMethod instance that from which the current
+	 * HandlerMethod instance was created via either
+	 * {@link #createWithValidateFlags()} or {@link #createWithResolvedBean()}.
+	 * The original instance is needed for cached CORS config lookups.
+	 */
+	public @Nullable HandlerMethod getResolvedFromHandlerMethod() {
 		return this.resolvedFromHandlerMethod;
 	}
 
 	/**
-	 * Return the HandlerMethod return type.
+	 * Re-create the HandlerMethod and initialize
+	 * {@link #shouldValidateArguments()} and {@link #shouldValidateReturnValue()}.
+	 * @since 6.1.3
 	 */
-	public MethodParameter getReturnType() {
-		return new HandlerMethodParameter(-1);
+	public HandlerMethod createWithValidateFlags() {
+		return new HandlerMethod(this, null, true);
 	}
 
 	/**
-	 * Return the actual return value type.
-	 */
-	public MethodParameter getReturnValueType(Object returnValue) {
-		return new ReturnValueMethodParameter(returnValue);
-	}
-
-	/**
-	 * Returns {@code true} if the method return type is void, {@code false} otherwise.
-	 */
-	public boolean isVoid() {
-		return Void.TYPE.equals(getReturnType().getParameterType());
-	}
-
-	/**
-	 * Returns a single annotation on the underlying method traversing its super methods
-	 * if no annotation can be found on the given method itself.
-	 * <p>Also supports <em>merged</em> composed annotations with attribute
-	 * overrides as of Spring Framework 4.2.2.
-	 * @param annotationType the type of annotation to introspect the method for
-	 * @return the annotation, or {@code null} if none found
-	 * @see AnnotatedElementUtils#findMergedAnnotation
-	 */
-	public <A extends Annotation> A getMethodAnnotation(Class<A> annotationType) {
-		return AnnotatedElementUtils.findMergedAnnotation(this.method, annotationType);
-	}
-
-	/**
-	 * Return whether the parameter is declared with the given annotation type.
-	 * @param annotationType the annotation type to look for
-	 * @since 4.3
-	 * @see AnnotatedElementUtils#hasAnnotation
-	 */
-	public <A extends Annotation> boolean hasMethodAnnotation(Class<A> annotationType) {
-		return AnnotatedElementUtils.hasAnnotation(this.method, annotationType);
-	}
-
-	/**
-	 * If the provided instance contains a bean name rather than an object instance,
-	 * the bean name is resolved before a {@link HandlerMethod} is created and returned.
+	 * If the {@link #getBean() handler} is a bean name rather than the actual
+	 * handler instance, resolve the bean name through Spring configuration
+	 * (e.g. for prototype beans), and return a new {@link HandlerMethod}
+	 * instance with the resolved handler.
+	 * <p>If the {@link #getBean() handler} is not String, return the same instance.
 	 */
 	public HandlerMethod createWithResolvedBean() {
-		Object handler = this.bean;
-		if (this.bean instanceof String) {
-			String beanName = (String) this.bean;
-			handler = this.beanFactory.getBean(beanName);
+		HandlerMethod resolvedBeanHandlerMethod = this.resolvedBeanHandlerMethod;
+		if (resolvedBeanHandlerMethod != null) {
+			return resolvedBeanHandlerMethod;
 		}
-		return new HandlerMethod(this, handler);
+
+		// We need to resolve a bean name reference.
+		if (!(this.bean instanceof String beanName)) {
+			return this;
+		}
+		Assert.state(this.beanFactory != null, "Cannot resolve bean name without BeanFactory");
+		Object handler = this.beanFactory.getBean(beanName);
+
+		HandlerMethod handlerMethod = new HandlerMethod(this, handler, false);
+		if (this.beanFactory.isSingleton(beanName)) {
+			this.resolvedBeanHandlerMethod = handlerMethod;
+		}
+		return handlerMethod;
 	}
 
 	/**
@@ -262,95 +368,140 @@ public class HandlerMethod {
 	 * @since 4.3
 	 */
 	public String getShortLogMessage() {
-		int args = this.method.getParameterCount();
-		return getBeanType().getName() + "#" + this.method.getName() + "[" + args + " args]";
+		return getBeanType().getName() + "#" + getMethod().getName() +
+				"[" + getMethod().getParameterCount() + " args]";
 	}
 
 
 	@Override
-	public boolean equals(Object other) {
-		if (this == other) {
-			return true;
-		}
-		if (!(other instanceof HandlerMethod)) {
-			return false;
-		}
-		HandlerMethod otherMethod = (HandlerMethod) other;
-		return (this.bean.equals(otherMethod.bean) && this.method.equals(otherMethod.method));
+	public boolean equals(@Nullable Object other) {
+		return (this == other || (super.equals(other) && other instanceof HandlerMethod otherMethod && this.bean.equals(otherMethod.bean)));
 	}
 
 	@Override
 	public int hashCode() {
-		return (this.bean.hashCode() * 31 + this.method.hashCode());
+		return (this.bean.hashCode() * 31 + super.hashCode());
 	}
 
+	/**
+	 * Returns a concise description of this {@code HandlerMethod}, which is used
+	 * in log and error messages.
+	 * <p>The description should typically include the method signature of the
+	 * underlying handler method for clarity and debugging purposes.
+	 */
 	@Override
 	public String toString() {
-		return this.method.toGenericString();
+		return this.description;
+	}
+
+
+	// Support methods for use in subclass variants
+
+	/**
+	 * Assert that the target bean class is an instance of the class where the given method
+	 * is declared. In some cases the actual controller instance at request-processing time
+	 * may be a JDK dynamic proxy (lazy initialization, prototype beans, and others).
+	 * {@code @Controller}'s that require proxying should prefer class-based proxy mechanisms.
+	 */
+	protected void assertTargetBean(Method method, Object targetBean, @Nullable Object[] args) {
+		Class<?> methodDeclaringClass = method.getDeclaringClass();
+		Class<?> targetBeanClass = targetBean.getClass();
+		if (!methodDeclaringClass.isAssignableFrom(targetBeanClass)) {
+			String text = "The mapped handler method class '" + methodDeclaringClass.getName() +
+					"' is not an instance of the actual target bean class '" +
+					targetBeanClass.getName() + "'. If the target bean requires proxying " +
+					"(for example, due to @Transactional), please use class-based proxying.";
+			throw new IllegalStateException(formatInvokeError(text, args));
+		}
+	}
+
+	protected String formatInvokeError(String text, @Nullable Object[] args) {
+		String formattedArgs = IntStream.range(0, args.length)
+				.mapToObj(i -> {
+					Object arg = args[i];
+					return (arg != null ?
+							"[" + i + "] [type=" + arg.getClass().getName() + "] [value=" + arg + "]" :
+							"[" + i + "] [null]");
+				})
+				.collect(Collectors.joining(",\n"));
+		return text + "\n" +
+				"Handler [" + getBeanType().getName() + "]\n" +
+				"Method [" + getBridgedMethod().toGenericString() + "] " +
+				"with argument values:\n" + formattedArgs;
 	}
 
 
 	/**
-	 * A MethodParameter with HandlerMethod-specific behavior.
+	 * Checks for the presence of {@code @Constraint} and {@code @Valid}
+	 * annotations on the method and method parameters.
 	 */
-	protected class HandlerMethodParameter extends SynthesizingMethodParameter {
+	private static class MethodValidationInitializer {
 
-		public HandlerMethodParameter(int index) {
-			super(HandlerMethod.this.bridgedMethod, index);
+		private static final boolean BEAN_VALIDATION_PRESENT =
+				ClassUtils.isPresent("jakarta.validation.Validator", HandlerMethod.class.getClassLoader());
+
+		private static final Predicate<MergedAnnotation<? extends Annotation>> CONSTRAINT_PREDICATE =
+				MergedAnnotationPredicates.typeIn("jakarta.validation.Constraint");
+
+		private static final Predicate<MergedAnnotation<? extends Annotation>> VALID_PREDICATE =
+				MergedAnnotationPredicates.typeIn("jakarta.validation.Valid");
+
+		public static boolean checkArguments(Class<?> beanType, MethodParameter[] parameters) {
+			if (BEAN_VALIDATION_PRESENT && AnnotationUtils.findAnnotation(beanType, Validated.class) == null) {
+				for (MethodParameter param : parameters) {
+					MergedAnnotations merged = MergedAnnotations.from(param.getParameterAnnotations());
+					if (merged.stream().anyMatch(CONSTRAINT_PREDICATE)) {
+						return true;
+					}
+					Class<?> type = param.getParameterType();
+					if (merged.stream().anyMatch(VALID_PREDICATE) && isIndexOrKeyBasedContainer(type)) {
+						return true;
+					}
+					merged = MergedAnnotations.from(getContainerElementAnnotations(param));
+					if (merged.stream().anyMatch(CONSTRAINT_PREDICATE.or(VALID_PREDICATE))) {
+						return true;
+					}
+				}
+			}
+			return false;
 		}
 
-		protected HandlerMethodParameter(HandlerMethodParameter original) {
-			super(original);
+		public static boolean checkReturnValue(Class<?> beanType, Method method) {
+			if (BEAN_VALIDATION_PRESENT && AnnotationUtils.findAnnotation(beanType, Validated.class) == null) {
+				MergedAnnotations merged = MergedAnnotations.from(method, MergedAnnotations.SearchStrategy.TYPE_HIERARCHY);
+				return merged.stream().anyMatch(CONSTRAINT_PREDICATE.or(VALID_PREDICATE));
+			}
+			return false;
 		}
 
-		@Override
-		public Class<?> getContainingClass() {
-			return HandlerMethod.this.getBeanType();
+		private static boolean isIndexOrKeyBasedContainer(Class<?> type) {
+
+			// Index or key-based containers only, or MethodValidationAdapter cannot access
+			// the element given what is exposed in ConstraintViolation.
+
+			return (List.class.isAssignableFrom(type) || Object[].class.isAssignableFrom(type) ||
+					Map.class.isAssignableFrom(type));
 		}
 
-		@Override
-		public <T extends Annotation> T getMethodAnnotation(Class<T> annotationType) {
-			return HandlerMethod.this.getMethodAnnotation(annotationType);
+		/**
+		 * There may be constraints on elements of a container (list, map).
+		 */
+		private static Annotation[] getContainerElementAnnotations(MethodParameter param) {
+			List<Annotation> result = null;
+			int i = param.getParameterIndex();
+			Method method = param.getMethod();
+			if (method != null && method.getAnnotatedParameterTypes()[i] instanceof AnnotatedParameterizedType apt) {
+				for (AnnotatedType type : apt.getAnnotatedActualTypeArguments()) {
+					for (Annotation annot : type.getAnnotations()) {
+						result = (result != null ? result : new ArrayList<>());
+						result.add(annot);
+					}
+				}
+			}
+			result = (result != null ? result : Collections.emptyList());
+			return result.toArray(new Annotation[0]);
 		}
 
-		@Override
-		public <T extends Annotation> boolean hasMethodAnnotation(Class<T> annotationType) {
-			return HandlerMethod.this.hasMethodAnnotation(annotationType);
-		}
-
-		@Override
-		public HandlerMethodParameter clone() {
-			return new HandlerMethodParameter(this);
-		}
-	}
-
-
-	/**
-	 * A MethodParameter for a HandlerMethod return type based on an actual return value.
-	 */
-	private class ReturnValueMethodParameter extends HandlerMethodParameter {
-
-		private final Object returnValue;
-
-		public ReturnValueMethodParameter(Object returnValue) {
-			super(-1);
-			this.returnValue = returnValue;
-		}
-
-		protected ReturnValueMethodParameter(ReturnValueMethodParameter original) {
-			super(original);
-			this.returnValue = original.returnValue;
-		}
-
-		@Override
-		public Class<?> getParameterType() {
-			return (this.returnValue != null ? this.returnValue.getClass() : super.getParameterType());
-		}
-
-		@Override
-		public ReturnValueMethodParameter clone() {
-			return new ReturnValueMethodParameter(this);
-		}
 	}
 
 }

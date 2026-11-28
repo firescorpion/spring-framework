@@ -1,31 +1,19 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.config.annotation;
-
-import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.function.Consumer;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -37,6 +25,8 @@ import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.SendTo;
 import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.annotation.SubscribeMapping;
+import org.springframework.messaging.simp.annotation.support.SimpAnnotationMethodMessageHandler;
+import org.springframework.messaging.simp.broker.DefaultSubscriptionRegistry;
 import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -46,160 +36,226 @@ import org.springframework.messaging.support.AbstractSubscribableChannel;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import org.springframework.messaging.support.ImmutableMessageChannelInterceptor;
-import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.handler.SimpleUrlHandlerMapping;
-import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.config.WebSocketMessageBrokerStats;
 import org.springframework.web.socket.handler.TestWebSocketSession;
 import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
-import org.springframework.web.socket.handler.WebSocketHandlerDecoratorFactory;
 import org.springframework.web.socket.messaging.StompSubProtocolHandler;
 import org.springframework.web.socket.messaging.StompTextMessageBuilder;
 import org.springframework.web.socket.messaging.SubProtocolHandler;
 import org.springframework.web.socket.messaging.SubProtocolWebSocketHandler;
+import org.springframework.web.socket.server.support.WebSocketHandlerMapping;
 import org.springframework.web.socket.server.support.WebSocketHttpRequestHandler;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.BOOLEAN;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
+import static org.mockito.Mockito.mock;
+
 /**
- * Test fixture for
- * {@link org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurationSupport}.
+ * Tests for {@link WebSocketMessageBrokerConfigurationSupport}.
  *
  * @author Rossen Stoyanchev
+ * @author Sebastien Deleuze
+ * @author Sam Brannen
  */
-public class WebSocketMessageBrokerConfigurationSupportTests {
+class WebSocketMessageBrokerConfigurationSupportTests {
 
 	@Test
-	public void handlerMapping() {
-		ApplicationContext config = createConfig(TestChannelConfig.class, TestConfigurer.class);
-		SimpleUrlHandlerMapping hm = (SimpleUrlHandlerMapping) config.getBean(HandlerMapping.class);
-		assertEquals(1, hm.getOrder());
+	void handlerMapping() {
+		ApplicationContext context = createContext(TestChannelConfig.class, TestConfigurer.class);
+		SimpleUrlHandlerMapping hm = context.getBean(SimpleUrlHandlerMapping.class);
+		assertThat(hm.getOrder()).isEqualTo(1);
 
 		Map<String, Object> handlerMap = hm.getHandlerMap();
-		assertEquals(1, handlerMap.size());
-		assertNotNull(handlerMap.get("/simpleBroker"));
+		assertThat(handlerMap).hasSize(1);
+		assertThat(handlerMap.get("/simpleBroker")).isNotNull();
 	}
 
 	@Test
-	public void clientInboundChannelSendMessage() throws Exception {
-		ApplicationContext config = createConfig(TestChannelConfig.class, TestConfigurer.class);
-		TestChannel channel = config.getBean("clientInboundChannel", TestChannel.class);
-		SubProtocolWebSocketHandler webSocketHandler = config.getBean(SubProtocolWebSocketHandler.class);
+	void clientInboundChannelSendMessage() throws Exception {
+		ApplicationContext context = createContext(TestChannelConfig.class, TestConfigurer.class);
+		TestChannel channel = context.getBean("clientInboundChannel", TestChannel.class);
+		SubProtocolWebSocketHandler webSocketHandler = context.getBean(SubProtocolWebSocketHandler.class);
 
 		List<ChannelInterceptor> interceptors = channel.getInterceptors();
-		assertEquals(ImmutableMessageChannelInterceptor.class, interceptors.get(interceptors.size()-1).getClass());
+		assertThat(interceptors.get(interceptors.size() - 1).getClass()).isEqualTo(ImmutableMessageChannelInterceptor.class);
 
 		TestWebSocketSession session = new TestWebSocketSession("s1");
 		session.setOpen(true);
 		webSocketHandler.afterConnectionEstablished(session);
 
-		TextMessage textMessage = StompTextMessageBuilder.create(StompCommand.SEND).headers("destination:/foo").build();
-		webSocketHandler.handleMessage(session, textMessage);
+		webSocketHandler.handleMessage(session,
+				StompTextMessageBuilder.create(StompCommand.CONNECT).headers("destination:/foo").build());
+
+		webSocketHandler.handleMessage(session,
+				StompTextMessageBuilder.create(StompCommand.SEND).headers("destination:/foo").build());
 
 		Message<?> message = channel.messages.get(0);
 		StompHeaderAccessor accessor = StompHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
-		assertNotNull(accessor);
-		assertFalse(accessor.isMutable());
-		assertEquals(SimpMessageType.MESSAGE, accessor.getMessageType());
-		assertEquals("/foo", accessor.getDestination());
+		assertThat(accessor).isNotNull();
+		assertThat(accessor.isMutable()).isFalse();
+		assertThat(accessor.getMessageType()).isEqualTo(SimpMessageType.CONNECT);
+
+		message = channel.messages.get(1);
+		accessor = StompHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
+		assertThat(accessor).isNotNull();
+		assertThat(accessor.isMutable()).isFalse();
+		assertThat(accessor.getMessageType()).isEqualTo(SimpMessageType.MESSAGE);
+		assertThat(accessor.getDestination()).isEqualTo("/foo");
 	}
 
 	@Test
-	public void clientOutboundChannel() {
-		ApplicationContext config = createConfig(TestChannelConfig.class, TestConfigurer.class);
-		TestChannel channel = config.getBean("clientOutboundChannel", TestChannel.class);
+	void clientOutboundChannel() {
+		ApplicationContext context = createContext(TestChannelConfig.class, TestConfigurer.class);
+		TestChannel channel = context.getBean("clientOutboundChannel", TestChannel.class);
 		Set<MessageHandler> handlers = channel.getSubscribers();
 
 		List<ChannelInterceptor> interceptors = channel.getInterceptors();
-		assertEquals(ImmutableMessageChannelInterceptor.class, interceptors.get(interceptors.size()-1).getClass());
+		assertThat(interceptors.get(interceptors.size() - 1).getClass()).isEqualTo(ImmutableMessageChannelInterceptor.class);
 
-		assertEquals(1, handlers.size());
-		assertTrue(handlers.contains(config.getBean(SubProtocolWebSocketHandler.class)));
+		assertThat(handlers).hasSize(1);
+		assertThat(handlers).contains(context.getBean(SubProtocolWebSocketHandler.class));
 	}
 
 	@Test
-	public void brokerChannel() {
-		ApplicationContext config = createConfig(TestChannelConfig.class, TestConfigurer.class);
-		TestChannel channel = config.getBean("brokerChannel", TestChannel.class);
+	void brokerChannel() {
+		ApplicationContext context = createContext(TestChannelConfig.class, TestConfigurer.class);
+		TestChannel channel = context.getBean("brokerChannel", TestChannel.class);
 		Set<MessageHandler> handlers = channel.getSubscribers();
 
 		List<ChannelInterceptor> interceptors = channel.getInterceptors();
-		assertEquals(ImmutableMessageChannelInterceptor.class, interceptors.get(interceptors.size()-1).getClass());
+		assertThat(interceptors.get(interceptors.size() - 1).getClass()).isEqualTo(ImmutableMessageChannelInterceptor.class);
 
-		assertEquals(2, handlers.size());
-		assertTrue(handlers.contains(config.getBean(SimpleBrokerMessageHandler.class)));
-		assertTrue(handlers.contains(config.getBean(UserDestinationMessageHandler.class)));
+		assertThat(handlers).hasSize(2);
+		assertThat(handlers).contains(context.getBean(SimpleBrokerMessageHandler.class));
+		assertThat(handlers).contains(context.getBean(UserDestinationMessageHandler.class));
 	}
 
 	@Test
-	public void webSocketHandler() {
-		ApplicationContext config = createConfig(TestChannelConfig.class, TestConfigurer.class);
-		SubProtocolWebSocketHandler subWsHandler = config.getBean(SubProtocolWebSocketHandler.class);
+	void webSocketHandler() {
+		ApplicationContext context = createContext(TestChannelConfig.class, TestConfigurer.class);
+		SubProtocolWebSocketHandler subWsHandler = context.getBean(SubProtocolWebSocketHandler.class);
 
-		assertEquals(1024 * 1024, subWsHandler.getSendBufferSizeLimit());
-		assertEquals(25 * 1000, subWsHandler.getSendTimeLimit());
+		assertThat(subWsHandler.getSendBufferSizeLimit()).isEqualTo(1024 * 1024);
+		assertThat(subWsHandler.getSendTimeLimit()).isEqualTo(25 * 1000);
+		assertThat(subWsHandler.getTimeToFirstMessage()).isEqualTo(30 * 1000);
 
 		Map<String, SubProtocolHandler> handlerMap = subWsHandler.getProtocolHandlerMap();
 		StompSubProtocolHandler protocolHandler = (StompSubProtocolHandler) handlerMap.get("v12.stomp");
-		assertEquals(128 * 1024, protocolHandler.getMessageSizeLimit());
+		assertThat(protocolHandler.getMessageSizeLimit()).isEqualTo(128 * 1024);
 	}
 
 	@Test
-	public void taskScheduler() {
-		ApplicationContext config = createConfig(TestChannelConfig.class, TestConfigurer.class);
+	void taskScheduler() {
+		ApplicationContext context = createContext(TestChannelConfig.class, TestConfigurer.class);
 
 		String name = "messageBrokerSockJsTaskScheduler";
-		ThreadPoolTaskScheduler taskScheduler = config.getBean(name, ThreadPoolTaskScheduler.class);
+		ThreadPoolTaskScheduler taskScheduler = context.getBean(name, ThreadPoolTaskScheduler.class);
 		ScheduledThreadPoolExecutor executor = taskScheduler.getScheduledThreadPoolExecutor();
-		assertEquals(Runtime.getRuntime().availableProcessors(), executor.getCorePoolSize());
-		assertTrue(executor.getRemoveOnCancelPolicy());
+		assertThat(executor.getCorePoolSize()).isEqualTo(Runtime.getRuntime().availableProcessors());
+		assertThat(executor.getRemoveOnCancelPolicy()).isTrue();
 
-		SimpleBrokerMessageHandler handler = config.getBean(SimpleBrokerMessageHandler.class);
-		assertNotNull(handler.getTaskScheduler());
-		assertArrayEquals(new long[] {15000, 15000}, handler.getHeartbeatValue());
+		SimpleBrokerMessageHandler handler = context.getBean(SimpleBrokerMessageHandler.class);
+		assertThat(handler.getTaskScheduler()).isNotNull();
+		assertThat(handler.getHeartbeatValue()).containsExactly(15000, 15000);
 	}
 
 	@Test
-	public void webSocketMessageBrokerStats() {
-		ApplicationContext config = createConfig(TestChannelConfig.class, TestConfigurer.class);
+	void selectorHeaderEnabled() {
+		ApplicationContext context = createContext(TestChannelConfig.class, SelectorHeaderConfigurer.class);
+		SimpleBrokerMessageHandler simpleBrokerMessageHandler = simpleBrokerMessageHandler(context);
+
+		assertThat(simpleBrokerMessageHandler.getSubscriptionRegistry())
+				.asInstanceOf(type(DefaultSubscriptionRegistry.class))
+				.extracting(DefaultSubscriptionRegistry::getSelectorHeaderName)
+				.isEqualTo("selector");
+	}
+
+	@Test
+	void selectorHeaderDisabledByDefault() {
+		ApplicationContext context = createContext(TestChannelConfig.class, TestConfigurer.class);
+		SimpleBrokerMessageHandler simpleBrokerMessageHandler = simpleBrokerMessageHandler(context);
+
+		assertThat(simpleBrokerMessageHandler.getSubscriptionRegistry())
+				.asInstanceOf(type(DefaultSubscriptionRegistry.class))
+				.extracting(DefaultSubscriptionRegistry::getSelectorHeaderName)
+				.isNull();
+	}
+
+	private static SimpleBrokerMessageHandler simpleBrokerMessageHandler(ApplicationContext context) {
+		return context.getBean("simpleBrokerMessageHandler", SimpleBrokerMessageHandler.class);
+	}
+
+	@Test
+	void webSocketMessageBrokerStats() {
+		ApplicationContext context = createContext(TestChannelConfig.class, TestConfigurer.class);
 		String name = "webSocketMessageBrokerStats";
-		WebSocketMessageBrokerStats stats = config.getBean(name, WebSocketMessageBrokerStats.class);
+		WebSocketMessageBrokerStats stats = context.getBean(name, WebSocketMessageBrokerStats.class);
 		String actual = stats.toString();
 		String expected = "WebSocketSession\\[0 current WS\\(0\\)-HttpStream\\(0\\)-HttpPoll\\(0\\), " +
-				"0 total, 0 closed abnormally \\(0 connect failure, 0 send limit, 0 transport error\\)\\], " +
-				"stompSubProtocol\\[processed CONNECT\\(0\\)-CONNECTED\\(0\\)-DISCONNECT\\(0\\)\\], " +
-				"stompBrokerRelay\\[null\\], " +
-				"inboundChannel\\[pool size = \\d, active threads = \\d, queued tasks = \\d, completed tasks = \\d\\], " +
-				"outboundChannelpool size = \\d, active threads = \\d, queued tasks = \\d, completed tasks = \\d\\], " +
-				"sockJsScheduler\\[pool size = \\d, active threads = \\d, queued tasks = \\d, completed tasks = \\d\\]";
+				"0 total, 0 closed abnormally \\(0 connect failure, 0 send limit, 0 transport error\\)], " +
+				"stompSubProtocol\\[processed CONNECT\\(0\\)-CONNECTED\\(0\\)-DISCONNECT\\(0\\)], " +
+				"stompBrokerRelay\\[null], " +
+				"inboundChannel\\[pool size = \\d, active threads = \\d, queued tasks = \\d, completed tasks = \\d], " +
+				"outboundChannel\\[pool size = \\d, active threads = \\d, queued tasks = \\d, completed tasks = \\d], " +
+				"sockJsScheduler\\[pool size = \\d, active threads = \\d, queued tasks = \\d, completed tasks = \\d]";
 
-		assertTrue("\nExpected: " + expected.replace("\\", "") + "\n  Actual: " + actual, actual.matches(expected));
+		assertThat(actual).matches(expected);
 	}
 
 	@Test
-	public void webSocketHandlerDecorator() throws Exception {
-		ApplicationContext config = createConfig(WebSocketHandlerDecoratorConfig.class);
-		WebSocketHandler handler = config.getBean(SubProtocolWebSocketHandler.class);
-		assertNotNull(handler);
+	void lifecyclePhaseDefault() {
+		ApplicationContext context = createContext(TestChannelConfig.class, TestConfigurer.class);
+		assertPhase(context, 0);
+	}
 
-		SimpleUrlHandlerMapping mapping = (SimpleUrlHandlerMapping) config.getBean("stompWebSocketHandlerMapping");
+	@Test
+	void lifecyclePhaseExplicitlySet() {
+		ApplicationContext context = createContext(LifecyclePhaseConfig.class);
+		assertPhase(context, 99);
+	}
+
+	private static void assertPhase(ApplicationContext context, int phase) {
+		Consumer<String> executorTester = beanName ->
+				assertThat(context.getBean(beanName, ThreadPoolTaskExecutor.class).getPhase()).isEqualTo(phase);
+
+		executorTester.accept("clientInboundChannelExecutor");
+		executorTester.accept("clientOutboundChannelExecutor");
+		executorTester.accept("brokerChannelExecutor");
+
+		assertThat(context.getBean(SimpAnnotationMethodMessageHandler.class).getPhase()).isEqualTo(phase);
+		assertThat(context.getBean(UserDestinationMessageHandler.class).getPhase()).isEqualTo(phase);
+		assertThat(context.getBean(ThreadPoolTaskScheduler.class).getPhase()).isEqualTo(phase);
+		assertThat(context.getBean(WebSocketHandlerMapping.class).getPhase()).isEqualTo(phase);
+
+		assertThat(context.getBean(SubProtocolWebSocketHandler.class).getPhase()).isEqualTo(phase);
+		assertThat(context.getBean(SimpleBrokerMessageHandler.class).getPhase()).isEqualTo(phase);
+	}
+
+	@Test
+	void webSocketHandlerDecorator() throws Exception {
+		ApplicationContext context = createContext(WebSocketHandlerDecoratorConfig.class);
+		WebSocketHandler handler = context.getBean(SubProtocolWebSocketHandler.class);
+		assertThat(handler).isNotNull();
+
+		SimpleUrlHandlerMapping mapping = context.getBean("stompWebSocketHandlerMapping", SimpleUrlHandlerMapping.class);
 		WebSocketHttpRequestHandler httpHandler = (WebSocketHttpRequestHandler) mapping.getHandlerMap().get("/test");
 		handler = httpHandler.getWebSocketHandler();
 
 		WebSocketSession session = new TestWebSocketSession("id");
 		handler.afterConnectionEstablished(session);
-		assertEquals(true, session.getAttributes().get("decorated"));
+		assertThat(session.getAttributes().get("decorated")).asInstanceOf(BOOLEAN).isTrue();
 	}
 
 
-	private ApplicationContext createConfig(Class<?>... configClasses) {
-		AnnotationConfigApplicationContext config = new AnnotationConfigApplicationContext();
-		config.register(configClasses);
-		config.refresh();
-		return config;
+	private ApplicationContext createContext(Class<?>... configClasses) {
+		return new AnnotationConfigApplicationContext(configClasses);
 	}
 
 
@@ -219,7 +275,7 @@ public class WebSocketMessageBrokerConfigurationSupportTests {
 	}
 
 	@Configuration
-	static class TestConfigurer extends AbstractWebSocketMessageBrokerConfigurer {
+	static class TestConfigurer implements WebSocketMessageBrokerConfigurer {
 
 		@Bean
 		public TestController subscriptionController() {
@@ -236,14 +292,31 @@ public class WebSocketMessageBrokerConfigurationSupportTests {
 			registration.setMessageSizeLimit(128 * 1024);
 			registration.setSendTimeLimit(25 * 1000);
 			registration.setSendBufferSizeLimit(1024 * 1024);
+			registration.setTimeToFirstMessage(30 * 1000);
 		}
 
 		@Override
 		public void configureMessageBroker(MessageBrokerRegistry registry) {
 			registry.enableSimpleBroker()
-					.setTaskScheduler(mock(TaskScheduler.class))
+					.setTaskScheduler(mock())
 					.setHeartbeatValue(new long[] {15000, 15000});
 		}
+	}
+
+	@Configuration
+	static class SelectorHeaderConfigurer implements WebSocketMessageBrokerConfigurer {
+
+		@Override
+		public void registerStompEndpoints(StompEndpointRegistry registry) {
+			registry.addEndpoint("/simpleBroker");
+		}
+
+		@Override
+		public void configureMessageBroker(MessageBrokerRegistry registry) {
+			// Explicitly enable selector header support
+			registry.enableSimpleBroker().setSelectorHeaderName("selector");
+		}
+
 	}
 
 	@Configuration
@@ -251,24 +324,25 @@ public class WebSocketMessageBrokerConfigurationSupportTests {
 
 		@Override
 		@Bean
-		public AbstractSubscribableChannel clientInboundChannel() {
+		public AbstractSubscribableChannel clientInboundChannel(Executor clientInboundChannelExecutor) {
 			TestChannel channel = new TestChannel();
-			channel.setInterceptors(super.clientInboundChannel().getInterceptors());
+			channel.setInterceptors(super.clientInboundChannel(clientInboundChannelExecutor).getInterceptors());
 			return channel;
 		}
 
 		@Override
 		@Bean
-		public AbstractSubscribableChannel clientOutboundChannel() {
+		public AbstractSubscribableChannel clientOutboundChannel(Executor clientOutboundChannelExecutor) {
 			TestChannel channel = new TestChannel();
-			channel.setInterceptors(super.clientOutboundChannel().getInterceptors());
+			channel.setInterceptors(super.clientOutboundChannel(clientOutboundChannelExecutor).getInterceptors());
 			return channel;
 		}
 
 		@Override
-		public AbstractSubscribableChannel brokerChannel() {
+		public AbstractSubscribableChannel brokerChannel(AbstractSubscribableChannel clientInboundChannel,
+				AbstractSubscribableChannel clientOutboundChannel, Executor brokerChannelExecutor) {
 			TestChannel channel = new TestChannel();
-			channel.setInterceptors(super.brokerChannel().getInterceptors());
+			channel.setInterceptors(super.brokerChannel(clientInboundChannel, clientOutboundChannel, brokerChannelExecutor).getInterceptors());
 			return channel;
 		}
 	}
@@ -283,17 +357,12 @@ public class WebSocketMessageBrokerConfigurationSupportTests {
 
 		@Override
 		protected void configureWebSocketTransport(WebSocketTransportRegistration registry) {
-			registry.addDecoratorFactory(new WebSocketHandlerDecoratorFactory() {
-				@Override
-				public WebSocketHandlerDecorator decorate(WebSocketHandler handler) {
-					return new WebSocketHandlerDecorator(handler) {
-						@Override
-						public void afterConnectionEstablished(WebSocketSession session) throws Exception {
-							session.getAttributes().put("decorated", true);
-							super.afterConnectionEstablished(session);
-						}
-					};
-				}
+			registry.addDecoratorFactory(handler -> new WebSocketHandlerDecorator(handler) {
+					@Override
+					public void afterConnectionEstablished(WebSocketSession session) throws Exception {
+						session.getAttributes().put("decorated", true);
+						super.afterConnectionEstablished(session);
+					}
 			});
 		}
 	}
@@ -306,6 +375,32 @@ public class WebSocketMessageBrokerConfigurationSupportTests {
 		public boolean sendInternal(Message<?> message, long timeout) {
 			this.messages.add(message);
 			return true;
+		}
+	}
+
+
+	@Configuration
+	static class LifecyclePhaseConfig extends DelegatingWebSocketMessageBrokerConfiguration {
+
+		@Bean
+		public WebSocketMessageBrokerConfigurer getConfigurer() {
+			return new WebSocketMessageBrokerConfigurer() {
+
+				@Override
+				public void registerStompEndpoints(StompEndpointRegistry registry) {
+					registry.addEndpoint("/broker");
+				}
+
+				@Override
+				public void configureMessageBroker(MessageBrokerRegistry registry) {
+					registry.enableSimpleBroker();
+				}
+
+				@Override
+				public Integer getPhase() {
+					return 99;
+				}
+			};
 		}
 	}
 

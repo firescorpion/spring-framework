@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.mail.javamail;
@@ -19,8 +8,11 @@ package org.springframework.mail.javamail;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import javax.activation.FileTypeMap;
-import javax.activation.MimetypesFileTypeMap;
+import java.nio.file.Path;
+
+import jakarta.activation.FileTypeMap;
+import jakarta.activation.MimetypesFileTypeMap;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.core.io.ClassPathResource;
@@ -56,7 +48,7 @@ import org.springframework.core.io.Resource;
  * @since 1.2
  * @see #setMappingLocation
  * @see #setMappings
- * @see javax.activation.MimetypesFileTypeMap
+ * @see jakarta.activation.MimetypesFileTypeMap
  */
 public class ConfigurableMimeFileTypeMap extends FileTypeMap implements InitializingBean {
 
@@ -68,13 +60,13 @@ public class ConfigurableMimeFileTypeMap extends FileTypeMap implements Initiali
 	/**
 	 * Used to configure additional mappings.
 	 */
-	private String[] mappings;
+	private String @Nullable [] mappings;
 
 	/**
 	 * The delegate FileTypeMap, compiled from the mappings in the mapping file
 	 * and the entries in the {@code mappings} property.
 	 */
-	private FileTypeMap fileTypeMap;
+	private @Nullable FileTypeMap fileTypeMap;
 
 
 	/**
@@ -90,7 +82,7 @@ public class ConfigurableMimeFileTypeMap extends FileTypeMap implements Initiali
 	/**
 	 * Specify additional MIME type mappings as lines that follow the
 	 * {@code mime.types} file format, as specified by the
-	 * Java Activation Framework, for example:<br>
+	 * Java Activation Framework. For example:<br>
 	 * {@code text/html  html htm HTML HTM}
 	 */
 	public void setMappings(String... mappings) {
@@ -133,21 +125,17 @@ public class ConfigurableMimeFileTypeMap extends FileTypeMap implements Initiali
 	 * passing in an InputStream from the mapping resource (if any) and registering
 	 * the mapping lines programmatically.
 	 * @param mappingLocation a {@code mime.types} mapping resource (can be {@code null})
-	 * @param mappings MIME type mapping lines (can be {@code null})
+	 * @param mappings an array of MIME type mapping lines (can be {@code null})
 	 * @return the compiled FileTypeMap
 	 * @throws IOException if resource access failed
-	 * @see javax.activation.MimetypesFileTypeMap#MimetypesFileTypeMap(java.io.InputStream)
-	 * @see javax.activation.MimetypesFileTypeMap#addMimeTypes(String)
+	 * @see jakarta.activation.MimetypesFileTypeMap#MimetypesFileTypeMap(java.io.InputStream)
+	 * @see jakarta.activation.MimetypesFileTypeMap#addMimeTypes(String)
 	 */
-	protected FileTypeMap createFileTypeMap(Resource mappingLocation, String[] mappings) throws IOException {
+	protected FileTypeMap createFileTypeMap(@Nullable Resource mappingLocation, String @Nullable [] mappings) throws IOException {
 		MimetypesFileTypeMap fileTypeMap = null;
 		if (mappingLocation != null) {
-			InputStream is = mappingLocation.getInputStream();
-			try {
+			try (InputStream is = mappingLocation.getInputStream()) {
 				fileTypeMap = new MimetypesFileTypeMap(is);
-			}
-			finally {
-				is.close();
 			}
 		}
 		else {
@@ -178,6 +166,11 @@ public class ConfigurableMimeFileTypeMap extends FileTypeMap implements Initiali
 	@Override
 	public String getContentType(String fileName) {
 		return getFileTypeMap().getContentType(fileName);
+	}
+
+	// @Override - on Activation 2.2
+	public String getContentType(Path path) {
+		return getFileTypeMap().getContentType(path.getFileName().toString());
 	}
 
 }

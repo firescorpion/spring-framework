@@ -1,26 +1,17 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.expression.spel;
 
-import java.util.Collections;
-import java.util.HashMap;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
-import java.util.Map;
-import java.util.Stack;
+import java.util.NoSuchElementException;
+import java.util.function.Supplier;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.convert.TypeDescriptor;
 import org.springframework.expression.EvaluationContext;
@@ -32,19 +23,22 @@ import org.springframework.expression.TypeComparator;
 import org.springframework.expression.TypeConverter;
 import org.springframework.expression.TypedValue;
 import org.springframework.util.Assert;
+import org.springframework.util.CollectionUtils;
 
 /**
- * An ExpressionState is for maintaining per-expression-evaluation state, any changes to
- * it are not seen by other expressions but it gives a place to hold local variables and
+ * ExpressionState is for maintaining per-expression-evaluation state: any changes to
+ * it are not seen by other expressions, but it gives a place to hold local variables and
  * for component expressions in a compound expression to communicate state. This is in
  * contrast to the EvaluationContext, which is shared amongst expression evaluations, and
  * any changes to it will be seen by other expressions or any code that chooses to ask
  * questions of the context.
  *
- * <p>It also acts as a place for to define common utility routines that the various AST
+ * <p>It also acts as a place to define common utility routines that the various AST
  * nodes might need.
  *
  * @author Andy Clement
+ * @author Juergen Hoeller
+ * @author Sam Brannen
  * @since 3.0
  */
 public class ExpressionState {
@@ -53,24 +47,24 @@ public class ExpressionState {
 
 	private final TypedValue rootObject;
 
+	private final SpelParserConfiguration configuration;
+
+	private int operationsCount;
+
+	private @Nullable Deque<TypedValue> contextObjects;
+
 	// When entering a new scope there is a new base object which should be used
 	// for '#this' references (or to act as a target for unqualified references).
-	// This stack captures those objects at each nested scope level.
+	// This ArrayDeque captures those objects at each nested scope level.
 	// For example:
 	// #list1.?[#list2.contains(#this)]
 	// On entering the selection we enter a new scope, and #this is now the
-	// element from list1
-	private Stack<TypedValue> scopeRootObjects;
-
-	private final SpelParserConfiguration configuration;
-
-	private Stack<VariableScope> variableScopes;
-
-	private Stack<TypedValue> contextObjects;
+	// element from list1.
+	private @Nullable Deque<TypedValue> scopeRootObjects;
 
 
 	public ExpressionState(EvaluationContext context) {
-		this(context, context.getRootObject(), new SpelParserConfiguration(false, false));
+		this(context, context.getRootObject(), SpelParserConfiguration.withDefaults());
 	}
 
 	public ExpressionState(EvaluationContext context, SpelParserConfiguration configuration) {
@@ -78,11 +72,12 @@ public class ExpressionState {
 	}
 
 	public ExpressionState(EvaluationContext context, TypedValue rootObject) {
-		this(context, rootObject, new SpelParserConfiguration(false, false));
+		this(context, rootObject, SpelParserConfiguration.withDefaults());
 	}
 
 	public ExpressionState(EvaluationContext context, TypedValue rootObject, SpelParserConfiguration configuration) {
 		Assert.notNull(context, "EvaluationContext must not be null");
+		Assert.notNull(rootObject, "'rootObject' must not be null");
 		Assert.notNull(configuration, "SpelParserConfiguration must not be null");
 		this.relatedContext = context;
 		this.rootObject = rootObject;
@@ -90,39 +85,27 @@ public class ExpressionState {
 	}
 
 
-	private void ensureVariableScopesInitialized() {
-		if (this.variableScopes == null) {
-			this.variableScopes = new Stack<>();
-			// top level empty variable scope
-			this.variableScopes.add(new VariableScope());
-		}
-		if (this.scopeRootObjects == null) {
-			this.scopeRootObjects = new Stack<>();
-		}
-	}
-
 	/**
 	 * The active context object is what unqualified references to properties/etc are resolved against.
 	 */
 	public TypedValue getActiveContextObject() {
-		if (this.contextObjects == null || this.contextObjects.isEmpty()) {
+		if (CollectionUtils.isEmpty(this.contextObjects)) {
 			return this.rootObject;
 		}
-		return this.contextObjects.peek();
+		return this.contextObjects.element();
 	}
 
 	public void pushActiveContextObject(TypedValue obj) {
-		if (this.contextObjects == null) {
-			this.contextObjects = new Stack<>();
-		}
-		this.contextObjects.push(obj);
+		initContextObjects().push(obj);
 	}
 
 	public void popActiveContextObject() {
-		if (this.contextObjects == null) {
-			this.contextObjects = new Stack<>();
+		try {
+			initContextObjects().pop();
 		}
-		this.contextObjects.pop();
+		catch (NoSuchElementException ex) {
+			throw new IllegalStateException("Cannot pop active context object: stack is empty");
+		}
 	}
 
 	public TypedValue getRootContextObject() {
@@ -130,24 +113,52 @@ public class ExpressionState {
 	}
 
 	public TypedValue getScopeRootContextObject() {
-		if (this.scopeRootObjects == null || this.scopeRootObjects.isEmpty()) {
+		if (CollectionUtils.isEmpty(this.scopeRootObjects)) {
 			return this.rootObject;
 		}
-		return this.scopeRootObjects.peek();
+		return this.scopeRootObjects.element();
 	}
 
-	public void setVariable(String name, Object value) {
+	/**
+	 * Assign the value created by the specified {@link Supplier} to a named variable
+	 * within the evaluation context.
+	 * <p>In contrast to {@link #setVariable(String, Object)}, this method should
+	 * only be invoked to support assignment within an expression.
+	 * @param name the name of the variable to assign
+	 * @param valueSupplier the supplier of the value to be assigned to the variable
+	 * @return a {@link TypedValue} wrapping the assigned value
+	 * @since 5.2.24
+	 * @see EvaluationContext#assignVariable(String, Supplier)
+	 */
+	public TypedValue assignVariable(String name, Supplier<TypedValue> valueSupplier) {
+		trackOperation();
+		return this.relatedContext.assignVariable(name, valueSupplier);
+	}
+
+	/**
+	 * Set a named variable in the evaluation context to a specified value.
+	 * <p>In contrast to {@link #assignVariable(String, Supplier)}, this method
+	 * should only be invoked programmatically.
+	 * @param name the name of the variable to set
+	 * @param value the value to be placed in the variable
+	 * @see EvaluationContext#setVariable(String, Object)
+	 */
+	public void setVariable(String name, @Nullable Object value) {
 		this.relatedContext.setVariable(name, value);
 	}
 
+	/**
+	 * Look up a named global variable in the evaluation context.
+	 * @param name the name of the variable to look up
+	 * @return a {@link TypedValue} containing the value of the variable, or
+	 * {@link TypedValue#NULL} if the variable does not exist
+	 * @see #assignVariable(String, Supplier)
+	 * @see #setVariable(String, Object)
+	 */
 	public TypedValue lookupVariable(String name) {
+		trackOperation();
 		Object value = this.relatedContext.lookupVariable(name);
-		if (value == null) {
-			return TypedValue.NULL;
-		}
-		else {
-			return new TypedValue(value);
-		}
+		return (value != null ? new TypedValue(value) : TypedValue.NULL);
 	}
 
 	public TypeComparator getTypeComparator() {
@@ -158,66 +169,56 @@ public class ExpressionState {
 		return this.relatedContext.getTypeLocator().findType(type);
 	}
 
-	public Object convertValue(Object value, TypeDescriptor targetTypeDescriptor) throws EvaluationException {
-		return this.relatedContext.getTypeConverter().convertValue(value,
-				TypeDescriptor.forObject(value), targetTypeDescriptor);
-	}
-
 	public TypeConverter getTypeConverter() {
 		return this.relatedContext.getTypeConverter();
 	}
 
-	public Object convertValue(TypedValue value, TypeDescriptor targetTypeDescriptor) throws EvaluationException {
+	public Object convertValue(Object value, TypeDescriptor targetTypeDescriptor) throws EvaluationException {
+		Object result = this.relatedContext.getTypeConverter().convertValue(
+				value, TypeDescriptor.forObject(value), targetTypeDescriptor);
+		if (result == null) {
+			throw new IllegalStateException("Null conversion result for value [" + value + "]");
+		}
+		return result;
+	}
+
+	public @Nullable Object convertValue(TypedValue value, TypeDescriptor targetTypeDescriptor) throws EvaluationException {
 		Object val = value.getValue();
-		return this.relatedContext.getTypeConverter().convertValue(val, TypeDescriptor.forObject(val), targetTypeDescriptor);
+		return this.relatedContext.getTypeConverter().convertValue(
+				val, TypeDescriptor.forObject(val), targetTypeDescriptor);
 	}
 
-	/*
-	 * A new scope is entered when a function is invoked.
+	/**
+	 * Enter a new scope with a new {@linkplain #getActiveContextObject() root
+	 * context object} and a new local variable scope.
 	 */
-	public void enterScope(Map<String, Object> argMap) {
-		ensureVariableScopesInitialized();
-		this.variableScopes.push(new VariableScope(argMap));
-		this.scopeRootObjects.push(getActiveContextObject());
-	}
-
 	public void enterScope() {
-		ensureVariableScopesInitialized();
-		this.variableScopes.push(new VariableScope(Collections.<String,Object>emptyMap()));
-		this.scopeRootObjects.push(getActiveContextObject());
-	}
-
-	public void enterScope(String name, Object value) {
-		ensureVariableScopesInitialized();
-		this.variableScopes.push(new VariableScope(name, value));
-		this.scopeRootObjects.push(getActiveContextObject());
+		initScopeRootObjects().push(getActiveContextObject());
 	}
 
 	public void exitScope() {
-		ensureVariableScopesInitialized();
-		this.variableScopes.pop();
-		this.scopeRootObjects.pop();
+		initScopeRootObjects().pop();
 	}
 
-	public void setLocalVariable(String name, Object value) {
-		ensureVariableScopesInitialized();
-		this.variableScopes.peek().setVariable(name, value);
-	}
 
-	public Object lookupLocalVariable(String name) {
-		ensureVariableScopesInitialized();
-		int scopeNumber = this.variableScopes.size() - 1;
-		for (int i = scopeNumber; i >= 0; i--) {
-			if (this.variableScopes.get(i).definesVariable(name)) {
-				return this.variableScopes.get(i).lookupVariable(name);
-			}
+	private Deque<TypedValue> initContextObjects() {
+		if (this.contextObjects == null) {
+			this.contextObjects = new ArrayDeque<>();
 		}
-		return null;
+		return this.contextObjects;
 	}
 
-	public TypedValue operate(Operation op, Object left, Object right) throws EvaluationException {
+	private Deque<TypedValue> initScopeRootObjects() {
+		if (this.scopeRootObjects == null) {
+			this.scopeRootObjects = new ArrayDeque<>();
+		}
+		return this.scopeRootObjects;
+	}
+
+	public TypedValue operate(Operation op, @Nullable Object left, @Nullable Object right) throws EvaluationException {
 		OperatorOverloader overloader = this.relatedContext.getOperatorOverloader();
 		if (overloader.overridesOperation(op, left, right)) {
+			trackOperation();
 			Object returnValue = overloader.operate(op, left, right);
 			return new TypedValue(returnValue);
 		}
@@ -240,41 +241,15 @@ public class ExpressionState {
 		return this.configuration;
 	}
 
-
 	/**
-	 * A new scope is entered when a function is called and it is used to hold the
-	 * parameters to the function call. If the names of the parameters clash with
-	 * those in a higher level scope, those in the higher level scope will not be
-	 * accessible whilst the function is executing. When the function returns,
-	 * the scope is exited.
+	 * Track an operation during expression evaluation.
+	 * @since 6.2.19
+	 * @see SpelParserConfiguration#getMaximumOperations()
 	 */
-	private static class VariableScope {
-
-		private final Map<String, Object> vars = new HashMap<>();
-
-		public VariableScope() {
-		}
-
-		public VariableScope(Map<String, Object> arguments) {
-			if (arguments != null) {
-				this.vars.putAll(arguments);
-			}
-		}
-
-		public VariableScope(String name, Object value) {
-			this.vars.put(name,value);
-		}
-
-		public Object lookupVariable(String name) {
-			return this.vars.get(name);
-		}
-
-		public void setVariable(String name, Object value) {
-			this.vars.put(name,value);
-		}
-
-		public boolean definesVariable(String name) {
-			return this.vars.containsKey(name);
+	public void trackOperation() {
+		int maxOperations = this.configuration.getMaximumOperations();
+		if (++this.operationsCount >= maxOperations) {
+			throw new SpelEvaluationException(SpelMessage.MAX_OPERATIONS_EXCEEDED, maxOperations);
 		}
 	}
 

@@ -1,49 +1,40 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans;
 
 import java.beans.BeanInfo;
 import java.beans.IntrospectionException;
-import java.beans.Introspector;
 import java.lang.reflect.Method;
 
 import org.springframework.core.Ordered;
 
 /**
- * {@link BeanInfoFactory} implementation that evaluates whether bean classes have
- * "non-standard" JavaBeans setter methods and are thus candidates for introspection
- * by Spring's (package-visible) {@code ExtendedBeanInfo} implementation.
+ * Extension of {@link StandardBeanInfoFactory} that supports "non-standard"
+ * JavaBeans setter methods through introspection by Spring's
+ * (package-visible) {@code ExtendedBeanInfo} implementation.
+ *
+ * <p>To be configured via a {@code META-INF/spring.factories} file with the following content:
+ *
+ * <p>{@code org.springframework.beans.BeanInfoFactory=org.springframework.beans.ExtendedBeanInfoFactory}
  *
  * <p>Ordered at {@link Ordered#LOWEST_PRECEDENCE} to allow other user-defined
  * {@link BeanInfoFactory} types to take precedence.
  *
  * @author Chris Beams
+ * @author Juergen Hoeller
  * @since 3.2
- * @see BeanInfoFactory
+ * @see StandardBeanInfoFactory
  * @see CachedIntrospectionResults
  */
-public class ExtendedBeanInfoFactory implements BeanInfoFactory, Ordered {
+public class ExtendedBeanInfoFactory extends StandardBeanInfoFactory {
 
-	/**
-	 * Return an {@link ExtendedBeanInfo} for the given bean class, if applicable.
-	 */
 	@Override
 	public BeanInfo getBeanInfo(Class<?> beanClass) throws IntrospectionException {
-		return (supports(beanClass) ? new ExtendedBeanInfo(Introspector.getBeanInfo(beanClass)) : null);
+		BeanInfo beanInfo = super.getBeanInfo(beanClass);
+		return (supports(beanClass) ? new ExtendedBeanInfo(beanInfo) : beanInfo);
 	}
 
 	/**
@@ -57,11 +48,6 @@ public class ExtendedBeanInfoFactory implements BeanInfoFactory, Ordered {
 			}
 		}
 		return false;
-	}
-
-	@Override
-	public int getOrder() {
-		return Ordered.LOWEST_PRECEDENCE;
 	}
 
 }

@@ -1,119 +1,126 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.cache.interceptor;
 
-import org.junit.Test;
+import java.lang.reflect.Method;
 
-import static org.hamcrest.Matchers.*;
-import static org.junit.Assert.*;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.core.testfixture.io.SerializationTestUtils;
+import org.springframework.util.ReflectionUtils;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Tests for {@link SimpleKeyGenerator} and {@link SimpleKey}.
  *
  * @author Phillip Webb
  * @author Stephane Nicoll
+ * @author Juergen Hoeller
+ * @author Sebastien Deleuze
  */
-public class SimpleKeyGeneratorTests {
+class SimpleKeyGeneratorTests {
 
 	private final SimpleKeyGenerator generator = new SimpleKeyGenerator();
 
 
 	@Test
-	public void noValues() {
+	void noValues() {
 		Object k1 = generateKey(new Object[] {});
 		Object k2 = generateKey(new Object[] {});
 		Object k3 = generateKey(new Object[] { "different" });
-		assertThat(k1.hashCode(), equalTo(k2.hashCode()));
-		assertThat(k1.hashCode(), not(equalTo(k3.hashCode())));
-		assertThat(k1, equalTo(k2));
-		assertThat(k1, not(equalTo(k3)));
+		assertThat(k1.hashCode()).isEqualTo(k2.hashCode());
+		assertThat(k1.hashCode()).isNotEqualTo(k3.hashCode());
+		assertThat(k1).isEqualTo(k2);
+		assertThat(k1).isNotEqualTo(k3);
 	}
 
 	@Test
-	public void singleValue(){
+	void singleValue() {
 		Object k1 = generateKey(new Object[] { "a" });
 		Object k2 = generateKey(new Object[] { "a" });
 		Object k3 = generateKey(new Object[] { "different" });
-		assertThat(k1.hashCode(), equalTo(k2.hashCode()));
-		assertThat(k1.hashCode(), not(equalTo(k3.hashCode())));
-		assertThat(k1, equalTo(k2));
-		assertThat(k1, not(equalTo(k3)));
-		assertThat(k1, equalTo("a"));
+		assertThat(k1.hashCode()).isEqualTo(k2.hashCode());
+		assertThat(k1.hashCode()).isNotEqualTo(k3.hashCode());
+		assertThat(k1).isEqualTo(k2);
+		assertThat(k1).isNotEqualTo(k3);
+		assertThat(k1).isEqualTo("a");
 	}
 
 	@Test
-	public void multipleValues()  {
+	void multipleValues() {
 		Object k1 = generateKey(new Object[] { "a", 1, "b" });
 		Object k2 = generateKey(new Object[] { "a", 1, "b" });
 		Object k3 = generateKey(new Object[] { "b", 1, "a" });
-		assertThat(k1.hashCode(), equalTo(k2.hashCode()));
-		assertThat(k1.hashCode(), not(equalTo(k3.hashCode())));
-		assertThat(k1, equalTo(k2));
-		assertThat(k1, not(equalTo(k3)));
+		assertThat(k1.hashCode()).isEqualTo(k2.hashCode());
+		assertThat(k1.hashCode()).isNotEqualTo(k3.hashCode());
+		assertThat(k1).isEqualTo(k2);
+		assertThat(k1).isNotEqualTo(k3);
 	}
 
 	@Test
-	public void singleNullValue() {
+	void singleNullValue() {
 		Object k1 = generateKey(new Object[] { null });
 		Object k2 = generateKey(new Object[] { null });
 		Object k3 = generateKey(new Object[] { "different" });
-		assertThat(k1.hashCode(), equalTo(k2.hashCode()));
-		assertThat(k1.hashCode(), not(equalTo(k3.hashCode())));
-		assertThat(k1, equalTo(k2));
-		assertThat(k1, not(equalTo(k3)));
-		assertThat(k1, instanceOf(SimpleKey.class));
+		assertThat(k1.hashCode()).isEqualTo(k2.hashCode());
+		assertThat(k1.hashCode()).isNotEqualTo(k3.hashCode());
+		assertThat(k1).isEqualTo(k2);
+		assertThat(k1).isNotEqualTo(k3);
+		assertThat(k1).isInstanceOf(SimpleKey.class);
 	}
 
 	@Test
-	public void multipleNullValues() {
+	void multipleNullValues() {
 		Object k1 = generateKey(new Object[] { "a", null, "b", null });
 		Object k2 = generateKey(new Object[] { "a", null, "b", null });
 		Object k3 = generateKey(new Object[] { "a", null, "b" });
-		assertThat(k1.hashCode(), equalTo(k2.hashCode()));
-		assertThat(k1.hashCode(), not(equalTo(k3.hashCode())));
-		assertThat(k1, equalTo(k2));
-		assertThat(k1, not(equalTo(k3)));
+		assertThat(k1.hashCode()).isEqualTo(k2.hashCode());
+		assertThat(k1.hashCode()).isNotEqualTo(k3.hashCode());
+		assertThat(k1).isEqualTo(k2);
+		assertThat(k1).isNotEqualTo(k3);
 	}
 
 	@Test
-	public void plainArray() {
+	void plainArray() {
 		Object k1 = generateKey(new Object[] { new String[]{"a", "b"} });
 		Object k2 = generateKey(new Object[] { new String[]{"a", "b"} });
 		Object k3 = generateKey(new Object[] { new String[]{"b", "a"} });
-		assertThat(k1.hashCode(), equalTo(k2.hashCode()));
-		assertThat(k1.hashCode(), not(equalTo(k3.hashCode())));
-		assertThat(k1, equalTo(k2));
-		assertThat(k1, not(equalTo(k3)));
+		assertThat(k1.hashCode()).isEqualTo(k2.hashCode());
+		assertThat(k1.hashCode()).isNotEqualTo(k3.hashCode());
+		assertThat(k1).isEqualTo(k2);
+		assertThat(k1).isNotEqualTo(k3);
 	}
 
 	@Test
-	public void arrayWithExtraParameter() {
+	void arrayWithExtraParameter() {
 		Object k1 = generateKey(new Object[] { new String[]{"a", "b"}, "c" });
 		Object k2 = generateKey(new Object[] { new String[]{"a", "b"}, "c" });
 		Object k3 = generateKey(new Object[] { new String[]{"b", "a"}, "c" });
-		assertThat(k1.hashCode(), equalTo(k2.hashCode()));
-		assertThat(k1.hashCode(), not(equalTo(k3.hashCode())));
-		assertThat(k1, equalTo(k2));
-		assertThat(k1, not(equalTo(k3)));
+		assertThat(k1.hashCode()).isEqualTo(k2.hashCode());
+		assertThat(k1.hashCode()).isNotEqualTo(k3.hashCode());
+		assertThat(k1).isEqualTo(k2);
+		assertThat(k1).isNotEqualTo(k3);
+	}
+
+	@Test
+	void serializedKeys() throws Exception {
+		Object k1 = SerializationTestUtils.serializeAndDeserialize(generateKey(new Object[] { "a", 1, "b" }));
+		Object k2 = SerializationTestUtils.serializeAndDeserialize(generateKey(new Object[] { "a", 1, "b" }));
+		Object k3 = SerializationTestUtils.serializeAndDeserialize(generateKey(new Object[] { "b", 1, "a" }));
+		assertThat(k1.hashCode()).isEqualTo(k2.hashCode());
+		assertThat(k1.hashCode()).isNotEqualTo(k3.hashCode());
+		assertThat(k1).isEqualTo(k2);
+		assertThat(k1).isNotEqualTo(k3);
 	}
 
 
 	private Object generateKey(Object[] arguments) {
-		return this.generator.generate(null, null, arguments);
+		Method method = ReflectionUtils.findMethod(getClass(), "generateKey", Object[].class);
+		return this.generator.generate(this, method, arguments);
 	}
 
 }

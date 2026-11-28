@@ -1,23 +1,14 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * Exception thrown when instantiation of a bean failed.
@@ -29,11 +20,11 @@ import java.lang.reflect.Method;
 @SuppressWarnings("serial")
 public class BeanInstantiationException extends FatalBeanException {
 
-	private Class<?> beanClass;
+	private final Class<?> beanClass;
 
-	private Constructor<?> constructor;
+	private final @Nullable Constructor<?> constructor;
 
-	private Method constructingMethod;
+	private final @Nullable Method constructingMethod;
 
 
 	/**
@@ -51,9 +42,11 @@ public class BeanInstantiationException extends FatalBeanException {
 	 * @param msg the detail message
 	 * @param cause the root cause
 	 */
-	public BeanInstantiationException(Class<?> beanClass, String msg, Throwable cause) {
+	public BeanInstantiationException(Class<?> beanClass, String msg, @Nullable Throwable cause) {
 		super("Failed to instantiate [" + beanClass.getName() + "]: " + msg, cause);
 		this.beanClass = beanClass;
+		this.constructor = null;
+		this.constructingMethod = null;
 	}
 
 	/**
@@ -63,10 +56,11 @@ public class BeanInstantiationException extends FatalBeanException {
 	 * @param cause the root cause
 	 * @since 4.3
 	 */
-	public BeanInstantiationException(Constructor<?> constructor, String msg, Throwable cause) {
+	public BeanInstantiationException(Constructor<?> constructor, @Nullable String msg, @Nullable Throwable cause) {
 		super("Failed to instantiate [" + constructor.getDeclaringClass().getName() + "]: " + msg, cause);
 		this.beanClass = constructor.getDeclaringClass();
 		this.constructor = constructor;
+		this.constructingMethod = null;
 	}
 
 	/**
@@ -77,9 +71,10 @@ public class BeanInstantiationException extends FatalBeanException {
 	 * @param cause the root cause
 	 * @since 4.3
 	 */
-	public BeanInstantiationException(Method constructingMethod, String msg, Throwable cause) {
+	public BeanInstantiationException(Method constructingMethod, @Nullable String msg, @Nullable Throwable cause) {
 		super("Failed to instantiate [" + constructingMethod.getReturnType().getName() + "]: " + msg, cause);
 		this.beanClass = constructingMethod.getReturnType();
+		this.constructor = null;
 		this.constructingMethod = constructingMethod;
 	}
 
@@ -98,7 +93,7 @@ public class BeanInstantiationException extends FatalBeanException {
 	 * factory method or in case of default instantiation
 	 * @since 4.3
 	 */
-	public Constructor<?> getConstructor() {
+	public @Nullable Constructor<?> getConstructor() {
 		return this.constructor;
 	}
 
@@ -108,7 +103,7 @@ public class BeanInstantiationException extends FatalBeanException {
 	 * or {@code null} in case of constructor-based instantiation
 	 * @since 4.3
 	 */
-	public Method getConstructingMethod() {
+	public @Nullable Method getConstructingMethod() {
 		return this.constructingMethod;
 	}
 

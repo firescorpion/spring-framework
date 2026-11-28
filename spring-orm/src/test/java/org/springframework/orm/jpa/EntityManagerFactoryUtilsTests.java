@@ -1,32 +1,20 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.orm.jpa;
 
-import javax.persistence.EntityExistsException;
-import javax.persistence.EntityManager;
-import javax.persistence.EntityManagerFactory;
-import javax.persistence.EntityNotFoundException;
-import javax.persistence.NoResultException;
-import javax.persistence.NonUniqueResultException;
-import javax.persistence.OptimisticLockException;
-import javax.persistence.PersistenceException;
-import javax.persistence.TransactionRequiredException;
-
-import org.junit.Test;
+import jakarta.persistence.EntityExistsException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.NoResultException;
+import jakarta.persistence.NonUniqueResultException;
+import jakarta.persistence.OptimisticLockException;
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.TransactionRequiredException;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,8 +23,10 @@ import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 /**
  * @author Costin Leau
@@ -44,74 +34,67 @@ import static org.mockito.BDDMockito.*;
  * @author Juergen Hoeller
  * @author Phillip Webb
  */
-public class EntityManagerFactoryUtilsTests {
+class EntityManagerFactoryUtilsTests {
 
 	/*
 	 * Test method for
 	 * 'org.springframework.orm.jpa.EntityManagerFactoryUtils.doGetEntityManager(EntityManagerFactory)'
 	 */
 	@Test
-	public void testDoGetEntityManager() {
+	void doGetEntityManager() {
 		// test null assertion
-		try {
-			EntityManagerFactoryUtils.doGetTransactionalEntityManager(null, null);
-			fail("expected exception");
-		}
-		catch (IllegalArgumentException ex) {
-			// it's okay
-		}
-		EntityManagerFactory factory = mock(EntityManagerFactory.class);
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				EntityManagerFactoryUtils.doGetTransactionalEntityManager(null, null));
+		EntityManagerFactory factory = mock();
 
 		// no tx active
-		assertNull(EntityManagerFactoryUtils.doGetTransactionalEntityManager(factory, null));
-		assertTrue(TransactionSynchronizationManager.getResourceMap().isEmpty());
+		assertThat(EntityManagerFactoryUtils.doGetTransactionalEntityManager(factory, null)).isNull();
+		assertThat(TransactionSynchronizationManager.getResourceMap()).isEmpty();
 	}
 
 	@Test
-	public void testDoGetEntityManagerWithTx() throws Exception {
+	void doGetEntityManagerWithTx() {
 		try {
-			EntityManagerFactory factory = mock(EntityManagerFactory.class);
-			EntityManager manager = mock(EntityManager.class);
+			EntityManagerFactory factory = mock();
+			EntityManager manager = mock();
 
 			TransactionSynchronizationManager.initSynchronization();
 			given(factory.createEntityManager()).willReturn(manager);
 
 			// no tx active
-			assertSame(manager, EntityManagerFactoryUtils.doGetTransactionalEntityManager(factory, null));
-			assertSame(manager, ((EntityManagerHolder)TransactionSynchronizationManager.unbindResource(factory)).getEntityManager());
+			assertThat(EntityManagerFactoryUtils.doGetTransactionalEntityManager(factory, null)).isSameAs(manager);
+			assertThat(((EntityManagerHolder) TransactionSynchronizationManager.unbindResource(factory)).getEntityManager()).isSameAs(manager);
 		}
 		finally {
 			TransactionSynchronizationManager.clearSynchronization();
 		}
 
-		assertTrue(TransactionSynchronizationManager.getResourceMap().isEmpty());
+		assertThat(TransactionSynchronizationManager.getResourceMap()).isEmpty();
 	}
 
 	@Test
-	public void testTranslatesIllegalStateException() {
+	void translatesIllegalStateException() {
 		IllegalStateException ise = new IllegalStateException();
 		DataAccessException dex = EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(ise);
-		assertSame(ise, dex.getCause());
-		assertTrue(dex instanceof InvalidDataAccessApiUsageException);
+		assertThat(dex.getCause()).isSameAs(ise);
+		assertThat(dex).isInstanceOf(InvalidDataAccessApiUsageException.class);
 	}
 
 	@Test
-	public void testTranslatesIllegalArgumentException() {
+	void translatesIllegalArgumentException() {
 		IllegalArgumentException iae = new IllegalArgumentException();
 		DataAccessException dex = EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(iae);
-		assertSame(iae, dex.getCause());
-		assertTrue(dex instanceof InvalidDataAccessApiUsageException);
+		assertThat(dex.getCause()).isSameAs(iae);
+		assertThat(dex).isInstanceOf(InvalidDataAccessApiUsageException.class);
 	}
 
 	/**
 	 * We do not convert unknown exceptions. They may result from user code.
 	 */
 	@Test
-	public void testDoesNotTranslateUnfamiliarException() {
+	void doesNotTranslateUnfamiliarException() {
 		UnsupportedOperationException userRuntimeException = new UnsupportedOperationException();
-		assertNull(
-				"Exception should not be wrapped",
-				EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(userRuntimeException));
+		assertThat(EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(userRuntimeException)).as("Exception should not be wrapped").isNull();
 	}
 
 	/*
@@ -120,35 +103,28 @@ public class EntityManagerFactoryUtilsTests {
 	 */
 	@Test
 	@SuppressWarnings("serial")
-	public void testConvertJpaPersistenceException() {
+	void convertJpaPersistenceException() {
 		EntityNotFoundException entityNotFound = new EntityNotFoundException();
-		assertSame(JpaObjectRetrievalFailureException.class,
-				EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(entityNotFound).getClass());
+		assertThat(EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(entityNotFound).getClass()).isSameAs(JpaObjectRetrievalFailureException.class);
 
 		NoResultException noResult = new NoResultException();
-		assertSame(EmptyResultDataAccessException.class,
-				EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(noResult).getClass());
+		assertThat(EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(noResult).getClass()).isSameAs(EmptyResultDataAccessException.class);
 
 		NonUniqueResultException nonUniqueResult = new NonUniqueResultException();
-		assertSame(IncorrectResultSizeDataAccessException.class,
-				EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(nonUniqueResult).getClass());
+		assertThat(EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(nonUniqueResult).getClass()).isSameAs(IncorrectResultSizeDataAccessException.class);
 
 		OptimisticLockException optimisticLock = new OptimisticLockException();
-		assertSame(JpaOptimisticLockingFailureException.class,
-				EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(optimisticLock).getClass());
+		assertThat(EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(optimisticLock).getClass()).isSameAs(JpaOptimisticLockingFailureException.class);
 
 		EntityExistsException entityExists = new EntityExistsException("foo");
-		assertSame(DataIntegrityViolationException.class,
-				EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(entityExists).getClass());
+		assertThat(EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(entityExists).getClass()).isSameAs(DataIntegrityViolationException.class);
 
 		TransactionRequiredException transactionRequired = new TransactionRequiredException("foo");
-		assertSame(InvalidDataAccessApiUsageException.class,
-				EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(transactionRequired).getClass());
+		assertThat(EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(transactionRequired).getClass()).isSameAs(InvalidDataAccessApiUsageException.class);
 
 		PersistenceException unknown = new PersistenceException() {
 		};
-		assertSame(JpaSystemException.class,
-				EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(unknown).getClass());
+		assertThat(EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(unknown).getClass()).isSameAs(JpaSystemException.class);
 	}
 
 }

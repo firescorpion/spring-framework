@@ -1,24 +1,13 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.server.reactive;
 
-import reactor.core.publisher.Mono;
+import org.jspecify.annotations.Nullable;
 
-import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ReactiveHttpOutputMessage;
 import org.springframework.http.ResponseCookie;
 import org.springframework.util.MultiValueMap;
@@ -28,22 +17,37 @@ import org.springframework.util.MultiValueMap;
  *
  * @author Arjen Poutsma
  * @author Sebastien Deleuze
+ * @author Rossen Stoyanchev
  * @since 5.0
  */
 public interface ServerHttpResponse extends ReactiveHttpOutputMessage {
 
 	/**
 	 * Set the HTTP status code of the response.
-	 * @param status the HTTP status as an {@link HttpStatus} enum value
-	 * @return {@code false} if the status code has not been set because the HTTP response
-	 * is already committed, {@code true} if it has been set correctly.
+	 * @param status the HTTP status as an {@link HttpStatusCode} value
+	 * @return {@code false} if the status code change wasn't processed because
+	 * the HTTP response is committed, {@code true} if successfully set.
 	 */
-	boolean setStatusCode(HttpStatus status);
+	boolean setStatusCode(@Nullable HttpStatusCode status);
 
 	/**
-	 * Return the HTTP status code or {@code null} if not set.
+	 * Return the status code that has been set, or otherwise fall back on the
+	 * status of the response from the underlying server. The return value may
+	 * be {@code null} if there is no default value from the
+	 * underlying server.
 	 */
-	HttpStatus getStatusCode();
+	@Nullable HttpStatusCode getStatusCode();
+
+	/**
+	 * Set the HTTP status code to the given value as an integer.
+	 * @param value the status code value
+	 * @return {@code false} if the status code change wasn't processed because
+	 * the HTTP response is committed, {@code true} if successfully set.
+	 * @since 5.2.4
+	 */
+	default boolean setRawStatusCode(@Nullable Integer value) {
+		return setStatusCode(value != null ? HttpStatusCode.valueOf(value) : null);
+	}
 
 	/**
 	 * Return a mutable map with the cookies to send to the server.
@@ -51,14 +55,10 @@ public interface ServerHttpResponse extends ReactiveHttpOutputMessage {
 	MultiValueMap<String, ResponseCookie> getCookies();
 
 	/**
-	 * Indicate that request handling is complete, allowing for any cleanup or
-	 * end-of-processing tasks to be performed such as applying header changes
-	 * made via {@link #getHeaders()} to the underlying server response (if not
-	 * applied already).
-	 * <p>This method should be automatically invoked at the end of request
-	 * processing so typically applications should not have to invoke it.
-	 * If invoked multiple times it should have no side effects.
+	 * Add the given {@code ResponseCookie}.
+	 * @param cookie the cookie to add
+	 * @throws IllegalStateException if the response has already been committed
 	 */
-	Mono<Void> setComplete();
+	void addCookie(ResponseCookie cookie);
 
 }

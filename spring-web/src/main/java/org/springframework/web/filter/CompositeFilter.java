@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.filter;
@@ -19,12 +8,13 @@ package org.springframework.web.filter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import javax.servlet.Filter;
-import javax.servlet.FilterChain;
-import javax.servlet.FilterConfig;
-import javax.servlet.ServletException;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
+
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.FilterConfig;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
 
 /**
  * A generic composite servlet {@link Filter} that just delegates its behavior
@@ -45,7 +35,7 @@ public class CompositeFilter implements Filter {
 
 
 	public void setFilters(List<? extends Filter> filters) {
-		this.filters = new ArrayList<Filter>(filters);
+		this.filters = new ArrayList<>(filters);
 	}
 
 
@@ -74,14 +64,37 @@ public class CompositeFilter implements Filter {
 	}
 
 	/**
-	 * Clean up all the filters supplied, calling each one's destroy method in turn, but in reverse order.
-	 * @see Filter#init(FilterConfig)
+	 * Clean up all the filters supplied, calling each one's {@code destroy()}
+	 * method in turn, but in reverse order.
+	 * <p>If a filter's {@code destroy()} method throws a {@link RuntimeException}
+	 * or {@link Error}, the remaining filters are still destroyed. Once all
+	 * filters have been processed, the first failure is rethrown as is, with any
+	 * subsequent failures added to it as {@linkplain Throwable#addSuppressed
+	 * suppressed exceptions}.
+	 * @see Filter#destroy()
 	 */
 	@Override
 	public void destroy() {
+		Throwable firstFailure = null;
 		for (int i = this.filters.size(); i-- > 0;) {
 			Filter filter = this.filters.get(i);
-			filter.destroy();
+			try {
+				filter.destroy();
+			}
+			catch (Throwable ex) {
+				if (firstFailure == null) {
+					firstFailure = ex;
+				}
+				else if (firstFailure != ex) {
+					firstFailure.addSuppressed(ex);
+				}
+			}
+		}
+		if (firstFailure instanceof RuntimeException runtimeException) {
+			throw runtimeException;
+		}
+		if (firstFailure instanceof Error error) {
+			throw error;
 		}
 	}
 

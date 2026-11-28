@@ -1,23 +1,14 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.scheduling.quartz;
 
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
+import org.quartz.Job;
 import org.quartz.JobDataMap;
 import org.quartz.JobDetail;
 import org.quartz.Scheduler;
@@ -28,6 +19,7 @@ import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
+import org.springframework.util.Assert;
 
 /**
  * A Spring {@link FactoryBean} for creating a Quartz {@link org.quartz.JobDetail}
@@ -47,11 +39,11 @@ import org.springframework.context.ApplicationContextAware;
 public class JobDetailFactoryBean
 		implements FactoryBean<JobDetail>, BeanNameAware, ApplicationContextAware, InitializingBean {
 
-	private String name;
+	private @Nullable String name;
 
-	private String group;
+	private @Nullable String group;
 
-	private Class<?> jobClass;
+	private @Nullable Class<? extends Job> jobClass;
 
 	private JobDataMap jobDataMap = new JobDataMap();
 
@@ -59,15 +51,15 @@ public class JobDetailFactoryBean
 
 	private boolean requestsRecovery = false;
 
-	private String description;
+	private @Nullable String description;
 
-	private String beanName;
+	private @Nullable String beanName;
 
-	private ApplicationContext applicationContext;
+	private @Nullable ApplicationContext applicationContext;
 
-	private String applicationContextJobDataKey;
+	private @Nullable String applicationContextJobDataKey;
 
-	private JobDetail jobDetail;
+	private @Nullable JobDetail jobDetail;
 
 
 	/**
@@ -87,7 +79,7 @@ public class JobDetailFactoryBean
 	/**
 	 * Specify the job's implementation class.
 	 */
-	public void setJobClass(Class<?> jobClass) {
+	public void setJobClass(Class<? extends Job> jobClass) {
 		this.jobClass = jobClass;
 	}
 
@@ -113,7 +105,7 @@ public class JobDetailFactoryBean
 	 * <p>Note: When using persistent Jobs whose JobDetail will be kept in the
 	 * database, do not put Spring-managed beans or an ApplicationContext
 	 * reference into the JobDataMap but rather into the SchedulerContext.
-	 * @param jobDataAsMap Map with String keys and any objects as values
+	 * @param jobDataAsMap a Map with String keys and any objects as values
 	 * (for example Spring-managed beans)
 	 * @see org.springframework.scheduling.quartz.SchedulerFactoryBean#setSchedulerContextAsMap
 	 */
@@ -130,7 +122,7 @@ public class JobDetailFactoryBean
 	}
 
 	/**
-	 * Set the recovery flag for this job, i.e. whether or not the job should
+	 * Set the recovery flag for this job, i.e. whether the job should
 	 * get re-executed if a 'recovery' or 'fail-over' situation is encountered.
 	 */
 	public void setRequestsRecovery(boolean requestsRecovery) {
@@ -176,8 +168,9 @@ public class JobDetailFactoryBean
 
 
 	@Override
-	@SuppressWarnings("unchecked")
 	public void afterPropertiesSet() {
+		Assert.notNull(this.jobClass, "Property 'jobClass' is required");
+
 		if (this.name == null) {
 			this.name = this.beanName;
 		}
@@ -187,16 +180,16 @@ public class JobDetailFactoryBean
 		if (this.applicationContextJobDataKey != null) {
 			if (this.applicationContext == null) {
 				throw new IllegalStateException(
-					"JobDetailBean needs to be set up in an ApplicationContext " +
-					"to be able to handle an 'applicationContextJobDataKey'");
+						"JobDetailBean needs to be set up in an ApplicationContext " +
+						"to be able to handle an 'applicationContextJobDataKey'");
 			}
 			getJobDataMap().put(this.applicationContextJobDataKey, this.applicationContext);
 		}
 
 		JobDetailImpl jdi = new JobDetailImpl();
-		jdi.setName(this.name);
+		jdi.setName(this.name != null ? this.name : toString());
 		jdi.setGroup(this.group);
-		jdi.setJobClass((Class) this.jobClass);
+		jdi.setJobClass(this.jobClass);
 		jdi.setJobDataMap(this.jobDataMap);
 		jdi.setDurability(this.durability);
 		jdi.setRequestsRecovery(this.requestsRecovery);
@@ -206,7 +199,7 @@ public class JobDetailFactoryBean
 
 
 	@Override
-	public JobDetail getObject() {
+	public @Nullable JobDetail getObject() {
 		return this.jobDetail;
 	}
 

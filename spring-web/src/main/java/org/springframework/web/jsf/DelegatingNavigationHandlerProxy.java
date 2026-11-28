@@ -1,23 +1,13 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.jsf;
 
-import javax.faces.application.NavigationHandler;
-import javax.faces.context.FacesContext;
+import jakarta.faces.application.NavigationHandler;
+import jakarta.faces.context.FacesContext;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.web.context.WebApplicationContext;
@@ -74,11 +64,11 @@ public class DelegatingNavigationHandlerProxy extends NavigationHandler {
 
 	/**
 	 * Default name of the target bean in the Spring application context:
-	 * "jsfNavigationHandler"
+	 * "jsfNavigationHandler".
 	 */
-	public final static String DEFAULT_TARGET_BEAN_NAME = "jsfNavigationHandler";
+	public static final String DEFAULT_TARGET_BEAN_NAME = "jsfNavigationHandler";
 
-	private NavigationHandler originalNavigationHandler;
+	private @Nullable NavigationHandler originalNavigationHandler;
 
 
 	/**
@@ -108,8 +98,8 @@ public class DelegatingNavigationHandlerProxy extends NavigationHandler {
 	@Override
 	public void handleNavigation(FacesContext facesContext, String fromAction, String outcome) {
 		NavigationHandler handler = getDelegate(facesContext);
-		if (handler instanceof DecoratingNavigationHandler) {
-			((DecoratingNavigationHandler) handler).handleNavigation(
+		if (handler instanceof DecoratingNavigationHandler decoratingNavigationHandler) {
+			decoratingNavigationHandler.handleNavigation(
 					facesContext, fromAction, outcome, this.originalNavigationHandler);
 		}
 		else {

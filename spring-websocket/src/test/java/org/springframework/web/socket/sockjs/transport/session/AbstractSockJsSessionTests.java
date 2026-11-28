@@ -1,53 +1,37 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.sockjs.transport.session;
 
-import org.junit.Before;
+import org.junit.jupiter.api.BeforeEach;
 
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.socket.WebSocketHandler;
 
-import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
  * Base class for SockJS Session tests classes.
  *
  * @author Rossen Stoyanchev
  */
-public abstract class AbstractSockJsSessionTests<S extends AbstractSockJsSession> {
+abstract class AbstractSockJsSessionTests<S extends AbstractSockJsSession> {
 
-	protected WebSocketHandler webSocketHandler;
+	protected WebSocketHandler webSocketHandler = mock();
 
-	protected StubSockJsServiceConfig sockJsConfig;
+	protected TaskScheduler taskScheduler = mock();
 
-	protected TaskScheduler taskScheduler;
+	protected StubSockJsServiceConfig sockJsConfig = new StubSockJsServiceConfig();
 
 	protected S session;
 
 
-	@Before
-	public void setUp() {
-		this.webSocketHandler = mock(WebSocketHandler.class);
-		this.taskScheduler = mock(TaskScheduler.class);
-
-		this.sockJsConfig = new StubSockJsServiceConfig();
+	@BeforeEach
+	protected void setUp() {
 		this.sockJsConfig.setTaskScheduler(this.taskScheduler);
-
 		this.session = initSockJsSession();
 	}
 
@@ -66,9 +50,9 @@ public abstract class AbstractSockJsSessionTests<S extends AbstractSockJsSession
 	}
 
 	private void assertState(boolean isNew, boolean isOpen, boolean isClosed) {
-		assertEquals(isNew, this.session.isNew());
-		assertEquals(isOpen, this.session.isOpen());
-		assertEquals(isClosed, this.session.isClosed());
+		assertThat(this.session.isNew()).isEqualTo(isNew);
+		assertThat(this.session.isOpen()).isEqualTo(isOpen);
+		assertThat(this.session.isClosed()).isEqualTo(isClosed);
 	}
 
 }

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.util;
@@ -22,299 +11,649 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.core.convert.ConversionService;
 import org.springframework.core.convert.support.DefaultConversionService;
+import org.springframework.core.testfixture.io.SerializationTestUtils;
 
-import static java.util.Collections.*;
-import static org.junit.Assert.*;
+import static java.util.Collections.singletonMap;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Unit tests for {@link MimeType}.
+ * Tests for {@link MimeType}.
  *
  * @author Arjen Poutsma
  * @author Juergen Hoeller
  * @author Sam Brannen
+ * @author Dimitrios Liapis
  */
-public class MimeTypeTests {
+class MimeTypeTests {
 
-	@Test(expected = IllegalArgumentException.class)
-	public void slashInSubtype() {
-		new MimeType("text", "/");
+	@Nested
+	class InvalidMimeTypeTests {
+
+		@Test
+		void parseMimeTypeNull() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeType.valueOf(null));
+		}
+
+		@Test
+		void valueOfSlashInSubtype() {
+			assertThatIllegalArgumentException().isThrownBy(() ->
+					new MimeType("text", "/"));
+		}
+
+		@Test
+		void valueOfNoSubtype() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeType.valueOf("audio"));
+		}
+
+		@Test
+		void valueOfNoSubtypeOnlySlash() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeType.valueOf("audio/"));
+		}
+
+		@Test
+		void valueOfIllegalType() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeType.valueOf("audio(/basic"));
+		}
+
+		@Test
+		void valueOfIllegalSubtype() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeType.valueOf("audio/basic)"));
+		}
+
+		@Test
+		void valueOfIllegalCharset() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeType.valueOf("text/html; charset=foo-bar"));
+		}
+
+		@Test
+		void parseMimeTypeNoSubtype() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("audio"));
+		}
+
+		@Test
+		void parseMimeTypeNoSubtypeSlash() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("audio/"));
+		}
+
+		@Test
+		void parseMimeTypeTypeRange() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("*/json"));
+		}
+
+		@Test // gh-36729
+		void parseMimeTypeRejectsSecondCommaSeparatedType() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain,text/html"));
+		}
+
+		@Test // gh-36729
+		void parseMimeTypeRejectsLeadingComma() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType(",text/plain"));
+		}
+
+		@Test
+		void parseMimeTypeRejectsParameterWithoutSemicolon() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain charset=ISO-8859-1"));
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/html q=0.1"));
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("application/json\tcharset=UTF-16"));
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain;a=b charset=UTF-16"));
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain;a=\"b\"charset=UTF-16"));
+		}
+
+		@Test // gh-37747
+		void parseMimeTypeRejectsInvalidFolding() {
+			// single CR or LF: not strict folding
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain;\n charset=UTF-8"));
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain;\r charset=UTF-8"));
+			// single CRLF not followed by whitespace: not strict folding
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain;\r\ncharset=UTF-8"));
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain;\r\n\r\n charset=UTF-8"));
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain;charset=UTF-8\r\n"));
+		}
+
+		@Test
+		void parseMimeTypeIllegalType() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("audio(/basic"));
+		}
+
+		@Test
+		void parseMimeTypeIllegalSubtype() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("audio/basic)"));
+		}
+
+		@Test
+		void parseMimeTypeMissingTypeAndSubtype() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("     ;a=b"));
+		}
+
+		@Test
+		void parseMimeTypeEmptyParameterAttribute() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("audio/*;=value"))
+					.withMessageEndingWith("missing parameter name before '='");
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("audio/*; =value"))
+					.withMessageEndingWith("missing parameter name before '='");
+		}
+
+		@Test
+		void parseMimeTypeEmptyParameterValue() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("audio/*;attr="))
+					.withMessageEndingWith("missing value for parameter 'attr'");
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("audio/*;attr= "))
+					.withMessageEndingWith("missing value for parameter 'attr'");
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("audio/*;attr=;a=b"))
+					.withMessageEndingWith("missing value for parameter 'attr'");
+		}
+
+		@Test
+		void parseMimeTypeParameterWithoutValue() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain;charset"))
+					.withMessageEndingWith("missing value for parameter 'charset'");
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain;charset "))
+					.withMessageEndingWith("missing value for parameter 'charset'");
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain;a;b=c"))
+					.withMessageEndingWith("missing value for parameter 'a'");
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/plain; a ;b=c"))
+					.withMessageEndingWith("missing value for parameter 'a'");
+		}
+
+		@Test
+		void parseMimeTypeIllegalParameterAttribute() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("audio/*;attr<=value"));
+		}
+
+		@Test
+		void parseMimeTypeIllegalParameterValue() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("audio/*;attr=v>alue"));
+		}
+
+		@Test
+		void parseMimeTypeIllegalCharset() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("text/html; charset=foo-bar"));
+		}
+
+		@Test
+		void valueOfDuplicateParameter() {
+			assertThatThrownBy(() -> MimeType.valueOf("text/plain;dupe=\"1\";dupe=\"2\"")).isInstanceOf(InvalidMimeTypeException.class)
+					.hasMessageContaining("Invalid mime type \"text/plain;dupe=\"1\";dupe=\"2\"\": duplicate parameter 'dupe=\"2\"'");
+		}
+
+		@Test
+		void valueOfDuplicateParameterWithDifferentCase() {
+			assertThatThrownBy(() -> MimeType.valueOf("text/plain;dupe=\"1\";DUPE=\"2\"")).isInstanceOf(InvalidMimeTypeException.class)
+					.hasMessageContaining("Invalid mime type \"text/plain;dupe=\"1\";DUPE=\"2\"\": duplicate parameter 'DUPE=\"2\"'");
+		}
+
 	}
 
-	@Test(expected = InvalidMimeTypeException.class)
-	public void valueOfNoSubtype() {
-		MimeType.valueOf("audio");
-	}
 
-	@Test(expected = InvalidMimeTypeException.class)
-	public void valueOfNoSubtypeSlash() {
-		MimeType.valueOf("audio/");
-	}
+	@Nested
+	class QuotePairsTests {
 
-	@Test(expected = InvalidMimeTypeException.class)
-	public void valueOfIllegalType() {
-		MimeType.valueOf("audio(/basic");
-	}
+		@Test
+		void parseQuotedCharset() {
+			MimeType mimeType = MimeType.valueOf("application/xml;charset=\"utf-8\"");
+			assertThat(mimeType.getType()).as("Invalid type").isEqualTo("application");
+			assertThat(mimeType.getSubtype()).as("Invalid subtype").isEqualTo("xml");
+			assertThat(mimeType.getCharset()).as("Invalid charset").isEqualTo(StandardCharsets.UTF_8);
+		}
 
-	@Test(expected = InvalidMimeTypeException.class)
-	public void valueOfIllegalSubtype() {
-		MimeType.valueOf("audio/basic)");
-	}
+		@Test
+		void parseQuotedParameterValue() {
+			MimeType mimeType = MimeType.valueOf("application/xop+xml;charset=utf-8;type=\"application/soap+xml;action=\\\"https://x.y.z\\\"\"");
+			assertThat(mimeType.getType()).as("Invalid type").isEqualTo("application");
+			assertThat(mimeType.getSubtype()).as("Invalid subtype").isEqualTo("xop+xml");
+			assertThat(mimeType.getCharset()).as("Invalid charset").isEqualTo(StandardCharsets.UTF_8);
+			assertThat(mimeType.getParameter("type")).isEqualTo("\"application/soap+xml;action=\\\"https://x.y.z\\\"\"");
+		}
 
-	@Test(expected = InvalidMimeTypeException.class)
-	public void valueOfIllegalCharset() {
-		MimeType.valueOf("text/html; charset=foo-bar");
-	}
+		@Test //  gh-36730
+		void parseParameterWithQuotedPair() {
+			MimeType mimeType = MimeType.valueOf("text/plain;twelve=\"1\\\"2\"");
+			assertThat(mimeType.getType()).as("Invalid type").isEqualTo("text");
+			assertThat(mimeType.getSubtype()).as("Invalid subtype").isEqualTo("plain");
+			assertThat(mimeType.getParameter("twelve")).isEqualTo("\"1\\\"2\"");
+		}
 
-	@Test
-	public void parseCharset() throws Exception {
-		String s = "text/html; charset=iso-8859-1";
-		MimeType mimeType = MimeType.valueOf(s);
-		assertEquals("Invalid type", "text", mimeType.getType());
-		assertEquals("Invalid subtype", "html", mimeType.getSubtype());
-		assertEquals("Invalid charset", StandardCharsets.ISO_8859_1, mimeType.getCharset());
-	}
+		@Test // SPR-8917
+		void parseMimeTypeQuotedParameterValue() {
+			MimeType mimeType = MimeTypeUtils.parseMimeType("audio/*;attr=\"v>alue\"");
+			assertThat(mimeType.getParameter("attr")).isEqualTo("\"v>alue\"");
+		}
 
-	@Test
-	public void parseQuotedCharset() {
-		String s = "application/xml;charset=\"utf-8\"";
-		MimeType mimeType = MimeType.valueOf(s);
-		assertEquals("Invalid type", "application", mimeType.getType());
-		assertEquals("Invalid subtype", "xml", mimeType.getSubtype());
-		assertEquals("Invalid charset", StandardCharsets.UTF_8, mimeType.getCharset());
-	}
+		@Test // SPR-8917
+		void parseMimeTypeSingleQuotedParameterValue() {
+			MimeType mimeType = MimeTypeUtils.parseMimeType("audio/*;attr='v>alue'");
+			assertThat(mimeType.getParameter("attr")).isEqualTo("'v>alue'");
+		}
 
-	@Test
-	public void withConversionService() {
-		ConversionService conversionService = new DefaultConversionService();
-		assertTrue(conversionService.canConvert(String.class, MimeType.class));
-		MimeType mimeType = MimeType.valueOf("application/xml");
-		assertEquals(mimeType, conversionService.convert("application/xml", MimeType.class));
-	}
+		@Test // SPR-16630
+		void parseMimeTypeWithSpacesAroundEqualsAndQuotedValue() {
+			MimeType mimeType = MimeTypeUtils.parseMimeType("text/plain; foo = \" bar \" ");
+			assertThat(mimeType.getParameter("foo")).isEqualTo("\" bar \"");
+		}
 
-	@Test
-	public void includes() throws Exception {
-		MimeType textPlain = MimeTypeUtils.TEXT_PLAIN;
-		assertTrue("Equal types is not inclusive", textPlain.includes(textPlain));
-		MimeType allText = new MimeType("text");
+		@Test
+		void parseMimeTypeIllegalQuotedParameterValue() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
+					MimeTypeUtils.parseMimeType("audio/*;attr=\""));
+		}
 
-		assertTrue("All subtypes is not inclusive", allText.includes(textPlain));
-		assertFalse("All subtypes is inclusive", textPlain.includes(allText));
+		@Test // gh-36971
+		void parseMimeTypeWrappedInQuotes() {
+			assertThatExceptionOfType(InvalidMimeTypeException.class)
+					.isThrownBy(() -> MimeTypeUtils.parseMimeType("\"application/xml\""))
+					.withMessageContaining("Invalid token character '\"'");
+		}
 
-		assertTrue("All types is not inclusive", MimeTypeUtils.ALL.includes(textPlain));
-		assertFalse("All types is inclusive", textPlain.includes(MimeTypeUtils.ALL));
+		@Test // SPR-17459
+		void parseMimeTypesWithQuotedParameters() {
+			testWithQuotedParameters("foo/bar;param=\",\"");
+			testWithQuotedParameters("foo/bar;param=\"s,a,\"");
+			testWithQuotedParameters("foo/bar;param=\"s,\"", "text/x-c");
+			testWithQuotedParameters("foo/bar;param=\"a\\\"b,c\"");
+			testWithQuotedParameters("foo/bar;param=\"\\\\\"");
+			testWithQuotedParameters("foo/bar;param=\"\\,\\\"");
+		}
 
-		assertTrue("All types is not inclusive", MimeTypeUtils.ALL.includes(textPlain));
-		assertFalse("All types is inclusive", textPlain.includes(MimeTypeUtils.ALL));
+		private void testWithQuotedParameters(String... mimeTypes) {
+			String s = String.join(",", mimeTypes);
+			List<MimeType> actual = MimeTypeUtils.parseMimeTypes(s);
 
-		MimeType applicationSoapXml = new MimeType("application", "soap+xml");
-		MimeType applicationWildcardXml = new MimeType("application", "*+xml");
-
-		assertTrue(applicationSoapXml.includes(applicationSoapXml));
-		assertTrue(applicationWildcardXml.includes(applicationWildcardXml));
-
-		assertTrue(applicationWildcardXml.includes(applicationSoapXml));
-		assertFalse(applicationSoapXml.includes(applicationWildcardXml));
-
-		assertFalse(applicationWildcardXml.includes(MimeTypeUtils.APPLICATION_JSON));
-	}
-
-	@Test
-	public void isCompatible() throws Exception {
-		MimeType textPlain = MimeTypeUtils.TEXT_PLAIN;
-		assertTrue("Equal types is not compatible", textPlain.isCompatibleWith(textPlain));
-		MimeType allText = new MimeType("text");
-
-		assertTrue("All subtypes is not compatible", allText.isCompatibleWith(textPlain));
-		assertTrue("All subtypes is not compatible", textPlain.isCompatibleWith(allText));
-
-		assertTrue("All types is not compatible", MimeTypeUtils.ALL.isCompatibleWith(textPlain));
-		assertTrue("All types is not compatible", textPlain.isCompatibleWith(MimeTypeUtils.ALL));
-
-		assertTrue("All types is not compatible", MimeTypeUtils.ALL.isCompatibleWith(textPlain));
-		assertTrue("All types is compatible", textPlain.isCompatibleWith(MimeTypeUtils.ALL));
-
-		MimeType applicationSoapXml = new MimeType("application", "soap+xml");
-		MimeType applicationWildcardXml = new MimeType("application", "*+xml");
-
-		assertTrue(applicationSoapXml.isCompatibleWith(applicationSoapXml));
-		assertTrue(applicationWildcardXml.isCompatibleWith(applicationWildcardXml));
-
-		assertTrue(applicationWildcardXml.isCompatibleWith(applicationSoapXml));
-		assertTrue(applicationSoapXml.isCompatibleWith(applicationWildcardXml));
-
-		assertFalse(applicationWildcardXml.isCompatibleWith(MimeTypeUtils.APPLICATION_JSON));
-	}
-
-	@Test
-	public void testToString() throws Exception {
-		MimeType mimeType = new MimeType("text", "plain");
-		String result = mimeType.toString();
-		assertEquals("Invalid toString() returned", "text/plain", result);
-	}
-
-	@Test
-	public void parseMimeType() throws Exception {
-		String s = "audio/*";
-		MimeType mimeType = MimeTypeUtils.parseMimeType(s);
-		assertEquals("Invalid type", "audio", mimeType.getType());
-		assertEquals("Invalid subtype", "*", mimeType.getSubtype());
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void parseMimeTypeNoSubtype() {
-		MimeTypeUtils.parseMimeType("audio");
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void parseMimeTypeNoSubtypeSlash() {
-		MimeTypeUtils.parseMimeType("audio/");
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void parseMimeTypeTypeRange() {
-		MimeTypeUtils.parseMimeType("*/json");
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void parseMimeTypeIllegalType() {
-		MimeTypeUtils.parseMimeType("audio(/basic");
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void parseMimeTypeIllegalSubtype() {
-		MimeTypeUtils.parseMimeType("audio/basic)");
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void parseMimeTypeMissingTypeAndSubtype() throws Exception {
-		MimeTypeUtils.parseMimeType("     ;a=b");
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void parseMimeTypeEmptyParameterAttribute() {
-		MimeTypeUtils.parseMimeType("audio/*;=value");
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void parseMimeTypeEmptyParameterValue() {
-		MimeTypeUtils.parseMimeType("audio/*;attr=");
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void parseMimeTypeIllegalParameterAttribute() {
-		MimeTypeUtils.parseMimeType("audio/*;attr<=value");
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void parseMimeTypeIllegalParameterValue() {
-		MimeTypeUtils.parseMimeType("audio/*;attr=v>alue");
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void parseMimeTypeIllegalCharset() {
-		MimeTypeUtils.parseMimeType("text/html; charset=foo-bar");
-	}
-
-	/**
-	 * SPR-8917
-	 */
-	@Test
-	public void parseMimeTypeQuotedParameterValue() {
-		MimeType mimeType = MimeTypeUtils.parseMimeType("audio/*;attr=\"v>alue\"");
-		assertEquals("\"v>alue\"", mimeType.getParameter("attr"));
-	}
-
-	/**
-	 * SPR-8917
-	 */
-	@Test
-	public void parseMimeTypeSingleQuotedParameterValue() {
-		MimeType mimeType = MimeTypeUtils.parseMimeType("audio/*;attr='v>alue'");
-		assertEquals("'v>alue'", mimeType.getParameter("attr"));
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void parseMimeTypeIllegalQuotedParameterValue() {
-		MimeTypeUtils.parseMimeType("audio/*;attr=\"");
-	}
-
-	@Test
-	public void parseMimeTypes() throws Exception {
-		String s = "text/plain, text/html, text/x-dvi, text/x-c";
-		List<MimeType> mimeTypes = MimeTypeUtils.parseMimeTypes(s);
-		assertNotNull("No mime types returned", mimeTypes);
-		assertEquals("Invalid amount of mime types", 4, mimeTypes.size());
-
-		mimeTypes = MimeTypeUtils.parseMimeTypes(null);
-		assertNotNull("No mime types returned", mimeTypes);
-		assertEquals("Invalid amount of mime types", 0, mimeTypes.size());
-	}
-
-	@Test
-	public void compareTo() {
-		MimeType audioBasic = new MimeType("audio", "basic");
-		MimeType audio = new MimeType("audio");
-		MimeType audioWave = new MimeType("audio", "wave");
-		MimeType audioBasicLevel = new MimeType("audio", "basic", singletonMap("level", "1"));
-
-		// equal
-		assertEquals("Invalid comparison result", 0, audioBasic.compareTo(audioBasic));
-		assertEquals("Invalid comparison result", 0, audio.compareTo(audio));
-		assertEquals("Invalid comparison result", 0, audioBasicLevel.compareTo(audioBasicLevel));
-
-		assertTrue("Invalid comparison result", audioBasicLevel.compareTo(audio) > 0);
-
-		List<MimeType> expected = new ArrayList<>();
-		expected.add(audio);
-		expected.add(audioBasic);
-		expected.add(audioBasicLevel);
-		expected.add(audioWave);
-
-		List<MimeType> result = new ArrayList<>(expected);
-		Random rnd = new Random();
-		// shuffle & sort 10 times
-		for (int i = 0; i < 10; i++) {
-			Collections.shuffle(result, rnd);
-			Collections.sort(result);
-
-			for (int j = 0; j < result.size(); j++) {
-				assertSame("Invalid media type at " + j + ", run " + i, expected.get(j), result.get(j));
+			assertThat(actual).hasSameSizeAs(mimeTypes);
+			for (int i = 0; i < mimeTypes.length; i++) {
+				assertThat(actual.get(i).toString()).isEqualTo(mimeTypes[i]);
 			}
 		}
+
+	}
+
+	@Nested
+	class SpecificityTests {
+
+		@Test
+		void includes() {
+			MimeType textPlain = MimeTypeUtils.TEXT_PLAIN;
+			assertThat(textPlain.includes(textPlain)).as("Equal types is not inclusive").isTrue();
+			MimeType allText = new MimeType("text");
+
+			assertThat(allText.includes(textPlain)).as("All subtypes is not inclusive").isTrue();
+			assertThat(textPlain.includes(allText)).as("All subtypes is inclusive").isFalse();
+
+			assertThat(MimeTypeUtils.ALL.includes(textPlain)).as("All types is not inclusive").isTrue();
+			assertThat(textPlain.includes(MimeTypeUtils.ALL)).as("All types is inclusive").isFalse();
+
+			assertThat(MimeTypeUtils.ALL.includes(textPlain)).as("All types is not inclusive").isTrue();
+			assertThat(textPlain.includes(MimeTypeUtils.ALL)).as("All types is inclusive").isFalse();
+
+			MimeType applicationSoapXml = new MimeType("application", "soap+xml");
+			MimeType applicationWildcardXml = new MimeType("application", "*+xml");
+			MimeType suffixXml = new MimeType("application", "x.y+z+xml"); // SPR-15795
+
+			assertThat(applicationSoapXml.includes(applicationSoapXml)).isTrue();
+			assertThat(applicationWildcardXml.includes(applicationWildcardXml)).isTrue();
+			assertThat(applicationWildcardXml.includes(suffixXml)).isTrue();
+
+			assertThat(applicationWildcardXml.includes(applicationSoapXml)).isTrue();
+			assertThat(applicationSoapXml.includes(applicationWildcardXml)).isFalse();
+			assertThat(suffixXml.includes(applicationWildcardXml)).isFalse();
+
+			assertThat(applicationWildcardXml.includes(MimeTypeUtils.APPLICATION_JSON)).isFalse();
+		}
+
+		@Test
+		void isCompatible() {
+			MimeType textPlain = MimeTypeUtils.TEXT_PLAIN;
+			assertThat(textPlain.isCompatibleWith(textPlain)).as("Equal types is not compatible").isTrue();
+			MimeType allText = new MimeType("text");
+
+			assertThat(allText.isCompatibleWith(textPlain)).as("All subtypes is not compatible").isTrue();
+			assertThat(textPlain.isCompatibleWith(allText)).as("All subtypes is not compatible").isTrue();
+
+			assertThat(MimeTypeUtils.ALL.isCompatibleWith(textPlain)).as("All types is not compatible").isTrue();
+			assertThat(textPlain.isCompatibleWith(MimeTypeUtils.ALL)).as("All types is not compatible").isTrue();
+
+			assertThat(MimeTypeUtils.ALL.isCompatibleWith(textPlain)).as("All types is not compatible").isTrue();
+			assertThat(textPlain.isCompatibleWith(MimeTypeUtils.ALL)).as("All types is compatible").isTrue();
+
+			MimeType applicationSoapXml = new MimeType("application", "soap+xml");
+			MimeType applicationWildcardXml = new MimeType("application", "*+xml");
+			MimeType suffixXml = new MimeType("application", "x.y+z+xml"); // SPR-15795
+
+			assertThat(applicationSoapXml.isCompatibleWith(applicationSoapXml)).isTrue();
+			assertThat(applicationWildcardXml.isCompatibleWith(applicationWildcardXml)).isTrue();
+			assertThat(applicationWildcardXml.isCompatibleWith(suffixXml)).isTrue();
+
+			assertThat(applicationWildcardXml.isCompatibleWith(applicationSoapXml)).isTrue();
+			assertThat(applicationSoapXml.isCompatibleWith(applicationWildcardXml)).isTrue();
+			assertThat(suffixXml.isCompatibleWith(applicationWildcardXml)).isTrue();
+
+			assertThat(applicationWildcardXml.isCompatibleWith(MimeTypeUtils.APPLICATION_JSON)).isFalse();
+		}
+
+		@Test
+		void compareTo() {
+			MimeType audioBasic = new MimeType("audio", "basic");
+			MimeType audio = new MimeType("audio");
+			MimeType audioWave = new MimeType("audio", "wave");
+			MimeType audioBasicLevel = new MimeType("audio", "basic", singletonMap("level", "1"));
+
+			// equal
+			assertThat(audioBasic.compareTo(audioBasic)).as("Invalid comparison result").isEqualTo(0);
+			assertThat(audio.compareTo(audio)).as("Invalid comparison result").isEqualTo(0);
+			assertThat(audioBasicLevel.compareTo(audioBasicLevel)).as("Invalid comparison result").isEqualTo(0);
+
+			assertThat(audioBasicLevel.compareTo(audio)).as("Invalid comparison result").isGreaterThan(0);
+
+			List<MimeType> expected = new ArrayList<>();
+			expected.add(audio);
+			expected.add(audioBasic);
+			expected.add(audioBasicLevel);
+			expected.add(audioWave);
+
+			List<MimeType> result = new ArrayList<>(expected);
+			Random rnd = new Random();
+
+			// shuffle & sort 10 times
+			for (int i = 0; i < 10; i++) {
+				Collections.shuffle(result, rnd);
+				Collections.sort(result);
+
+				for (int j = 0; j < result.size(); j++) {
+					assertThat(result.get(j)).as("Invalid media type at " + j + ", run " + i).isSameAs(expected.get(j));
+				}
+			}
+		}
+
+		@Test
+		void compareToCaseSensitivity() {
+			MimeType m1 = new MimeType("audio", "basic");
+			MimeType m2 = new MimeType("Audio", "Basic");
+			assertThat(m1.compareTo(m2)).as("Invalid comparison result").isEqualTo(0);
+			assertThat(m2.compareTo(m1)).as("Invalid comparison result").isEqualTo(0);
+
+			m1 = new MimeType("audio", "basic", singletonMap("foo", "bar"));
+			m2 = new MimeType("audio", "basic", singletonMap("Foo", "bar"));
+			assertThat(m1.compareTo(m2)).as("Invalid comparison result").isEqualTo(0);
+			assertThat(m2.compareTo(m1)).as("Invalid comparison result").isEqualTo(0);
+
+			m1 = new MimeType("audio", "basic", singletonMap("foo", "bar"));
+			m2 = new MimeType("audio", "basic", singletonMap("foo", "Bar"));
+			assertThat(m1.compareTo(m2)).as("Invalid comparison result").isNotEqualTo(0);
+			assertThat(m2.compareTo(m1)).as("Invalid comparison result").isNotEqualTo(0);
+		}
+
+		@Test
+		void isMoreSpecific() {
+			MimeType audioBasic = new MimeType("audio", "basic");
+			MimeType audio = new MimeType("audio");
+			MimeType audioWave = new MimeType("audio", "wave");
+			MimeType audioBasicLevel = new MimeType("audio", "basic", singletonMap("level", "1"));
+
+			assertThat(audioBasic.isMoreSpecific(audioBasicLevel)).isFalse();
+			assertThat(audioBasicLevel.isMoreSpecific(audioBasic)).isTrue();
+
+			assertThat(audio.isMoreSpecific(MimeTypeUtils.ALL)).isTrue();
+			assertThat(MimeTypeUtils.ALL.isMoreSpecific(audio)).isFalse();
+
+			assertThat(audioBasicLevel.isMoreSpecific(audioBasic)).isTrue();
+			assertThat(audioBasic.isMoreSpecific(audioBasicLevel)).isFalse();
+
+			assertThat(audioBasic.isMoreSpecific(MimeTypeUtils.TEXT_HTML)).isFalse();
+			assertThat(audioBasic.isMoreSpecific(audioWave)).isFalse();
+			assertThat(audioBasicLevel.isMoreSpecific(MimeTypeUtils.TEXT_HTML)).isFalse();
+		}
+
+		@Test
+		void isLessSpecific() {
+			MimeType audioBasic = new MimeType("audio", "basic");
+			MimeType audio = new MimeType("audio");
+			MimeType audioWave = new MimeType("audio", "wave");
+			MimeType audioBasicLevel = new MimeType("audio", "basic", singletonMap("level", "1"));
+
+			assertThat(audioBasic.isLessSpecific(audioBasicLevel)).isTrue();
+			assertThat(audioBasicLevel.isLessSpecific(audioBasic)).isFalse();
+
+			assertThat(audio.isLessSpecific(MimeTypeUtils.ALL)).isFalse();
+			assertThat(MimeTypeUtils.ALL.isLessSpecific(audio)).isTrue();
+
+			assertThat(audioBasicLevel.isLessSpecific(audioBasic)).isFalse();
+			assertThat(audioBasic.isLessSpecific(audioBasicLevel)).isTrue();
+
+			assertThat(audioBasic.isLessSpecific(MimeTypeUtils.TEXT_HTML)).isFalse();
+			assertThat(audioBasic.isLessSpecific(audioWave)).isFalse();
+			assertThat(audioBasicLevel.isLessSpecific(MimeTypeUtils.TEXT_HTML)).isFalse();
+		}
+
+		@Test
+		void sortBySpecificity() {
+			MimeType audioBasic = new MimeType("audio", "basic");
+			MimeType audio = new MimeType("audio");
+			MimeType audioWave = new MimeType("audio", "wave");
+			MimeType audioBasicLevel = new MimeType("audio", "basic", singletonMap("level", "1"));
+
+			List<MimeType> mimeTypes = new ArrayList<>(
+					List.of(MimeTypeUtils.ALL, audio, audioWave, audioBasic, audioBasicLevel));
+
+			MimeTypeUtils.sortBySpecificity(mimeTypes);
+
+			assertThat(mimeTypes).containsExactly(audioWave, audioBasicLevel, audioBasic, audio, MimeTypeUtils.ALL);
+		}
+
+		@Test
+		void bubbleSort() {
+			List<Integer> list = new ArrayList<>(List.of(10, 9, 8, 7, 6, 5, 4, 3, 2, 1));
+			MimeTypeUtils.bubbleSort(list, (i1, i2) -> i1 > i2);
+			assertThat(list).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+		}
+
+		@Test // gh-25350
+		void wildcardSubtypeCompatibleWithSuffix() {
+			MimeType applicationStar = new MimeType("application", "*");
+			MimeType applicationVndJson = new MimeType("application", "vnd.something+json");
+			assertThat(applicationStar.isCompatibleWith(applicationVndJson)).isTrue();
+		}
+
 	}
 
 	@Test
-	public void compareToCaseSensitivity() {
-		MimeType m1 = new MimeType("audio", "basic");
-		MimeType m2 = new MimeType("Audio", "Basic");
-		assertEquals("Invalid comparison result", 0, m1.compareTo(m2));
-		assertEquals("Invalid comparison result", 0, m2.compareTo(m1));
-
-		m1 = new MimeType("audio", "basic", singletonMap("foo", "bar"));
-		m2 = new MimeType("audio", "basic", singletonMap("Foo", "bar"));
-		assertEquals("Invalid comparison result", 0, m1.compareTo(m2));
-		assertEquals("Invalid comparison result", 0, m2.compareTo(m1));
-
-		m1 = new MimeType("audio", "basic", singletonMap("foo", "bar"));
-		m2 = new MimeType("audio", "basic", singletonMap("foo", "Bar"));
-		assertTrue("Invalid comparison result", m1.compareTo(m2) != 0);
-		assertTrue("Invalid comparison result", m2.compareTo(m1) != 0);
+	void parseCharset() {
+		MimeType mimeType = MimeType.valueOf("text/html; charset=iso-8859-1");
+		assertThat(mimeType.getType()).as("Invalid type").isEqualTo("text");
+		assertThat(mimeType.getSubtype()).as("Invalid subtype").isEqualTo("html");
+		assertThat(mimeType.getCharset()).as("Invalid charset").isEqualTo(StandardCharsets.ISO_8859_1);
 	}
 
-	/**
-	 * SPR-13157
-	 * @since 4.2
-	 */
 	@Test
-	public void equalsIsCaseInsensitiveForCharsets() {
+	void withConversionService() {
+		ConversionService conversionService = new DefaultConversionService();
+		assertThat(conversionService.canConvert(String.class, MimeType.class)).isTrue();
+		MimeType mimeType = MimeType.valueOf("application/xml");
+		assertThat(conversionService.convert("application/xml", MimeType.class)).isEqualTo(mimeType);
+	}
+
+	@Test
+	void toStringOutput() {
+		MimeType mimeType = new MimeType("text", "plain");
+		String result = mimeType.toString();
+		assertThat(result).as("Invalid toString() returned").isEqualTo("text/plain");
+	}
+
+	@Test
+	void parseWildcardSubtype() {
+		MimeType mimeType = MimeTypeUtils.parseMimeType("audio/*");
+		assertThat(mimeType.getType()).as("Invalid type").isEqualTo("audio");
+		assertThat(mimeType.getSubtype()).as("Invalid subtype").isEqualTo("*");
+	}
+
+	@Test  // gh-36729
+	void parseBareWildcardShorthand() {
+		MimeType mimeType = MimeTypeUtils.parseMimeType("*");
+		assertThat(mimeType.getType()).as("Invalid type").isEqualTo("*");
+		assertThat(mimeType.getSubtype()).as("Invalid subtype").isEqualTo("*");
+	}
+
+	@Test  // gh-36729
+	void parseBareWildcardShorthandWithParameter() {
+		// java.net.HttpURLConnection returns a "*; q=.2" Accept header
+		MimeType mimeType = MimeTypeUtils.parseMimeType("*; q=.2");
+		assertThat(mimeType.getType()).as("Invalid type").isEqualTo("*");
+		assertThat(mimeType.getSubtype()).as("Invalid subtype").isEqualTo("*");
+		assertThat(mimeType.getParameter("q")).isEqualTo(".2");
+	}
+
+	@Test // SPR-16630
+	void parseMimeTypeWithSpacesAroundEquals() {
+		MimeType mimeType = MimeTypeUtils.parseMimeType("multipart/x-mixed-replace;boundary = --myboundary");
+		assertThat(mimeType.getParameter("boundary")).isEqualTo("--myboundary");
+	}
+
+	@Test
+	void parseMimeTypeWithWhitespaceAroundSemicolon() {
+		MimeType mimeType = MimeTypeUtils.parseMimeType("text/plain ; charset=UTF-8");
+		assertThat(mimeType.getCharset()).isEqualTo(StandardCharsets.UTF_8);
+		mimeType = MimeTypeUtils.parseMimeType("text/plain;charset=UTF-8 ");
+		assertThat(mimeType.getCharset()).isEqualTo(StandardCharsets.UTF_8);
+		mimeType = MimeTypeUtils.parseMimeType("text/plain ;a=b ; c=d");
+		assertThat(mimeType.getParameter("a")).isEqualTo("b");
+		assertThat(mimeType.getParameter("c")).isEqualTo("d");
+		mimeType = MimeTypeUtils.parseMimeType("text/plain;a=\"b\" ;c=d");
+		assertThat(mimeType.getParameter("a")).isEqualTo("\"b\"");
+		assertThat(mimeType.getParameter("c")).isEqualTo("d");
+	}
+
+	@Test // gh-37747
+	void parseMimeTypeWithFoldedHeader() {
+		MimeType mimeType = MimeTypeUtils.parseMimeType(
+				"multipart/mixed;\r\n boundary=--boundary_496_a6341099-041e-4353-a08f-6754fe9da5b0");
+		assertThat(mimeType.getType()).isEqualTo("multipart");
+		assertThat(mimeType.getSubtype()).isEqualTo("mixed");
+		assertThat(mimeType.getParameter("boundary"))
+				.isEqualTo("--boundary_496_a6341099-041e-4353-a08f-6754fe9da5b0");
+	}
+
+	@Test
+	void parseMimeTypes() {
+		String s = "text/plain, text/html, text/x-dvi, text/x-c";
+		List<MimeType> mimeTypes = MimeTypeUtils.parseMimeTypes(s);
+		assertThat(mimeTypes).as("No mime types returned").isNotNull();
+		assertThat(mimeTypes).as("Invalid amount of mime types").hasSize(4);
+
+		mimeTypes = MimeTypeUtils.parseMimeTypes(null);
+		assertThat(mimeTypes).as("No mime types returned").isNotNull();
+		assertThat(mimeTypes).as("Invalid amount of mime types").isEmpty();
+	}
+
+	@Test // gh-23241
+	void parseMimeTypesWithTrailingComma() {
+		List<MimeType> mimeTypes = MimeTypeUtils.parseMimeTypes("text/plain, text/html,");
+		assertThat(mimeTypes).as("No mime types returned").isNotNull();
+		assertThat(mimeTypes).as("Incorrect number of mime types").hasSize(2);
+	}
+
+	@Test
+	void parseSubtypeSuffix() {
+		MimeType type = new MimeType("application", "vdn.something+json");
+		assertThat(type.getSubtypeSuffix()).isEqualTo("json");
+		type = new MimeType("application", "vdn.something");
+		assertThat(type.getSubtypeSuffix()).isNull();
+		type = new MimeType("application", "vdn.something+");
+		assertThat(type.getSubtypeSuffix()).isEmpty();
+		type = new MimeType("application", "vdn.some+thing+json");
+		assertThat(type.getSubtypeSuffix()).isEqualTo("json");
+	}
+
+	@Test // SPR-13157
+	void equalsIsCaseInsensitiveForCharsets() {
 		MimeType m1 = new MimeType("text", "plain", singletonMap("charset", "UTF-8"));
 		MimeType m2 = new MimeType("text", "plain", singletonMap("charset", "utf-8"));
-		assertEquals(m1, m2);
-		assertEquals(m2, m1);
+		assertThat(m2).isEqualTo(m1);
+		assertThat(m1).isEqualTo(m2);
+		assertThat(m1.compareTo(m2)).isEqualTo(0);
+		assertThat(m2.compareTo(m1)).isEqualTo(0);
+	}
+
+	@Test
+	void equalsIsCaseInsensitiveForParameterNames() {
+		MimeType m1 = new MimeType("text", "plain", singletonMap("Spring", "framework"));
+		MimeType m2 = new MimeType("text", "plain", singletonMap("spring", "framework"));
+		assertThat(m1).isEqualTo(m2);
+		assertThat(m2).isEqualTo(m1);
+		assertThat(m1).hasSameHashCodeAs(m2);
+		assertThat(m1.compareTo(m2)).isEqualTo(0);
+		assertThat(m2.compareTo(m1)).isEqualTo(0);
+	}
+
+	@Test
+	void equalsIsCaseInsensitiveForCharsetParameterName() {
+		MimeType m1 = new MimeType("text", "plain", singletonMap("Charset", "UTF-8"));
+		MimeType m2 = new MimeType("text", "plain", singletonMap("charset", "utf-8"));
+		assertThat(m1).isEqualTo(m2);
+		assertThat(m2).isEqualTo(m1);
+		assertThat(m1).hasSameHashCodeAs(m2);
+		assertThat(m1.compareTo(m2)).isEqualTo(0);
+		assertThat(m2.compareTo(m1)).isEqualTo(0);
+	}
+
+	@Test // gh-36729
+	void equalsIgnoresParameterValueQuoting() {
+		MimeType m1 = MimeTypeUtils.parseMimeType("text/plain; spring=\"framework\"");
+		MimeType m2 = MimeTypeUtils.parseMimeType("text/plain; spring=framework");
+		assertThat(m1).isEqualTo(m2);
+		assertThat(m2).isEqualTo(m1);
+		assertThat(m1.hashCode()).isEqualTo(m2.hashCode());
+		assertThat(m1.compareTo(m2)).isEqualTo(0);
+		assertThat(m2.compareTo(m1)).isEqualTo(0);
+	}
+
+	@Test // gh-26127
+	void serialize() throws Exception {
+		MimeType original = new MimeType("text", "plain", StandardCharsets.UTF_8);
+		MimeType deserialized = SerializationTestUtils.serializeAndDeserialize(original);
+		assertThat(deserialized).isEqualTo(original);
+		assertThat(original).isEqualTo(deserialized);
 	}
 
 }

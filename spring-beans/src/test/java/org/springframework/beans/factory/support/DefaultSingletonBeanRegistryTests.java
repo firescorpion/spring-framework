@@ -1,104 +1,91 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.factory.support;
 
-import org.junit.Test;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.springframework.beans.BeansException;
-import org.springframework.beans.factory.ObjectFactory;
-import org.springframework.tests.sample.beans.DerivedTestBean;
-import org.springframework.tests.sample.beans.TestBean;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import org.springframework.beans.testfixture.beans.DerivedTestBean;
+import org.springframework.beans.testfixture.beans.TestBean;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Juergen Hoeller
  * @author Chris Beams
  * @since 04.07.2006
  */
-public class DefaultSingletonBeanRegistryTests {
+class DefaultSingletonBeanRegistryTests {
+
+	private final DefaultSingletonBeanRegistry beanRegistry = new DefaultSingletonBeanRegistry();
+
 
 	@Test
-	public void testSingletons() {
-		DefaultSingletonBeanRegistry beanRegistry = new DefaultSingletonBeanRegistry();
-
+	void singletons() {
+		AtomicBoolean tbFlag = new AtomicBoolean();
+		beanRegistry.addSingletonCallback("tb", instance -> tbFlag.set(true));
 		TestBean tb = new TestBean();
 		beanRegistry.registerSingleton("tb", tb);
-		assertSame(tb, beanRegistry.getSingleton("tb"));
+		assertThat(beanRegistry.getSingleton("tb")).isSameAs(tb);
+		assertThat(tbFlag.get()).isTrue();
 
-		TestBean tb2 = (TestBean) beanRegistry.getSingleton("tb2", new ObjectFactory<Object>() {
-			@Override
-			public Object getObject() throws BeansException {
-				return new TestBean();
-			}
+		AtomicBoolean tb2Flag = new AtomicBoolean();
+		beanRegistry.addSingletonCallback("tb2", instance -> tb2Flag.set(true));
+		TestBean tb2 = (TestBean) beanRegistry.getSingleton("tb2", TestBean::new);
+		assertThat(beanRegistry.getSingleton("tb2")).isSameAs(tb2);
+		assertThat(tb2Flag.get()).isTrue();
+
+		TestBean tb3 = (TestBean) beanRegistry.getSingleton("tb3", () -> {
+			TestBean newTb = new TestBean();
+			beanRegistry.registerSingleton("tb3", newTb);
+			return newTb;
 		});
-		assertSame(tb2, beanRegistry.getSingleton("tb2"));
+		assertThat(beanRegistry.getSingleton("tb3")).isSameAs(tb3);
 
-		assertSame(tb, beanRegistry.getSingleton("tb"));
-		assertSame(tb2, beanRegistry.getSingleton("tb2"));
-		assertEquals(2, beanRegistry.getSingletonCount());
-		String[] names = beanRegistry.getSingletonNames();
-		assertEquals(2, names.length);
-		assertEquals("tb", names[0]);
-		assertEquals("tb2", names[1]);
+		assertThat(beanRegistry.getSingletonCount()).isEqualTo(3);
+		assertThat(beanRegistry.getSingletonNames()).containsExactly("tb", "tb2", "tb3");
 
 		beanRegistry.destroySingletons();
-		assertEquals(0, beanRegistry.getSingletonCount());
-		assertEquals(0, beanRegistry.getSingletonNames().length);
+		assertThat(beanRegistry.getSingletonCount()).isZero();
+		assertThat(beanRegistry.getSingletonNames()).isEmpty();
 	}
 
 	@Test
-	public void testDisposableBean() {
-		DefaultSingletonBeanRegistry beanRegistry = new DefaultSingletonBeanRegistry();
-
+	void disposableBean() {
 		DerivedTestBean tb = new DerivedTestBean();
 		beanRegistry.registerSingleton("tb", tb);
 		beanRegistry.registerDisposableBean("tb", tb);
-		assertSame(tb, beanRegistry.getSingleton("tb"));
+		assertThat(beanRegistry.getSingleton("tb")).isSameAs(tb);
 
-		assertSame(tb, beanRegistry.getSingleton("tb"));
-		assertEquals(1, beanRegistry.getSingletonCount());
-		String[] names = beanRegistry.getSingletonNames();
-		assertEquals(1, names.length);
-		assertEquals("tb", names[0]);
-		assertFalse(tb.wasDestroyed());
+		assertThat(beanRegistry.getSingleton("tb")).isSameAs(tb);
+		assertThat(beanRegistry.getSingletonCount()).isEqualTo(1);
+		assertThat(beanRegistry.getSingletonNames()).containsExactly("tb");
+		assertThat(tb.wasDestroyed()).isFalse();
 
 		beanRegistry.destroySingletons();
-		assertEquals(0, beanRegistry.getSingletonCount());
-		assertEquals(0, beanRegistry.getSingletonNames().length);
-		assertTrue(tb.wasDestroyed());
+		assertThat(beanRegistry.getSingletonCount()).isZero();
+		assertThat(beanRegistry.getSingletonNames()).isEmpty();
+		assertThat(tb.wasDestroyed()).isTrue();
 	}
 
 	@Test
-	public void testDependentRegistration() {
-		DefaultSingletonBeanRegistry beanRegistry = new DefaultSingletonBeanRegistry();
-
+	void dependentRegistration() {
 		beanRegistry.registerDependentBean("a", "b");
 		beanRegistry.registerDependentBean("b", "c");
 		beanRegistry.registerDependentBean("c", "b");
-		assertTrue(beanRegistry.isDependent("a", "b"));
-		assertTrue(beanRegistry.isDependent("b", "c"));
-		assertTrue(beanRegistry.isDependent("c", "b"));
-		assertTrue(beanRegistry.isDependent("a", "c"));
-		assertFalse(beanRegistry.isDependent("c", "a"));
-		assertFalse(beanRegistry.isDependent("b", "a"));
-		assertFalse(beanRegistry.isDependent("a", "a"));
-		assertTrue(beanRegistry.isDependent("b", "b"));
-		assertTrue(beanRegistry.isDependent("c", "c"));
+		assertThat(beanRegistry.isDependent("a", "b")).isTrue();
+		assertThat(beanRegistry.isDependent("b", "c")).isTrue();
+		assertThat(beanRegistry.isDependent("c", "b")).isTrue();
+		assertThat(beanRegistry.isDependent("a", "c")).isTrue();
+		assertThat(beanRegistry.isDependent("c", "a")).isFalse();
+		assertThat(beanRegistry.isDependent("b", "a")).isFalse();
+		assertThat(beanRegistry.isDependent("a", "a")).isFalse();
+		assertThat(beanRegistry.isDependent("b", "b")).isTrue();
+		assertThat(beanRegistry.isDependent("c", "c")).isTrue();
 	}
 
 }

@@ -1,55 +1,35 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.view.json;
 
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.annotation.JsonView;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ser.FilterProvider;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJacksonValue;
 import org.springframework.util.CollectionUtils;
-import org.springframework.util.StringUtils;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.servlet.View;
 
 /**
  * Spring MVC {@link View} that renders JSON content by serializing the model for the current request
- * using <a href="http://wiki.fasterxml.com/JacksonHome">Jackson 2's</a> {@link ObjectMapper}.
+ * using <a href="https://github.com/FasterXML/jackson">Jackson 2's</a> {@link ObjectMapper}.
  *
  * <p>By default, the entire contents of the model map (with the exception of framework-specific classes)
  * will be encoded as JSON. If the model contains only one key, you can have it extracted encoded as JSON
- * alone via  {@link #setExtractValueFromSingleKeyModel}.
+ * alone via {@link #setExtractValueFromSingleKeyModel}.
  *
  * <p>The default constructor uses the default configuration provided by {@link Jackson2ObjectMapperBuilder}.
- *
- * <p>Compatible with Jackson 2.6 and higher, as of Spring 4.3.
  *
  * @author Jeremy Grelle
  * @author Arjen Poutsma
@@ -57,7 +37,10 @@ import org.springframework.web.servlet.View;
  * @author Juergen Hoeller
  * @author Sebastien Deleuze
  * @since 3.1.2
+ * @deprecated since 7.0 in favor of {@link JacksonJsonView}
  */
+@Deprecated(since = "7.0", forRemoval = true)
+@SuppressWarnings("removal")
 public class MappingJackson2JsonView extends AbstractJackson2View {
 
 	/**
@@ -66,24 +49,11 @@ public class MappingJackson2JsonView extends AbstractJackson2View {
 	 */
 	public static final String DEFAULT_CONTENT_TYPE = "application/json";
 
-	/**
-	 * Default content type for JSONP: "application/javascript".
-	 */
-	public static final String DEFAULT_JSONP_CONTENT_TYPE = "application/javascript";
+	private @Nullable String jsonPrefix;
 
-	/**
-	 * Pattern for validating jsonp callback parameter values.
-	 */
-	private static final Pattern CALLBACK_PARAM_PATTERN = Pattern.compile("[0-9A-Za-z_\\.]*");
-
-
-	private String jsonPrefix;
-
-	private Set<String> modelKeys;
+	private @Nullable Set<String> modelKeys;
 
 	private boolean extractValueFromSingleKeyModel = false;
-
-	private Set<String> jsonpParameterNames = new LinkedHashSet<>(Arrays.asList("jsonp", "callback"));
 
 
 	/**
@@ -115,7 +85,7 @@ public class MappingJackson2JsonView extends AbstractJackson2View {
 	}
 
 	/**
-	 * Indicates whether the JSON output by this view should be prefixed with <tt>")]}', "</tt>.
+	 * Indicates whether the JSON output by this view should be prefixed with <code>")]}', "</code>.
 	 * Default is {@code false}.
 	 * <p>Prefixing the JSON string in this manner is used to help prevent JSON Hijacking.
 	 * The prefix renders the string syntactically invalid as a script so that it cannot be hijacked.
@@ -126,9 +96,6 @@ public class MappingJackson2JsonView extends AbstractJackson2View {
 		this.jsonPrefix = (prefixJson ? ")]}', " : null);
 	}
 
-	/**
-	 * {@inheritDoc}
-	 */
 	@Override
 	public void setModelKey(String modelKey) {
 		this.modelKeys = Collections.singleton(modelKey);
@@ -138,14 +105,14 @@ public class MappingJackson2JsonView extends AbstractJackson2View {
 	 * Set the attributes in the model that should be rendered by this view.
 	 * When set, all other model attributes will be ignored.
 	 */
-	public void setModelKeys(Set<String> modelKeys) {
+	public void setModelKeys(@Nullable Set<String> modelKeys) {
 		this.modelKeys = modelKeys;
 	}
 
 	/**
 	 * Return the attributes in the model that should be rendered by this view.
 	 */
-	public final Set<String> getModelKeys() {
+	public final @Nullable Set<String> getModelKeys() {
 		return this.modelKeys;
 	}
 
@@ -162,120 +129,31 @@ public class MappingJackson2JsonView extends AbstractJackson2View {
 	}
 
 	/**
-	 * Set JSONP request parameter names. Each time a request has one of those
-	 * parameters, the resulting JSON will be wrapped into a function named as
-	 * specified by the JSONP request parameter value.
-	 * <p>The parameter names configured by default are "jsonp" and "callback".
-	 * @since 4.1
-	 * @see <a href="http://en.wikipedia.org/wiki/JSONP">JSONP Wikipedia article</a>
-	 */
-	public void setJsonpParameterNames(Set<String> jsonpParameterNames) {
-		this.jsonpParameterNames = jsonpParameterNames;
-	}
-
-	private String getJsonpParameterValue(HttpServletRequest request) {
-		if (this.jsonpParameterNames != null) {
-			for (String name : this.jsonpParameterNames) {
-				String value = request.getParameter(name);
-				if (StringUtils.isEmpty(value)) {
-					continue;
-				}
-				if (!isValidJsonpQueryParam(value)) {
-					if (logger.isDebugEnabled()) {
-						logger.debug("Ignoring invalid jsonp parameter value: " + value);
-					}
-					continue;
-				}
-				return value;
-			}
-		}
-		return null;
-	}
-
-	/**
-	 * Validate the jsonp query parameter value. The default implementation
-	 * returns true if it consists of digits, letters, or "_" and ".".
-	 * Invalid parameter values are ignored.
-	 * @param value the query param value, never {@code null}
-	 * @since 4.1.8
-	 */
-	protected boolean isValidJsonpQueryParam(String value) {
-		return CALLBACK_PARAM_PATTERN.matcher(value).matches();
-	}
-
-	/**
 	 * Filter out undesired attributes from the given model.
 	 * The return value can be either another {@link Map} or a single value object.
 	 * <p>The default implementation removes {@link BindingResult} instances and entries
-	 * not included in the {@link #setModelKeys renderedAttributes} property.
+	 * not included in the {@link #setModelKeys modelKeys} property.
 	 * @param model the model, as passed on to {@link #renderMergedOutputModel}
 	 * @return the value to be rendered
 	 */
 	@Override
 	protected Object filterModel(Map<String, Object> model) {
-		Map<String, Object> result = new HashMap<>(model.size());
+		Map<String, Object> result = CollectionUtils.newHashMap(model.size());
 		Set<String> modelKeys = (!CollectionUtils.isEmpty(this.modelKeys) ? this.modelKeys : model.keySet());
-		for (Map.Entry<String, Object> entry : model.entrySet()) {
-			if (!(entry.getValue() instanceof BindingResult) && modelKeys.contains(entry.getKey()) &&
-					!entry.getKey().equals(JsonView.class.getName()) &&
-					!entry.getKey().equals(FilterProvider.class.getName())) {
-				result.put(entry.getKey(), entry.getValue());
+		model.forEach((clazz, value) -> {
+			if (!(value instanceof BindingResult) && modelKeys.contains(clazz) &&
+					!clazz.equals(JsonView.class.getName()) &&
+					!clazz.equals(FilterProvider.class.getName())) {
+				result.put(clazz, value);
 			}
-		}
+		});
 		return (this.extractValueFromSingleKeyModel && result.size() == 1 ? result.values().iterator().next() : result);
-	}
-
-	@Override
-	protected Object filterAndWrapModel(Map<String, Object> model, HttpServletRequest request) {
-		Object value = super.filterAndWrapModel(model, request);
-		String jsonpParameterValue = getJsonpParameterValue(request);
-		if (jsonpParameterValue != null) {
-			if (value instanceof MappingJacksonValue) {
-				((MappingJacksonValue) value).setJsonpFunction(jsonpParameterValue);
-			}
-			else {
-				MappingJacksonValue container = new MappingJacksonValue(value);
-				container.setJsonpFunction(jsonpParameterValue);
-				value = container;
-			}
-		}
-		return value;
 	}
 
 	@Override
 	protected void writePrefix(JsonGenerator generator, Object object) throws IOException {
 		if (this.jsonPrefix != null) {
 			generator.writeRaw(this.jsonPrefix);
-		}
-
-		String jsonpFunction = null;
-		if (object instanceof MappingJacksonValue) {
-			jsonpFunction = ((MappingJacksonValue) object).getJsonpFunction();
-		}
-		if (jsonpFunction != null) {
-			generator.writeRaw("/**/");
-			generator.writeRaw(jsonpFunction + "(" );
-		}
-	}
-
-	@Override
-	protected void writeSuffix(JsonGenerator generator, Object object) throws IOException {
-		String jsonpFunction = null;
-		if (object instanceof MappingJacksonValue) {
-			jsonpFunction = ((MappingJacksonValue) object).getJsonpFunction();
-		}
-		if (jsonpFunction != null) {
-			generator.writeRaw(");");
-		}
-	}
-
-	@Override
-	protected void setResponseContentType(HttpServletRequest request, HttpServletResponse response) {
-		if (getJsonpParameterValue(request) != null) {
-			response.setContentType(DEFAULT_JSONP_CONTENT_TYPE);
-		}
-		else {
-			super.setResponseContentType(request, response);
 		}
 	}
 

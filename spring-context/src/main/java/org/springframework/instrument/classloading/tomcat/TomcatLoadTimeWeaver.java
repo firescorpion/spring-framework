@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.instrument.classloading.tomcat;
@@ -19,6 +8,8 @@ package org.springframework.instrument.classloading.tomcat;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.OverridingClassLoader;
 import org.springframework.instrument.classloading.LoadTimeWeaver;
@@ -45,11 +36,21 @@ public class TomcatLoadTimeWeaver implements LoadTimeWeaver {
 	private final Method copyMethod;
 
 
+	/**
+	 * Create a new instance of the {@link TomcatLoadTimeWeaver} class using
+	 * the default {@link ClassLoader class loader}.
+	 * @see org.springframework.util.ClassUtils#getDefaultClassLoader()
+	 */
 	public TomcatLoadTimeWeaver() {
 		this(ClassUtils.getDefaultClassLoader());
 	}
 
-	public TomcatLoadTimeWeaver(ClassLoader classLoader) {
+	/**
+	 * Create a new instance of the {@link TomcatLoadTimeWeaver} class using
+	 * the supplied {@link ClassLoader}.
+	 * @param classLoader the {@code ClassLoader} to delegate to for weaving
+	 */
+	public TomcatLoadTimeWeaver(@Nullable ClassLoader classLoader) {
 		Assert.notNull(classLoader, "ClassLoader must not be null");
 		this.classLoader = classLoader;
 
@@ -76,7 +77,7 @@ public class TomcatLoadTimeWeaver implements LoadTimeWeaver {
 			}
 			this.copyMethod = copyMethod;
 		}
-		catch (Exception ex) {
+		catch (Throwable ex) {
 			throw new IllegalStateException(
 					"Could not initialize TomcatLoadTimeWeaver because Tomcat API classes are not available", ex);
 		}
@@ -91,7 +92,7 @@ public class TomcatLoadTimeWeaver implements LoadTimeWeaver {
 		catch (InvocationTargetException ex) {
 			throw new IllegalStateException("Tomcat addTransformer method threw exception", ex.getCause());
 		}
-		catch (Exception ex) {
+		catch (Throwable ex) {
 			throw new IllegalStateException("Could not invoke Tomcat addTransformer method", ex);
 		}
 	}
@@ -109,7 +110,7 @@ public class TomcatLoadTimeWeaver implements LoadTimeWeaver {
 		catch (InvocationTargetException ex) {
 			throw new IllegalStateException("Tomcat copy method threw exception", ex.getCause());
 		}
-		catch (Exception ex) {
+		catch (Throwable ex) {
 			throw new IllegalStateException("Could not invoke Tomcat copy method", ex);
 		}
 	}

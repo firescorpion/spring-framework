@@ -1,43 +1,22 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.method.annotation;
 
-import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import javax.servlet.http.Part;
 
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.servlet.http.Part;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.propertyeditors.StringTrimmerEditor;
-import org.springframework.core.LocalVariableTableParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
-import org.springframework.core.ParameterNameDiscoverer;
-import org.springframework.core.annotation.SynthesizingMethodParameter;
 import org.springframework.core.convert.support.DefaultConversionService;
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.mock.web.test.MockHttpServletResponse;
-import org.springframework.mock.web.test.MockMultipartFile;
-import org.springframework.mock.web.test.MockMultipartHttpServletRequest;
-import org.springframework.mock.web.test.MockPart;
-import org.springframework.util.ReflectionUtils;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -47,147 +26,180 @@ import org.springframework.web.bind.support.DefaultDataBinderFactory;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.bind.support.WebRequestDataBinder;
 import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.support.GenericWebApplicationContext;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.testfixture.method.ResolvableMethod;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
+import org.springframework.web.testfixture.servlet.MockMultipartFile;
+import org.springframework.web.testfixture.servlet.MockMultipartHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockPart;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
+import static org.assertj.core.api.InstanceOfAssertFactories.array;
+import static org.assertj.core.api.InstanceOfAssertFactories.optional;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.springframework.web.testfixture.method.MvcAnnotationPredicates.requestParam;
+import static org.springframework.web.testfixture.method.MvcAnnotationPredicates.requestPart;
 
 /**
- * Test fixture with {@link org.springframework.web.method.annotation.RequestParamMethodArgumentResolver}.
+ * Test fixture with {@link RequestParamMethodArgumentResolver}.
  *
  * @author Arjen Poutsma
  * @author Rossen Stoyanchev
  * @author Brian Clozel
  */
-public class RequestParamMethodArgumentResolverTests {
+class RequestParamMethodArgumentResolverTests {
 
 	private RequestParamMethodArgumentResolver resolver;
 
-	private MethodParameter paramNamedDefaultValueString;
-	private MethodParameter paramNamedStringArray;
-	private MethodParameter paramNamedMap;
-	private MethodParameter paramMultipartFile;
-	private MethodParameter paramMultipartFileList;
-	private MethodParameter paramMultipartFileArray;
-	private MethodParameter paramPart;
-	private MethodParameter paramPartList;
-	private MethodParameter paramPartArray;
-	private MethodParameter paramMap;
-	private MethodParameter paramStringNotAnnot;
-	private MethodParameter paramMultipartFileNotAnnot;
-	private MethodParameter paramMultipartFileListNotAnnot;
-	private MethodParameter paramPartNotAnnot;
-	private MethodParameter paramRequestPartAnnot;
-	private MethodParameter paramRequired;
-	private MethodParameter paramNotRequired;
-	private MethodParameter paramOptional;
-	private MethodParameter multipartFileOptional;
+	private final MockHttpServletRequest request = new MockHttpServletRequest();
 
-	private NativeWebRequest webRequest;
+	private NativeWebRequest webRequest = new ServletWebRequest(request, new MockHttpServletResponse());
 
-	private MockHttpServletRequest request;
+	private final ResolvableMethod testMethod = ResolvableMethod.on(getClass()).named("handle").build();
 
+	@BeforeEach
+	void setup() {
+		GenericWebApplicationContext context = new GenericWebApplicationContext();
+		context.refresh();
+		resolver = new RequestParamMethodArgumentResolver(context.getBeanFactory(), true);
 
-	@Before
-	public void setUp() throws Exception {
-		resolver = new RequestParamMethodArgumentResolver(null, true);
-		ParameterNameDiscoverer paramNameDiscoverer = new LocalVariableTableParameterNameDiscoverer();
-		Method method = ReflectionUtils.findMethod(getClass(), "handle", (Class<?>[]) null);
-
-		paramNamedDefaultValueString = new SynthesizingMethodParameter(method, 0);
-		paramNamedStringArray = new SynthesizingMethodParameter(method, 1);
-		paramNamedMap = new SynthesizingMethodParameter(method, 2);
-		paramMultipartFile = new SynthesizingMethodParameter(method, 3);
-		paramMultipartFileList = new SynthesizingMethodParameter(method, 4);
-		paramMultipartFileArray = new SynthesizingMethodParameter(method, 5);
-		paramPart = new SynthesizingMethodParameter(method, 6);
-		paramPartList  = new SynthesizingMethodParameter(method, 7);
-		paramPartArray  = new SynthesizingMethodParameter(method, 8);
-		paramMap = new SynthesizingMethodParameter(method, 9);
-		paramStringNotAnnot = new SynthesizingMethodParameter(method, 10);
-		paramStringNotAnnot.initParameterNameDiscovery(paramNameDiscoverer);
-		paramMultipartFileNotAnnot = new SynthesizingMethodParameter(method, 11);
-		paramMultipartFileNotAnnot.initParameterNameDiscovery(paramNameDiscoverer);
-		paramMultipartFileListNotAnnot = new SynthesizingMethodParameter(method, 12);
-		paramMultipartFileListNotAnnot.initParameterNameDiscovery(paramNameDiscoverer);
-		paramPartNotAnnot = new SynthesizingMethodParameter(method, 13);
-		paramPartNotAnnot.initParameterNameDiscovery(paramNameDiscoverer);
-		paramRequestPartAnnot = new SynthesizingMethodParameter(method, 14);
-		paramRequired = new SynthesizingMethodParameter(method, 15);
-		paramNotRequired = new SynthesizingMethodParameter(method, 16);
-		paramOptional = new SynthesizingMethodParameter(method, 17);
-		multipartFileOptional = new SynthesizingMethodParameter(method, 18);
-
-		request = new MockHttpServletRequest();
-		webRequest = new ServletWebRequest(request, new MockHttpServletResponse());
+		// Expose request to the current thread (for SpEL expressions)
+		RequestContextHolder.setRequestAttributes(webRequest);
+		context.close();
 	}
 
-
 	@Test
-	public void supportsParameter() {
+	void supportsParameter() {
 		resolver = new RequestParamMethodArgumentResolver(null, true);
-		assertTrue(resolver.supportsParameter(paramNamedDefaultValueString));
-		assertTrue(resolver.supportsParameter(paramNamedStringArray));
-		assertTrue(resolver.supportsParameter(paramNamedMap));
-		assertTrue(resolver.supportsParameter(paramMultipartFile));
-		assertTrue(resolver.supportsParameter(paramMultipartFileList));
-		assertTrue(resolver.supportsParameter(paramMultipartFileArray));
-		assertTrue(resolver.supportsParameter(paramPart));
-		assertTrue(resolver.supportsParameter(paramPartList));
-		assertTrue(resolver.supportsParameter(paramPartArray));
-		assertFalse(resolver.supportsParameter(paramMap));
-		assertTrue(resolver.supportsParameter(paramStringNotAnnot));
-		assertTrue(resolver.supportsParameter(paramMultipartFileNotAnnot));
-		assertTrue(resolver.supportsParameter(paramMultipartFileListNotAnnot));
-		assertTrue(resolver.supportsParameter(paramPartNotAnnot));
-		assertFalse(resolver.supportsParameter(paramRequestPartAnnot));
-		assertTrue(resolver.supportsParameter(paramRequired));
-		assertTrue(resolver.supportsParameter(paramNotRequired));
-		assertTrue(resolver.supportsParameter(paramOptional));
-		assertTrue(resolver.supportsParameter(multipartFileOptional));
+
+		MethodParameter param = this.testMethod.annot(requestParam().notRequired("bar")).arg(String.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotPresent(RequestParam.class).arg(String[].class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annot(requestParam().name("name")).arg(Map.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotPresent(RequestParam.class).arg(MultipartFile.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotPresent(RequestParam.class).arg(List.class, MultipartFile.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotPresent(RequestParam.class).arg(MultipartFile[].class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotPresent(RequestParam.class).arg(Part.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotPresent(RequestParam.class).arg(List.class, Part.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotPresent(RequestParam.class).arg(Part[].class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annot(requestParam().noName()).arg(Map.class);
+		assertThat(resolver.supportsParameter(param)).isFalse();
+
+		param = this.testMethod.annotNotPresent(RequestParam.class).arg(String.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotNotPresent().arg(MultipartFile.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotNotPresent(RequestParam.class).arg(List.class, MultipartFile.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotNotPresent(RequestParam.class).arg(Part.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annot(requestPart()).arg(MultipartFile.class);
+		assertThat(resolver.supportsParameter(param)).isFalse();
+
+		param = this.testMethod.annot(requestParam()).arg(String.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annot(requestParam().notRequired()).arg(String.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotPresent(RequestParam.class).arg(Optional.class, Integer.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotPresent(RequestParam.class).arg(Optional.class, MultipartFile.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
 
 		resolver = new RequestParamMethodArgumentResolver(null, false);
-		assertFalse(resolver.supportsParameter(paramStringNotAnnot));
-		assertFalse(resolver.supportsParameter(paramRequestPartAnnot));
+
+		param = this.testMethod.annotNotPresent(RequestParam.class).arg(String.class);
+		assertThat(resolver.supportsParameter(param)).isFalse();
+
+		param = this.testMethod.annotPresent(RequestPart.class).arg(MultipartFile.class);
+		assertThat(resolver.supportsParameter(param)).isFalse();
+
+		param = this.testMethod.annotPresent(RequestParam.class).arg(Integer.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
+
+		param = this.testMethod.annotPresent(RequestParam.class).arg(int.class);
+		assertThat(resolver.supportsParameter(param)).isTrue();
 	}
 
 	@Test
-	public void resolveString() throws Exception {
+	void resolveString() throws Exception {
 		String expected = "foo";
 		request.addParameter("name", expected);
 
-		Object result = resolver.resolveArgument(paramNamedDefaultValueString, null, webRequest, null);
-		assertTrue(result instanceof String);
-		assertEquals("Invalid result", expected, result);
+		MethodParameter param = this.testMethod.annot(requestParam().notRequired("bar")).arg(String.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).isEqualTo(expected);
 	}
 
 	@Test
-	public void resolveStringArray() throws Exception {
+	void resolveStringArray() throws Exception {
 		String[] expected = new String[] {"foo", "bar"};
 		request.addParameter("name", expected);
 
-		Object result = resolver.resolveArgument(paramNamedStringArray, null, webRequest, null);
-		assertTrue(result instanceof String[]);
-		assertArrayEquals("Invalid result", expected, (String[]) result);
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(String[].class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).asInstanceOf(array(String[].class)).containsExactly(expected);
+	}
+
+	@Test  // gh-32577
+	void resolveStringArrayWithEmptyArraySuffix() throws Exception {
+		String[] expected = new String[] {"foo", "bar"};
+		request.addParameter("name[]", expected[0]);
+		request.addParameter("name[]", expected[1]);
+
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(String[].class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).asInstanceOf(array(String[].class)).containsExactly(expected);
 	}
 
 	@Test
-	public void resolveMultipartFile() throws Exception {
+	void resolveMultipartFile() throws Exception {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		MultipartFile expected = new MockMultipartFile("mfile", "Hello World".getBytes());
 		request.addFile(expected);
 		webRequest = new ServletWebRequest(request);
 
-		Object result = resolver.resolveArgument(paramMultipartFile, null, webRequest, null);
-		assertTrue(result instanceof MultipartFile);
-		assertEquals("Invalid result", expected, result);
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(MultipartFile.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).asInstanceOf(type(MultipartFile.class)).isEqualTo(expected);
 	}
 
 	@Test
-	public void resolveMultipartFileList() throws Exception {
+	void resolveMultipartFileList() throws Exception {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		MultipartFile expected1 = new MockMultipartFile("mfilelist", "Hello World 1".getBytes());
 		MultipartFile expected2 = new MockMultipartFile("mfilelist", "Hello World 2".getBytes());
@@ -196,13 +208,24 @@ public class RequestParamMethodArgumentResolverTests {
 		request.addFile(new MockMultipartFile("other", "Hello World 3".getBytes()));
 		webRequest = new ServletWebRequest(request);
 
-		Object result = resolver.resolveArgument(paramMultipartFileList, null, webRequest, null);
-		assertTrue(result instanceof List);
-		assertEquals(Arrays.asList(expected1, expected2), result);
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(List.class, MultipartFile.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).asInstanceOf(LIST).containsExactly(expected1, expected2);
 	}
 
 	@Test
-	public void resolveMultipartFileArray() throws Exception {
+	void resolveMultipartFileListMissing() {
+		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
+		request.addFile(new MockMultipartFile("other", "Hello World 3".getBytes()));
+		webRequest = new ServletWebRequest(request);
+
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(List.class, MultipartFile.class);
+		assertThatExceptionOfType(MissingServletRequestPartException.class).isThrownBy(() ->
+				resolver.resolveArgument(param, null, webRequest, null));
+	}
+
+	@Test
+	void resolveMultipartFileArray() throws Exception {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		MultipartFile expected1 = new MockMultipartFile("mfilearray", "Hello World 1".getBytes());
 		MultipartFile expected2 = new MockMultipartFile("mfilearray", "Hello World 2".getBytes());
@@ -211,16 +234,24 @@ public class RequestParamMethodArgumentResolverTests {
 		request.addFile(new MockMultipartFile("other", "Hello World 3".getBytes()));
 		webRequest = new ServletWebRequest(request);
 
-		Object result = resolver.resolveArgument(paramMultipartFileArray, null, webRequest, null);
-		assertTrue(result instanceof MultipartFile[]);
-		MultipartFile[] parts = (MultipartFile[]) result;
-		assertEquals(2, parts.length);
-		assertEquals(parts[0], expected1);
-		assertEquals(parts[1], expected2);
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(MultipartFile[].class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).asInstanceOf(array(MultipartFile[].class)).containsExactly(expected1, expected2);
 	}
 
 	@Test
-	public void resolvePart() throws Exception {
+	void resolveMultipartFileArrayMissing() {
+		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
+		request.addFile(new MockMultipartFile("other", "Hello World 3".getBytes()));
+		webRequest = new ServletWebRequest(request);
+
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(MultipartFile[].class);
+		assertThatExceptionOfType(MissingServletRequestPartException.class).isThrownBy(() ->
+				resolver.resolveArgument(param, null, webRequest, null));
+	}
+
+	@Test
+	void resolvePart() throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		MockPart expected = new MockPart("pfile", "Hello World".getBytes());
 		request.setMethod("POST");
@@ -228,13 +259,13 @@ public class RequestParamMethodArgumentResolverTests {
 		request.addPart(expected);
 		webRequest = new ServletWebRequest(request);
 
-		Object result = resolver.resolveArgument(paramPart, null, webRequest, null);
-		assertTrue(result instanceof Part);
-		assertEquals("Invalid result", expected, result);
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Part.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).asInstanceOf(type(Part.class)).isEqualTo(expected);
 	}
 
 	@Test
-	public void resolvePartList() throws Exception {
+	void resolvePartList() throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setMethod("POST");
 		request.setContentType("multipart/form-data");
@@ -245,13 +276,26 @@ public class RequestParamMethodArgumentResolverTests {
 		request.addPart(new MockPart("other", "Hello World 3".getBytes()));
 		webRequest = new ServletWebRequest(request);
 
-		Object result = resolver.resolveArgument(paramPartList, null, webRequest, null);
-		assertTrue(result instanceof List);
-		assertEquals(Arrays.asList(expected1, expected2), result);
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(List.class, Part.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).asInstanceOf(LIST).containsExactly(expected1, expected2);
 	}
 
 	@Test
-	public void resolvePartArray() throws Exception {
+	void resolvePartListMissing() {
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setMethod("POST");
+		request.setContentType("multipart/form-data");
+		request.addPart(new MockPart("other", "Hello World 3".getBytes()));
+		webRequest = new ServletWebRequest(request);
+
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(List.class, Part.class);
+		assertThatExceptionOfType(MissingServletRequestPartException.class).isThrownBy(() ->
+				resolver.resolveArgument(param, null, webRequest, null));
+	}
+
+	@Test
+	void resolvePartArray() throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		MockPart expected1 = new MockPart("pfilearray", "Hello World 1".getBytes());
 		MockPart expected2 = new MockPart("pfilearray", "Hello World 2".getBytes());
@@ -262,28 +306,38 @@ public class RequestParamMethodArgumentResolverTests {
 		request.addPart(new MockPart("other", "Hello World 3".getBytes()));
 		webRequest = new ServletWebRequest(request);
 
-		Object result = resolver.resolveArgument(paramPartArray, null, webRequest, null);
-		assertTrue(result instanceof Part[]);
-		Part[] parts = (Part[]) result;
-		assertEquals(2, parts.length);
-		assertEquals(parts[0], expected1);
-		assertEquals(parts[1], expected2);
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Part[].class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).asInstanceOf(array(Part[].class)).containsExactly(expected1, expected2);
 	}
 
 	@Test
-	public void resolveMultipartFileNotAnnot() throws Exception {
+	void resolvePartArrayMissing() {
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setMethod("POST");
+		request.setContentType("multipart/form-data");
+		request.addPart(new MockPart("other", "Hello World 3".getBytes()));
+		webRequest = new ServletWebRequest(request);
+
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Part[].class);
+		assertThatExceptionOfType(MissingServletRequestPartException.class).isThrownBy(() ->
+				resolver.resolveArgument(param, null, webRequest, null));
+	}
+
+	@Test
+	void resolveMultipartFileNotAnnot() throws Exception {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		MultipartFile expected = new MockMultipartFile("multipartFileNotAnnot", "Hello World".getBytes());
 		request.addFile(expected);
 		webRequest = new ServletWebRequest(request);
 
-		Object result = resolver.resolveArgument(paramMultipartFileNotAnnot, null, webRequest, null);
-		assertTrue(result instanceof MultipartFile);
-		assertEquals("Invalid result", expected, result);
+		MethodParameter param = this.testMethod.annotNotPresent().arg(MultipartFile.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).asInstanceOf(type(MultipartFile.class)).isEqualTo(expected);
 	}
 
 	@Test
-	public void resolveMultipartFileListNotAnnotated() throws Exception {
+	void resolveMultipartFileListNotannot() throws Exception {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		MultipartFile expected1 = new MockMultipartFile("multipartFileList", "Hello World 1".getBytes());
 		MultipartFile expected2 = new MockMultipartFile("multipartFileList", "Hello World 2".getBytes());
@@ -291,47 +345,54 @@ public class RequestParamMethodArgumentResolverTests {
 		request.addFile(expected2);
 		webRequest = new ServletWebRequest(request);
 
-		Object result = resolver.resolveArgument(paramMultipartFileListNotAnnot, null, webRequest, null);
-		assertTrue(result instanceof List);
-		assertEquals(Arrays.asList(expected1, expected2), result);
+		MethodParameter param = this.testMethod
+				.annotNotPresent(RequestParam.class).arg(List.class, MultipartFile.class);
+
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).asInstanceOf(LIST).containsExactly(expected1, expected2);
 	}
 
-	@Test(expected = MultipartException.class)
-	public void isMultipartRequest() throws Exception {
-		resolver.resolveArgument(paramMultipartFile, null, webRequest, null);
-		fail("Expected exception: request is not a multipart request");
+	@Test
+	void isMultipartRequest() {
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(MultipartFile.class);
+		assertThatExceptionOfType(MultipartException.class).isThrownBy(() ->
+				resolver.resolveArgument(param, null, webRequest, null));
 	}
 
 	@Test  // SPR-9079
-	public void isMultipartRequestHttpPut() throws Exception {
+	void isMultipartRequestHttpPut() throws Exception {
 		MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
 		MultipartFile expected = new MockMultipartFile("multipartFileList", "Hello World".getBytes());
 		request.addFile(expected);
 		request.setMethod("PUT");
 		webRequest = new ServletWebRequest(request);
 
-		Object actual = resolver.resolveArgument(paramMultipartFileListNotAnnot, null, webRequest, null);
-		assertTrue(actual instanceof List);
-		assertEquals(expected, ((List<?>) actual).get(0));
-	}
+		MethodParameter param = this.testMethod
+				.annotNotPresent(RequestParam.class).arg(List.class, MultipartFile.class);
 
-	@Test(expected = MultipartException.class)
-	public void noMultipartContent() throws Exception {
-		request.setMethod("POST");
-		resolver.resolveArgument(paramMultipartFile, null, webRequest, null);
-		fail("Expected exception: no multipart content");
-	}
-
-	@Test(expected = MissingServletRequestPartException.class)
-	public void missingMultipartFile() throws Exception {
-		request.setMethod("POST");
-		request.setContentType("multipart/form-data");
-		resolver.resolveArgument(paramMultipartFile, null, webRequest, null);
-		fail("Expected exception: no such part found");
+		Object actual = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(actual).asInstanceOf(LIST).containsExactly(expected);
 	}
 
 	@Test
-	public void resolvePartNotAnnot() throws Exception {
+	void noMultipartContent() {
+		request.setMethod("POST");
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(MultipartFile.class);
+		assertThatExceptionOfType(MultipartException.class).isThrownBy(() ->
+				resolver.resolveArgument(param, null, webRequest, null));
+	}
+
+	@Test
+	void missingMultipartFile() {
+		request.setMethod("POST");
+		request.setContentType("multipart/form-data");
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(MultipartFile.class);
+		assertThatExceptionOfType(MissingServletRequestPartException.class).isThrownBy(() ->
+				resolver.resolveArgument(param, null, webRequest, null));
+	}
+
+	@Test
+	void resolvePartNotAnnot() throws Exception {
 		MockPart expected = new MockPart("part", "Hello World".getBytes());
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setMethod("POST");
@@ -339,106 +400,220 @@ public class RequestParamMethodArgumentResolverTests {
 		request.addPart(expected);
 		webRequest = new ServletWebRequest(request);
 
-		Object result = resolver.resolveArgument(paramPartNotAnnot, null, webRequest, null);
-		assertTrue(result instanceof Part);
-		assertEquals("Invalid result", expected, result);
+		MethodParameter param = this.testMethod.annotNotPresent(RequestParam.class).arg(Part.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).asInstanceOf(type(Part.class)).isEqualTo(expected);
 	}
 
 	@Test
-	public void resolveDefaultValue() throws Exception {
-		Object result = resolver.resolveArgument(paramNamedDefaultValueString, null, webRequest, null);
-		assertTrue(result instanceof String);
-		assertEquals("Invalid result", "bar", result);
+	void resolveDefaultValue() throws Exception {
+		MethodParameter param = this.testMethod.annot(requestParam().notRequired("bar")).arg(String.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).isEqualTo("bar");
 	}
 
-	@Test(expected = MissingServletRequestParameterException.class)
-	public void missingRequestParam() throws Exception {
-		resolver.resolveArgument(paramNamedStringArray, null, webRequest, null);
-		fail("Expected exception");
+	@Test
+	void missingRequestParam() {
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(String[].class);
+		assertThatExceptionOfType(MissingServletRequestParameterException.class).isThrownBy(() ->
+				resolver.resolveArgument(param, null, webRequest, null));
 	}
 
 	@Test  // SPR-10578
-	public void missingRequestParamEmptyValueConvertedToNull() throws Exception {
+	void missingRequestParamEmptyValueConvertedToNull() throws Exception {
 		WebDataBinder binder = new WebRequestDataBinder(null);
 		binder.registerCustomEditor(String.class, new StringTrimmerEditor(true));
 
-		WebDataBinderFactory binderFactory = mock(WebDataBinderFactory.class);
+		WebDataBinderFactory binderFactory = mock();
 		given(binderFactory.createBinder(webRequest, null, "stringNotAnnot")).willReturn(binder);
+		request.addParameter("stringNotAnnot", "");
 
-		this.request.addParameter("stringNotAnnot", "");
+		MethodParameter param = this.testMethod.annotNotPresent(RequestParam.class).arg(String.class);
+		Object arg = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(arg).isNull();
+	}
 
-		Object arg = resolver.resolveArgument(paramStringNotAnnot, null, webRequest, binderFactory);
-		assertNull(arg);
+	@Test  // gh-31336
+	void missingRequestParamAfterConversionWithDefaultValue() throws Exception {
+		WebDataBinder binder = new WebRequestDataBinder(null);
+
+		WebDataBinderFactory binderFactory = mock();
+		given(binderFactory.createBinder(webRequest, null, "booleanParam")).willReturn(binder);
+		request.addParameter("booleanParam", " ");
+
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Boolean.class);
+		Object arg = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(arg).isEqualTo(Boolean.FALSE);
 	}
 
 	@Test
-	public void missingRequestParamEmptyValueNotRequired() throws Exception {
+	void missingRequestParamEmptyValueNotRequired() throws Exception {
 		WebDataBinder binder = new WebRequestDataBinder(null);
 		binder.registerCustomEditor(String.class, new StringTrimmerEditor(true));
 
-		WebDataBinderFactory binderFactory = mock(WebDataBinderFactory.class);
+		WebDataBinderFactory binderFactory = mock();
 		given(binderFactory.createBinder(webRequest, null, "name")).willReturn(binder);
+		request.addParameter("name", "");
 
-		this.request.addParameter("name", "");
+		MethodParameter param = this.testMethod.annot(requestParam().notRequired()).arg(String.class);
+		Object arg = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(arg).isNull();
+	}
 
-		Object arg = resolver.resolveArgument(paramNotRequired, null, webRequest, binderFactory);
-		assertNull(arg);
+	@Test  // gh-29550
+	void missingRequestParamEmptyValueNotRequiredWithDefaultValue() throws Exception {
+		WebDataBinder binder = new WebRequestDataBinder(null);
+		binder.registerCustomEditor(String.class, new StringTrimmerEditor(true));
+
+		WebDataBinderFactory binderFactory = mock();
+		given(binderFactory.createBinder(webRequest, null, "name")).willReturn(binder);
+		request.addParameter("name", "    ");
+
+		MethodParameter param = this.testMethod.annot(requestParam().notRequired("bar")).arg(String.class);
+		Object arg = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(arg).isEqualTo("bar");
 	}
 
 	@Test
-	public void resolveSimpleTypeParam() throws Exception {
+	void resolveSimpleTypeParam() throws Exception {
 		request.setParameter("stringNotAnnot", "plainValue");
-		Object result = resolver.resolveArgument(paramStringNotAnnot, null, webRequest, null);
-
-		assertTrue(result instanceof String);
-		assertEquals("plainValue", result);
+		MethodParameter param = this.testMethod.annotNotPresent(RequestParam.class).arg(String.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).isEqualTo("plainValue");
 	}
 
 	@Test  // SPR-8561
-	public void resolveSimpleTypeParamToNull() throws Exception {
-		Object result = resolver.resolveArgument(paramStringNotAnnot, null, webRequest, null);
-		assertNull(result);
+	void resolveSimpleTypeParamToNull() throws Exception {
+		MethodParameter param = this.testMethod.annotNotPresent(RequestParam.class).arg(String.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).isNull();
 	}
 
 	@Test  // SPR-10180
-	public void resolveEmptyValueToDefault() throws Exception {
-		this.request.addParameter("name", "");
-		Object result = resolver.resolveArgument(paramNamedDefaultValueString, null, webRequest, null);
-		assertEquals("bar", result);
+	void resolveEmptyValueToDefault() throws Exception {
+		request.addParameter("name", "");
+		MethodParameter param = this.testMethod.annot(requestParam().notRequired("bar")).arg(String.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).isEqualTo("bar");
 	}
 
 	@Test
-	public void resolveEmptyValueWithoutDefault() throws Exception {
-		this.request.addParameter("stringNotAnnot", "");
-		Object result = resolver.resolveArgument(paramStringNotAnnot, null, webRequest, null);
-		assertEquals("", result);
+	void resolveEmptyValueWithoutDefault() throws Exception {
+		request.addParameter("stringNotAnnot", "");
+		MethodParameter param = this.testMethod.annotNotPresent(RequestParam.class).arg(String.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).isEqualTo("");
 	}
 
 	@Test
-	public void resolveEmptyValueRequiredWithoutDefault() throws Exception {
-		this.request.addParameter("name", "");
-		Object result = resolver.resolveArgument(paramRequired, null, webRequest, null);
-		assertEquals("", result);
+	void resolveEmptyValueRequiredWithoutDefault() throws Exception {
+		request.addParameter("name", "");
+		MethodParameter param = this.testMethod.annot(requestParam().notRequired()).arg(String.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, null);
+		assertThat(result).isEqualTo("");
 	}
 
 	@Test
-	@SuppressWarnings("rawtypes")
-	public void resolveOptionalParamValue() throws Exception {
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	void resolveOptionalParamValue() throws Exception {
 		ConfigurableWebBindingInitializer initializer = new ConfigurableWebBindingInitializer();
 		initializer.setConversionService(new DefaultConversionService());
 		WebDataBinderFactory binderFactory = new DefaultDataBinderFactory(initializer);
 
-		Object result = resolver.resolveArgument(paramOptional, null, webRequest, binderFactory);
-		assertEquals(Optional.empty(), result);
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Optional.class, Integer.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result).isEqualTo(Optional.empty());
 
-		this.request.addParameter("name", "123");
-		result = resolver.resolveArgument(paramOptional, null, webRequest, binderFactory);
-		assertEquals(Optional.class, result.getClass());
-		assertEquals(123, ((Optional) result).get());
+		request.addParameter("name", "123");
+		result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result.getClass()).isEqualTo(Optional.class);
+		assertThat((Optional) result).contains(123);
 	}
 
 	@Test
-	public void resolveOptionalMultipartFile() throws Exception {
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	void missingOptionalParamValue() throws Exception {
+		ConfigurableWebBindingInitializer initializer = new ConfigurableWebBindingInitializer();
+		initializer.setConversionService(new DefaultConversionService());
+		WebDataBinderFactory binderFactory = new DefaultDataBinderFactory(initializer);
+
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Optional.class, Integer.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result).isEqualTo(Optional.empty());
+
+		result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result.getClass()).isEqualTo(Optional.class);
+		assertThat((Optional) result).isNotPresent();
+	}
+
+	@Test
+	@SuppressWarnings("rawtypes")
+	void resolveOptionalParamArray() throws Exception {
+		ConfigurableWebBindingInitializer initializer = new ConfigurableWebBindingInitializer();
+		initializer.setConversionService(new DefaultConversionService());
+		WebDataBinderFactory binderFactory = new DefaultDataBinderFactory(initializer);
+
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Optional.class, Integer[].class);
+		Object result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result).isEqualTo(Optional.empty());
+
+		request.addParameter("name", "123", "456");
+		result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result.getClass()).isEqualTo(Optional.class);
+		assertThat((Integer[]) ((Optional) result).get()).isEqualTo(new Integer[] {123, 456});
+	}
+
+	@Test
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	void missingOptionalParamArray() throws Exception {
+		ConfigurableWebBindingInitializer initializer = new ConfigurableWebBindingInitializer();
+		initializer.setConversionService(new DefaultConversionService());
+		WebDataBinderFactory binderFactory = new DefaultDataBinderFactory(initializer);
+
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Optional.class, Integer[].class);
+		Object result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result).isEqualTo(Optional.empty());
+
+		result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result.getClass()).isEqualTo(Optional.class);
+		assertThat((Optional) result).isNotPresent();
+	}
+
+	@Test
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	void resolveOptionalParamList() throws Exception {
+		ConfigurableWebBindingInitializer initializer = new ConfigurableWebBindingInitializer();
+		initializer.setConversionService(new DefaultConversionService());
+		WebDataBinderFactory binderFactory = new DefaultDataBinderFactory(initializer);
+
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Optional.class, List.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result).isEqualTo(Optional.empty());
+
+		request.addParameter("name", "123", "456");
+		result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result.getClass()).isEqualTo(Optional.class);
+		assertThat((Optional) result).contains(Arrays.asList("123", "456"));
+	}
+
+	@Test
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	void missingOptionalParamList() throws Exception {
+		ConfigurableWebBindingInitializer initializer = new ConfigurableWebBindingInitializer();
+		initializer.setConversionService(new DefaultConversionService());
+		WebDataBinderFactory binderFactory = new DefaultDataBinderFactory(initializer);
+
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Optional.class, List.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result).isEqualTo(Optional.empty());
+
+		result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result.getClass()).isEqualTo(Optional.class);
+		assertThat((Optional) result).isNotPresent();
+	}
+
+	@Test
+	void resolveOptionalMultipartFile() throws Exception {
 		ConfigurableWebBindingInitializer initializer = new ConfigurableWebBindingInitializer();
 		initializer.setConversionService(new DefaultConversionService());
 		WebDataBinderFactory binderFactory = new DefaultDataBinderFactory(initializer);
@@ -448,32 +623,88 @@ public class RequestParamMethodArgumentResolverTests {
 		request.addFile(expected);
 		webRequest = new ServletWebRequest(request);
 
-		Object result = resolver.resolveArgument(multipartFileOptional, null, webRequest, binderFactory);
-		assertTrue(result instanceof Optional);
-		assertEquals("Invalid result", expected, ((Optional<?>) result).get());
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Optional.class, MultipartFile.class);
+		Object result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+		assertThat(result).asInstanceOf(optional(MultipartFile.class)).contains(expected);
 	}
 
 	@Test
-	public void missingOptionalMultipartFile() throws Exception {
+	void missingOptionalMultipartFile() throws Exception {
 		ConfigurableWebBindingInitializer initializer = new ConfigurableWebBindingInitializer();
 		initializer.setConversionService(new DefaultConversionService());
 		WebDataBinderFactory binderFactory = new DefaultDataBinderFactory(initializer);
 
 		request.setMethod("POST");
 		request.setContentType("multipart/form-data");
-		assertEquals(Optional.empty(), resolver.resolveArgument(multipartFileOptional, null, webRequest, binderFactory));
+
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Optional.class, MultipartFile.class);
+		Object actual = resolver.resolveArgument(param, null, webRequest, binderFactory);
+
+		assertThat(actual).isEqualTo(Optional.empty());
 	}
 
 	@Test
-	public void optionalMultipartFileWithoutMultipartRequest() throws Exception {
+	void optionalMultipartFileWithoutMultipartRequest() throws Exception {
 		ConfigurableWebBindingInitializer initializer = new ConfigurableWebBindingInitializer();
 		initializer.setConversionService(new DefaultConversionService());
 		WebDataBinderFactory binderFactory = new DefaultDataBinderFactory(initializer);
 
-		assertEquals(Optional.empty(), resolver.resolveArgument(multipartFileOptional, null, webRequest, binderFactory));
+		MethodParameter param = this.testMethod.annotPresent(RequestParam.class).arg(Optional.class, MultipartFile.class);
+		Object actual = resolver.resolveArgument(param, null, webRequest, binderFactory);
+
+		assertThat(actual).isEqualTo(Optional.empty());
 	}
 
+	@Test
+	void resolveNameFromSystemPropertyThroughPlaceholder() throws Exception {
+		ConfigurableWebBindingInitializer initializer = new ConfigurableWebBindingInitializer();
+		initializer.setConversionService(new DefaultConversionService());
+		WebDataBinderFactory binderFactory = new DefaultDataBinderFactory(initializer);
 
+		Integer expected = 100;
+		request.addParameter("name", expected.toString());
+
+		System.setProperty("systemProperty", "name");
+
+		try {
+			MethodParameter param = this.testMethod.annot(requestParam().name("${systemProperty}")).arg(Integer.class);
+			Object result = resolver.resolveArgument(param, null, webRequest, binderFactory);
+			assertThat(result).isInstanceOf(Integer.class);
+		}
+		finally {
+			System.clearProperty("systemProperty");
+		}
+	}
+
+	@Test
+	void missingParameterFromSystemPropertyThroughPlaceholder() {
+		String expected = "name";
+		System.setProperty("systemProperty", expected);
+
+		MethodParameter param = this.testMethod.annot(requestParam().name("${systemProperty}")).arg(Integer.class);
+		assertThatThrownBy(() ->
+				resolver.resolveArgument(param, null, webRequest, null))
+				.isInstanceOf(MissingServletRequestParameterException.class)
+				.extracting("parameterName").isEqualTo(expected);
+
+		System.clearProperty("systemProperty");
+	}
+
+	@Test
+	void notNullablePrimitiveParameterFromSystemPropertyThroughPlaceholder() {
+		String expected = "sysbar";
+		System.setProperty("systemProperty", expected);
+
+		MethodParameter param = this.testMethod.annot(requestParam().name("${systemProperty}").notRequired()).arg(int.class);
+		assertThatThrownBy(() ->
+				resolver.resolveArgument(param, null, webRequest, null))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining(expected);
+
+		System.clearProperty("systemProperty");
+	}
+
+	@SuppressWarnings({"unused", "OptionalUsedAsFieldOrParameterType"})
 	public void handle(
 			@RequestParam(name = "name", defaultValue = "bar") String param1,
 			@RequestParam("name") String[] param2,
@@ -493,7 +724,12 @@ public class RequestParamMethodArgumentResolverTests {
 			@RequestParam("name") String paramRequired,
 			@RequestParam(name = "name", required = false) String paramNotRequired,
 			@RequestParam("name") Optional<Integer> paramOptional,
-			@RequestParam("mfile") Optional<MultipartFile> multipartFileOptional) {
+			@RequestParam("name") Optional<Integer[]> paramOptionalArray,
+			@RequestParam("name") Optional<List<?>> paramOptionalList,
+			@RequestParam("mfile") Optional<MultipartFile> multipartFileOptional,
+			@RequestParam(defaultValue = "false") Boolean booleanParam,
+			@RequestParam("${systemProperty}") Integer placeholderParam,
+			@RequestParam(name = "${systemProperty}", required = false) int primitivePlaceholderParam) {
 	}
 
 }

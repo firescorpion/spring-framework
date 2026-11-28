@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.datasource;
@@ -22,31 +11,67 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.Executor;
+
 import javax.sql.DataSource;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
-import org.springframework.core.Constants;
+import org.springframework.util.Assert;
 
 /**
  * Proxy for a target DataSource, fetching actual JDBC Connections lazily,
  * i.e. not until first creation of a Statement. Connection initialization
- * properties like auto-commit mode, transaction isolation and read-only mode
- * will be kept and applied to the actual JDBC Connection as soon as an
- * actual Connection is fetched (if ever). Consequently, commit and rollback
- * calls will be ignored if no Statements have been created.
+ * properties like auto-commit mode, transaction isolation, read-only mode,
+ * catalog, schema, holdability, client info, and network timeout will be kept
+ * and applied to the actual JDBC Connection as soon as an actual Connection
+ * is fetched (if ever). Consequently, commit and rollback calls will be ignored
+ * if no Statements have been created.
+ *
+ * <p>Once a property has been set, the corresponding getter method returns the
+ * set value until the actual Connection is fetched. If the property has not been
+ * set, invoking the getter triggers a fetch of the actual connection in order to
+ * obtain the default value.
+ *
+ * <p>Although client info is listed among the deferred properties above,
+ * the following methods are exceptions to the lazy acquisition behavior and
+ * force immediate acquisition of the underlying Connection.
+ * The {@link java.sql.Connection#getClientInfo()} and
+ * {@link java.sql.Connection#getClientInfo(java.lang.String)}
+ * methods are read operations whose values cannot be reliably cached due to
+ * driver defaults, remnants from pooled connections, or external session
+ * modifications.
+ *
+ * <p>The {@link java.sql.Connection#setClientInfo(java.util.Properties)}
+ * method also forces immediate acquisition. JDBC driver implementations are
+ * inconsistent: some treat it as an overwrite, while others treat it as an
+ * append/merge. To guarantee behavior identical to that of a non-lazy DataSource
+ * across all drivers, the proxy does not cache or replay it, thereby avoiding any
+ * risk of semantic mismatch.
+ *
+ * <p>As of 6.1.2, there is also special support for a
+ * {@link #setReadOnlyDataSource read-only DataSource} to use during a
+ * read-only transaction, in addition to the regular target DataSource.
  *
  * <p>This DataSource proxy allows to avoid fetching JDBC Connections from
  * a pool unless actually necessary. JDBC transaction control can happen
  * without fetching a Connection from the pool or communicating with the
  * database; this will be done lazily on first creation of a JDBC Statement.
+ * As a bonus, this allows for taking the transaction-synchronized read-only
+ * flag and/or isolation level into account in a routing DataSource (for example,
+ * {@link org.springframework.jdbc.datasource.lookup.IsolationLevelDataSourceRouter}).
  *
  * <p><b>If you configure both a LazyConnectionDataSourceProxy and a
  * TransactionAwareDataSourceProxy, make sure that the latter is the outermost
  * DataSource.</b> In such a scenario, data access code will talk to the
  * transaction-aware DataSource, which will in turn work with the
- * LazyConnectionDataSourceProxy.
+ * LazyConnectionDataSourceProxy. As of 6.1.2, LazyConnectionDataSourceProxy will
+ * initialize its default connection characteristics on first Connection access;
+ * to enforce this on startup, call {@link #checkDefaultConnectionProperties()}.
  *
  * <p>Lazy fetching of physical JDBC Connections is particularly beneficial
  * in a generic transaction demarcation environment. It allows you to demarcate
@@ -54,7 +79,7 @@ import org.springframework.core.Constants;
  * without paying a performance penalty if no actual data access happens.
  *
  * <p>This DataSource proxy gives you behavior analogous to JTA and a
- * transactional JNDI DataSource (as provided by the J2EE server), even
+ * transactional JNDI DataSource (as provided by the Jakarta EE server), even
  * with a local transaction strategy like DataSourceTransactionManager or
  * HibernateTransactionManager. It does not add value with Spring's
  * JtaTransactionManager as transaction strategy.
@@ -66,33 +91,48 @@ import org.springframework.core.Constants;
  * You will get the same effect with non-transactional reads, but lazy fetching
  * of JDBC Connections allows you to still perform reads in transactions.
  *
+ * <p>As of 6.2.6, this DataSource proxy also suppresses a rollback attempt
+ * in case of a timeout where the connection has been closed in the meantime.
+ *
  * <p><b>NOTE:</b> This DataSource proxy needs to return wrapped Connections
  * (which implement the {@link ConnectionProxy} interface) in order to handle
- * lazy fetching of an actual JDBC Connection. Therefore, the returned Connections
- * cannot be cast to a native JDBC Connection type such as OracleConnection or
- * to a connection pool implementation type. Use a corresponding
- * {@link org.springframework.jdbc.support.nativejdbc.NativeJdbcExtractor}
- * or JDBC 4's {@link Connection#unwrap} to retrieve the native JDBC Connection.
+ * lazy fetching of an actual JDBC Connection. Use {@link Connection#unwrap}
+ * to retrieve the native JDBC Connection.
  *
  * @author Juergen Hoeller
+ * @author Sam Brannen
+ * @author Chengang Guan
  * @since 1.1.4
  * @see DataSourceTransactionManager
+ * @see #setTargetDataSource
+ * @see #setReadOnlyDataSource
  */
 public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 
-	/** Constants instance for TransactionDefinition */
-	private static final Constants constants = new Constants(Connection.class);
+	/**
+	 * Map of constant names to constant values for the isolation constants
+	 * defined in {@link java.sql.Connection}.
+	 */
+	static final Map<String, Integer> constants = Map.of(
+			"TRANSACTION_READ_UNCOMMITTED", Connection.TRANSACTION_READ_UNCOMMITTED,
+			"TRANSACTION_READ_COMMITTED", Connection.TRANSACTION_READ_COMMITTED,
+			"TRANSACTION_REPEATABLE_READ", Connection.TRANSACTION_REPEATABLE_READ,
+			"TRANSACTION_SERIALIZABLE", Connection.TRANSACTION_SERIALIZABLE
+		);
 
 	private static final Log logger = LogFactory.getLog(LazyConnectionDataSourceProxy.class);
 
-	private Boolean defaultAutoCommit;
+	private @Nullable DataSource readOnlyDataSource;
 
-	private Integer defaultTransactionIsolation;
+	private volatile @Nullable Boolean defaultAutoCommit;
+
+	private volatile @Nullable Integer defaultTransactionIsolation;
 
 
 	/**
 	 * Create a new LazyConnectionDataSourceProxy.
 	 * @see #setTargetDataSource
+	 * @see #setReadOnlyDataSource
 	 */
 	public LazyConnectionDataSourceProxy() {
 	}
@@ -100,6 +140,7 @@ public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 	/**
 	 * Create a new LazyConnectionDataSourceProxy.
 	 * @param targetDataSource the target DataSource
+	 * @see #setTargetDataSource
 	 */
 	public LazyConnectionDataSourceProxy(DataSource targetDataSource) {
 		setTargetDataSource(targetDataSource);
@@ -108,11 +149,32 @@ public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 
 
 	/**
+	 * Specify a variant of the target DataSource to use for read-only transactions.
+	 * <p>If available, a Connection from such a read-only DataSource will be lazily
+	 * obtained within a Spring-managed transaction that has been marked as read-only.
+	 * The {@link Connection#setReadOnly} flag will be left untouched, expecting it
+	 * to be pre-configured as a default on the read-only DataSource, avoiding the
+	 * overhead of switching it at the beginning and end of every transaction.
+	 * Also, the default auto-commit and isolation level settings are expected to
+	 * match the default connection properties of the primary target DataSource.
+	 * @since 6.1.2
+	 * @see #setTargetDataSource
+	 * @see #setDefaultAutoCommit
+	 * @see #setDefaultTransactionIsolation
+	 * @see org.springframework.transaction.TransactionDefinition#isReadOnly()
+	 */
+	public void setReadOnlyDataSource(@Nullable DataSource readOnlyDataSource) {
+		this.readOnlyDataSource = readOnlyDataSource;
+		if (getTargetDataSource() == null) {
+			setTargetDataSource(readOnlyDataSource);
+		}
+	}
+
+	/**
 	 * Set the default auto-commit mode to expose when no target Connection
-	 * has been fetched yet (-> actual JDBC Connection default not known yet).
-	 * <p>If not specified, the default gets determined by checking a target
-	 * Connection on startup. If that check fails, the default will be determined
-	 * lazily on first access of a Connection.
+	 * has been fetched yet (when the actual JDBC Connection default is not known yet).
+	 * <p>If not specified, the default gets determined by checking lazily on first
+	 * access of a Connection.
 	 * @see java.sql.Connection#setAutoCommit
 	 */
 	public void setDefaultAutoCommit(boolean defaultAutoCommit) {
@@ -120,25 +182,9 @@ public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 	}
 
 	/**
-	 * Set the default transaction isolation level to expose when no target Connection
-	 * has been fetched yet (-> actual JDBC Connection default not known yet).
-	 * <p>This property accepts the int constant value (e.g. 8) as defined in the
-	 * {@link java.sql.Connection} interface; it is mainly intended for programmatic
-	 * use. Consider using the "defaultTransactionIsolationName" property for setting
-	 * the value by name (e.g. "TRANSACTION_SERIALIZABLE").
-	 * <p>If not specified, the default gets determined by checking a target
-	 * Connection on startup. If that check fails, the default will be determined
-	 * lazily on first access of a Connection.
-	 * @see #setDefaultTransactionIsolationName
-	 * @see java.sql.Connection#setTransactionIsolation
-	 */
-	public void setDefaultTransactionIsolation(int defaultTransactionIsolation) {
-		this.defaultTransactionIsolation = defaultTransactionIsolation;
-	}
-
-	/**
 	 * Set the default transaction isolation level by the name of the corresponding
-	 * constant in {@link java.sql.Connection}, e.g. "TRANSACTION_SERIALIZABLE".
+	 * constant in {@link java.sql.Connection} &mdash; for example,
+	 * {@code "TRANSACTION_SERIALIZABLE"}.
 	 * @param constantName name of the constant
 	 * @see #setDefaultTransactionIsolation
 	 * @see java.sql.Connection#TRANSACTION_READ_UNCOMMITTED
@@ -147,28 +193,46 @@ public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 	 * @see java.sql.Connection#TRANSACTION_SERIALIZABLE
 	 */
 	public void setDefaultTransactionIsolationName(String constantName) {
-		setDefaultTransactionIsolation(constants.asNumber(constantName).intValue());
+		Assert.hasText(constantName, "'constantName' must not be null or blank");
+		Integer defaultTransactionIsolation = constants.get(constantName);
+		Assert.notNull(defaultTransactionIsolation, "Only transaction isolation constants allowed");
+		this.defaultTransactionIsolation = defaultTransactionIsolation;
+	}
+
+	/**
+	 * Set the default transaction isolation level to expose when no target Connection
+	 * has been fetched yet (when the actual JDBC Connection default is not known yet).
+	 * <p>This property accepts the int constant value (for example, 8) as defined in the
+	 * {@link java.sql.Connection} interface; it is mainly intended for programmatic
+	 * use. Consider using the "defaultTransactionIsolationName" property for setting
+	 * the value by name (for example, {@code "TRANSACTION_SERIALIZABLE"}).
+	 * <p>If not specified, the default gets determined by checking lazily on first
+	 * access of a Connection.
+	 * @see #setDefaultTransactionIsolationName
+	 * @see java.sql.Connection#setTransactionIsolation
+	 */
+	public void setDefaultTransactionIsolation(int defaultTransactionIsolation) {
+		Assert.isTrue(constants.containsValue(defaultTransactionIsolation),
+				"Only values of transaction isolation constants allowed");
+		this.defaultTransactionIsolation = defaultTransactionIsolation;
 	}
 
 
-	@Override
-	public void afterPropertiesSet() {
-		super.afterPropertiesSet();
-
-		// Determine default auto-commit and transaction isolation
-		// via a Connection from the target DataSource, if possible.
+	/**
+	 * Determine default auto-commit and transaction isolation
+	 * via a Connection from the target DataSource, if possible.
+	 * @since 6.1.2
+	 * @see #checkDefaultConnectionProperties(Connection)
+	 */
+	public void checkDefaultConnectionProperties() {
 		if (this.defaultAutoCommit == null || this.defaultTransactionIsolation == null) {
 			try {
-				Connection con = getTargetDataSource().getConnection();
-				try {
+				try (Connection con = obtainTargetDataSource().getConnection()) {
 					checkDefaultConnectionProperties(con);
-				}
-				finally {
-					con.close();
 				}
 			}
 			catch (SQLException ex) {
-				logger.warn("Could not retrieve default auto-commit and transaction isolation settings", ex);
+				logger.debug("Could not retrieve default auto-commit and transaction isolation settings", ex);
 			}
 		}
 	}
@@ -176,14 +240,11 @@ public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 	/**
 	 * Check the default connection properties (auto-commit, transaction isolation),
 	 * keeping them to be able to expose them correctly without fetching an actual
-	 * JDBC Connection from the target DataSource.
-	 * <p>This will be invoked once on startup, but also for each retrieval of a
-	 * target Connection. If the check failed on startup (because the database was
-	 * down), we'll lazily retrieve those settings.
+	 * JDBC Connection from the target DataSource later on.
 	 * @param con the Connection to use for checking
 	 * @throws SQLException if thrown by Connection methods
 	 */
-	protected synchronized void checkDefaultConnectionProperties(Connection con) throws SQLException {
+	protected void checkDefaultConnectionProperties(Connection con) throws SQLException {
 		if (this.defaultAutoCommit == null) {
 			this.defaultAutoCommit = con.getAutoCommit();
 		}
@@ -195,14 +256,14 @@ public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 	/**
 	 * Expose the default auto-commit value.
 	 */
-	protected Boolean defaultAutoCommit() {
+	protected @Nullable Boolean defaultAutoCommit() {
 		return this.defaultAutoCommit;
 	}
 
 	/**
 	 * Expose the default transaction isolation value.
 	 */
-	protected Integer defaultTransactionIsolation() {
+	protected @Nullable Integer defaultTransactionIsolation() {
 		return this.defaultTransactionIsolation;
 	}
 
@@ -217,6 +278,7 @@ public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 	 */
 	@Override
 	public Connection getConnection() throws SQLException {
+		checkDefaultConnectionProperties();
 		return (Connection) Proxy.newProxyInstance(
 				ConnectionProxy.class.getClassLoader(),
 				new Class<?>[] {ConnectionProxy.class},
@@ -235,6 +297,7 @@ public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 	 */
 	@Override
 	public Connection getConnection(String username, String password) throws SQLException {
+		checkDefaultConnectionProperties();
 		return (Connection) Proxy.newProxyInstance(
 				ConnectionProxy.class.getClassLoader(),
 				new Class<?>[] {ConnectionProxy.class},
@@ -248,19 +311,31 @@ public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 	 */
 	private class LazyConnectionInvocationHandler implements InvocationHandler {
 
-		private String username;
+		private @Nullable String username;
 
-		private String password;
+		private @Nullable String password;
 
-		private Boolean readOnly = Boolean.FALSE;
+		private @Nullable String catalog;
 
-		private Integer transactionIsolation;
+		private @Nullable String schema;
 
-		private Boolean autoCommit;
+		private @Nullable Integer holdability;
+
+		private boolean readOnly = false;
+
+		private @Nullable Integer transactionIsolation;
+
+		private @Nullable Boolean autoCommit;
+
+		private @Nullable Executor networkTimeoutExecutor;
+
+		private @Nullable Integer networkTimeout;
+
+		private @Nullable Map<String, String> clientInfo;
 
 		private boolean closed = false;
 
-		private Connection target;
+		private @Nullable Connection target;
 
 		public LazyConnectionInvocationHandler() {
 			this.autoCommit = defaultAutoCommit();
@@ -274,33 +349,35 @@ public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 		}
 
 		@Override
-		public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+		public @Nullable Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
 			// Invocation on ConnectionProxy interface coming in...
 
-			if (method.getName().equals("equals")) {
-				// We must avoid fetching a target Connection for "equals".
-				// Only consider equal when proxies are identical.
-				return (proxy == args[0]);
-			}
-			else if (method.getName().equals("hashCode")) {
-				// We must avoid fetching a target Connection for "hashCode",
-				// and we must return the same hash code even when the target
-				// Connection has been fetched: use hashCode of Connection proxy.
-				return System.identityHashCode(proxy);
-			}
-			else if (method.getName().equals("unwrap")) {
-				if (((Class<?>) args[0]).isInstance(proxy)) {
-					return proxy;
+			switch (method.getName()) {
+				case "equals" -> {
+					// We must avoid fetching a target Connection for "equals".
+					// Only consider equal when proxies are identical.
+					return (proxy == args[0]);
 				}
-			}
-			else if (method.getName().equals("isWrapperFor")) {
-				if (((Class<?>) args[0]).isInstance(proxy)) {
-					return true;
+				case "hashCode" -> {
+					// We must avoid fetching a target Connection for "hashCode",
+					// and we must return the same hash code even when the target
+					// Connection has been fetched: use hashCode of Connection proxy.
+					return System.identityHashCode(proxy);
 				}
-			}
-			else if (method.getName().equals("getTargetConnection")) {
-				// Handle getTargetConnection method: return underlying connection.
-				return getTargetConnection(method);
+				case "getTargetConnection" -> {
+					// Handle getTargetConnection method: return underlying connection.
+					return getTargetConnection(method);
+				}
+				case "unwrap" -> {
+					if (((Class<?>) args[0]).isInstance(proxy)) {
+						return proxy;
+					}
+				}
+				case "isWrapperFor" -> {
+					if (((Class<?>) args[0]).isInstance(proxy)) {
+						return true;
+					}
+				}
 			}
 
 			if (!hasTargetConnection()) {
@@ -308,72 +385,135 @@ public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 				// resolve transaction demarcation methods without fetching
 				// a physical JDBC Connection until absolutely necessary.
 
-				if (method.getName().equals("toString")) {
-					return "Lazy Connection proxy for target DataSource [" + getTargetDataSource() + "]";
-				}
-				else if (method.getName().equals("isReadOnly")) {
-					return this.readOnly;
-				}
-				else if (method.getName().equals("setReadOnly")) {
-					this.readOnly = (Boolean) args[0];
-					return null;
-				}
-				else if (method.getName().equals("getTransactionIsolation")) {
-					if (this.transactionIsolation != null) {
-						return this.transactionIsolation;
+				switch (method.getName()) {
+					case "toString" -> {
+						return "Lazy Connection proxy for target DataSource [" + getTargetDataSource() + "]";
 					}
-					// Else fetch actual Connection and check there,
-					// because we didn't have a default specified.
-				}
-				else if (method.getName().equals("setTransactionIsolation")) {
-					this.transactionIsolation = (Integer) args[0];
-					return null;
-				}
-				else if (method.getName().equals("getAutoCommit")) {
-					if (this.autoCommit != null) {
-						return this.autoCommit;
+					case "getCatalog" -> {
+						if (this.catalog != null) {
+							return this.catalog;
+						}
+						// Else fetch actual Connection and check there.
 					}
-					// Else fetch actual Connection and check there,
-					// because we didn't have a default specified.
-				}
-				else if (method.getName().equals("setAutoCommit")) {
-					this.autoCommit = (Boolean) args[0];
-					return null;
-				}
-				else if (method.getName().equals("commit")) {
-					// Ignore: no statements created yet.
-					return null;
-				}
-				else if (method.getName().equals("rollback")) {
-					// Ignore: no statements created yet.
-					return null;
-				}
-				else if (method.getName().equals("getWarnings")) {
-					return null;
-				}
-				else if (method.getName().equals("clearWarnings")) {
-					return null;
-				}
-				else if (method.getName().equals("close")) {
-					// Ignore: no target connection yet.
-					this.closed = true;
-					return null;
-				}
-				else if (method.getName().equals("isClosed")) {
-					return this.closed;
-				}
-				else if (this.closed) {
-					// Connection proxy closed, without ever having fetched a
-					// physical JDBC Connection: throw corresponding SQLException.
-					throw new SQLException("Illegal operation: connection is closed");
+					case "setCatalog" -> {
+						this.catalog = (String) args[0];
+						return null;
+					}
+					case "getSchema" -> {
+						if (this.schema != null) {
+							return this.schema;
+						}
+						// Else fetch actual Connection and check there.
+					}
+					case "setSchema" -> {
+						this.schema = (String) args[0];
+						return null;
+					}
+					case "getHoldability" -> {
+						if (this.holdability != null) {
+							return this.holdability;
+						}
+						// Else fetch actual Connection and check there.
+					}
+					case "setHoldability" -> {
+						this.holdability = (Integer) args[0];
+						return null;
+					}
+					case "isReadOnly" -> {
+						return (this.readOnly || getTargetDataSource() == readOnlyDataSource);
+					}
+					case "setReadOnly" -> {
+						this.readOnly = (Boolean) args[0];
+						return null;
+					}
+					case "getTransactionIsolation" -> {
+						if (this.transactionIsolation != null) {
+							return this.transactionIsolation;
+						}
+						// Else fetch actual Connection and check there,
+						// because we didn't have a default specified.
+					}
+					case "setTransactionIsolation" -> {
+						this.transactionIsolation = (Integer) args[0];
+						return null;
+					}
+					case "getAutoCommit" -> {
+						if (this.autoCommit != null) {
+							return this.autoCommit;
+						}
+						// Else fetch actual Connection and check there,
+						// because we didn't have a default specified.
+					}
+					case "setAutoCommit" -> {
+						this.autoCommit = (Boolean) args[0];
+						return null;
+					}
+					case "commit", "rollback" -> {
+						// Ignore: no statements created yet.
+						return null;
+					}
+					case "getWarnings", "clearWarnings" -> {
+						// Ignore: no warnings to expose yet.
+						return null;
+					}
+					case "setNetworkTimeout" -> {
+						this.networkTimeoutExecutor = (Executor) args[0];
+						this.networkTimeout = (Integer) args[1];
+						return null;
+					}
+					case "getNetworkTimeout" -> {
+						if (this.networkTimeout != null) {
+							return this.networkTimeout;
+						}
+						// Else fetch actual Connection and check there.
+					}
+					case "setClientInfo" -> {
+						if (args.length == 2) {
+							if (this.clientInfo == null) {
+								this.clientInfo = new LinkedHashMap<>();
+							}
+							this.clientInfo.put((String) args[0], (String) args[1]);
+							return null;
+						}
+						// Else fetch actual Connection and check there.
+						// setClientInfo(Properties) will fall-through
+					}
+					case "close" -> {
+						// Ignore: no target connection yet.
+						this.closed = true;
+						return null;
+					}
+					case "isClosed" -> {
+						return this.closed;
+					}
+					default -> {
+						if (this.closed) {
+							// Connection proxy closed, without ever having fetched a
+							// physical JDBC Connection: throw corresponding SQLException.
+							throw new SQLException("Illegal operation: connection is closed");
+						}
+					}
 				}
 			}
 
-			// Target Connection already fetched,
-			// or target Connection necessary for current operation ->
-			// invoke method on target connection.
+			if (readOnlyDataSource != null && "setReadOnly".equals(method.getName())) {
+				// Suppress setReadOnly reset call in case of dedicated read-only DataSource
+				return null;
+			}
+
+
+			// Target Connection already fetched, or target Connection necessary for current operation
+			// -> invoke method on target connection.
 			try {
-				return method.invoke(getTargetConnection(method), args);
+				Connection conToUse = getTargetConnection(method);
+
+				if ("rollback".equals(method.getName()) && conToUse.isClosed()) {
+					// Connection closed in the meantime, probably due to a resource timeout. Since a
+					// rollback attempt typically happens right before close, we leniently suppress it.
+					return null;
+				}
+
+				return method.invoke(conToUse, args);
 			}
 			catch (InvocationTargetException ex) {
 				throw ex.getTargetException();
@@ -390,48 +530,77 @@ public class LazyConnectionDataSourceProxy extends DelegatingDataSource {
 		/**
 		 * Return the target Connection, fetching it and initializing it if necessary.
 		 */
-		private Connection getTargetConnection(Method operation) throws SQLException {
-			if (this.target == null) {
-				// No target Connection held -> fetch one.
-				if (logger.isDebugEnabled()) {
-					logger.debug("Connecting to database for operation '" + operation.getName() + "'");
+		private Connection getTargetConnection(Method operation) throws Throwable {
+			Connection target = this.target;
+			if (target != null) {
+				// Target Connection already held -> return it.
+				if (logger.isTraceEnabled()) {
+					logger.trace("Using existing database connection for operation '" + operation.getName() + "'");
 				}
+				return target;
+			}
 
-				// Fetch physical Connection from DataSource.
-				this.target = (this.username != null) ?
-						getTargetDataSource().getConnection(this.username, this.password) :
-						getTargetDataSource().getConnection();
+			// No target Connection held -> fetch one.
+			if (logger.isTraceEnabled()) {
+				logger.trace("Connecting to database for operation '" + operation.getName() + "'");
+			}
 
-				// If we still lack default connection properties, check them now.
-				checkDefaultConnectionProperties(this.target);
+			// Fetch physical Connection from DataSource.
+			DataSource dataSource = getDataSourceToUse();
+			target = (this.username != null ? dataSource.getConnection(this.username, this.password) :
+					dataSource.getConnection());
+			if (target == null) {
+				throw new IllegalStateException("DataSource returned null from getConnection(): " + dataSource);
+			}
 
-				// Apply kept transaction settings, if any.
-				if (this.readOnly) {
-					try {
-						this.target.setReadOnly(this.readOnly);
-					}
-					catch (Exception ex) {
-						// "read-only not supported" -> ignore, it's just a hint anyway
-						logger.debug("Could not set JDBC Connection read-only", ex);
-					}
+			// Apply kept transaction settings, if any.
+			try {
+				if (this.catalog != null) {
+					target.setCatalog(this.catalog);
+				}
+				if (this.schema != null) {
+					target.setSchema(this.schema);
+				}
+				if (this.holdability != null) {
+					target.setHoldability(this.holdability);
+				}
+				if (this.readOnly && readOnlyDataSource == null) {
+					DataSourceUtils.setReadOnlyIfPossible(target);
 				}
 				if (this.transactionIsolation != null &&
 						!this.transactionIsolation.equals(defaultTransactionIsolation())) {
-					this.target.setTransactionIsolation(this.transactionIsolation);
+					target.setTransactionIsolation(this.transactionIsolation);
 				}
-				if (this.autoCommit != null && this.autoCommit != this.target.getAutoCommit()) {
-					this.target.setAutoCommit(this.autoCommit);
+				if (this.autoCommit != null && this.autoCommit != defaultAutoCommit()) {
+					target.setAutoCommit(this.autoCommit);
+				}
+				if (this.networkTimeout != null) {
+					target.setNetworkTimeout(this.networkTimeoutExecutor, this.networkTimeout);
+				}
+				if (this.clientInfo != null) {
+					for (Map.Entry<String, String> entry: this.clientInfo.entrySet()) {
+						target.setClientInfo(entry.getKey(), entry.getValue());
+					}
 				}
 			}
-
-			else {
-				// Target Connection already held -> return it.
-				if (logger.isDebugEnabled()) {
-					logger.debug("Using existing database connection for operation '" + operation.getName() + "'");
+			catch (Throwable settingsEx) {
+				logger.debug("Failed to apply transaction settings to JDBC Connection", settingsEx);
+				// Close Connection and do not set it as target.
+				try {
+					target.close();
 				}
+				catch (Throwable closeEx) {
+					logger.debug("Could not close JDBC Connection after failed settings", closeEx);
+				}
+				throw settingsEx;
 			}
 
-			return this.target;
+			this.target = target;
+			return target;
+		}
+
+		private DataSource getDataSourceToUse() {
+			return (this.readOnly && readOnlyDataSource != null ? readOnlyDataSource : obtainTargetDataSource());
 		}
 	}
 

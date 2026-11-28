@@ -1,32 +1,20 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.expression;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.context.support.AbstractApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
-import org.springframework.mock.env.MockPropertySource;
-import org.springframework.tests.sample.beans.TestBean;
+import org.springframework.core.testfixture.env.MockPropertySource;
 
-import static org.hamcrest.CoreMatchers.*;
-import static org.junit.Assert.*;
-import static org.springframework.beans.factory.support.BeanDefinitionBuilder.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.beans.factory.support.BeanDefinitionBuilder.genericBeanDefinition;
 
 /**
  * Integration tests for {@link EnvironmentAccessor}, which is registered with
@@ -35,11 +23,10 @@ import static org.springframework.beans.factory.support.BeanDefinitionBuilder.*;
  *
  * @author Chris Beams
  */
-public class EnvironmentAccessorIntegrationTests {
+class EnvironmentAccessorIntegrationTests {
 
 	@Test
-	@SuppressWarnings("all")
-	public void braceAccess() {
+	void braceAccess() {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		bf.registerBeanDefinition("testBean",
 				genericBeanDefinition(TestBean.class)
@@ -50,7 +37,8 @@ public class EnvironmentAccessorIntegrationTests {
 		ctx.getEnvironment().getPropertySources().addFirst(new MockPropertySource().withProperty("my.name", "myBean"));
 		ctx.refresh();
 
-		assertThat(ctx.getBean(TestBean.class).getName(), equalTo("myBean"));
+		assertThat(ctx.getBean(TestBean.class).getName()).isEqualTo("myBean");
+		ctx.close();
 	}
 
 }

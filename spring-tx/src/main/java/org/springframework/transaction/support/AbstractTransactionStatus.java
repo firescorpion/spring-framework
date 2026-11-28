@@ -1,20 +1,11 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.transaction.support;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.transaction.NestedTransactionNotSupportedException;
 import org.springframework.transaction.SavepointManager;
@@ -49,15 +40,18 @@ public abstract class AbstractTransactionStatus implements TransactionStatus {
 
 	private boolean completed = false;
 
-	private Object savepoint;
+	private @Nullable Object savepoint;
 
 
 	//---------------------------------------------------------------------
-	// Handling of current transaction state
+	// Implementation of TransactionExecution
 	//---------------------------------------------------------------------
 
 	@Override
 	public void setRollbackOnly() {
+		if (this.completed) {
+			throw new IllegalStateException("Transaction completed");
+		}
 		this.rollbackOnly = true;
 	}
 
@@ -92,13 +86,6 @@ public abstract class AbstractTransactionStatus implements TransactionStatus {
 	}
 
 	/**
-	 * This implementations is empty, considering flush as a no-op.
-	 */
-	@Override
-	public void flush() {
-	}
-
-	/**
 	 * Mark this transaction as completed, that is, committed or rolled back.
 	 */
 	public void setCompleted() {
@@ -115,58 +102,67 @@ public abstract class AbstractTransactionStatus implements TransactionStatus {
 	// Handling of current savepoint state
 	//---------------------------------------------------------------------
 
-	/**
-	 * Set a savepoint for this transaction. Useful for PROPAGATION_NESTED.
-	 * @see org.springframework.transaction.TransactionDefinition#PROPAGATION_NESTED
-	 */
-	protected void setSavepoint(Object savepoint) {
-		this.savepoint = savepoint;
-	}
-
-	/**
-	 * Get the savepoint for this transaction, if any.
-	 */
-	protected Object getSavepoint() {
-		return this.savepoint;
-	}
-
 	@Override
 	public boolean hasSavepoint() {
 		return (this.savepoint != null);
 	}
 
 	/**
+	 * Set a savepoint for this transaction. Useful for PROPAGATION_NESTED.
+	 * @see org.springframework.transaction.TransactionDefinition#PROPAGATION_NESTED
+	 */
+	protected void setSavepoint(@Nullable Object savepoint) {
+		this.savepoint = savepoint;
+	}
+
+	/**
+	 * Get the savepoint for this transaction, if any.
+	 */
+	protected @Nullable Object getSavepoint() {
+		return this.savepoint;
+	}
+
+	/**
 	 * Create a savepoint and hold it for the transaction.
 	 * @throws org.springframework.transaction.NestedTransactionNotSupportedException
 	 * if the underlying transaction does not support savepoints
+	 * @see SavepointManager#createSavepoint
 	 */
 	public void createAndHoldSavepoint() throws TransactionException {
-		setSavepoint(getSavepointManager().createSavepoint());
+		Object savepoint = getSavepointManager().createSavepoint();
+		TransactionSynchronizationUtils.triggerSavepoint(savepoint);
+		setSavepoint(savepoint);
 	}
 
 	/**
 	 * Roll back to the savepoint that is held for the transaction
 	 * and release the savepoint right afterwards.
+	 * @see SavepointManager#rollbackToSavepoint
+	 * @see SavepointManager#releaseSavepoint
 	 */
 	public void rollbackToHeldSavepoint() throws TransactionException {
-		if (!hasSavepoint()) {
+		Object savepoint = getSavepoint();
+		if (savepoint == null) {
 			throw new TransactionUsageException(
 					"Cannot roll back to savepoint - no savepoint associated with current transaction");
 		}
-		getSavepointManager().rollbackToSavepoint(getSavepoint());
-		getSavepointManager().releaseSavepoint(getSavepoint());
+		TransactionSynchronizationUtils.triggerSavepointRollback(savepoint);
+		getSavepointManager().rollbackToSavepoint(savepoint);
+		getSavepointManager().releaseSavepoint(savepoint);
 		setSavepoint(null);
 	}
 
 	/**
 	 * Release the savepoint that is held for the transaction.
+	 * @see SavepointManager#releaseSavepoint
 	 */
 	public void releaseHeldSavepoint() throws TransactionException {
-		if (!hasSavepoint()) {
+		Object savepoint = getSavepoint();
+		if (savepoint == null) {
 			throw new TransactionUsageException(
 					"Cannot release savepoint - no savepoint associated with current transaction");
 		}
-		getSavepointManager().releaseSavepoint(getSavepoint());
+		getSavepointManager().releaseSavepoint(savepoint);
 		setSavepoint(null);
 	}
 
@@ -179,22 +175,24 @@ public abstract class AbstractTransactionStatus implements TransactionStatus {
 	 * This implementation delegates to a SavepointManager for the
 	 * underlying transaction, if possible.
 	 * @see #getSavepointManager()
-	 * @see org.springframework.transaction.SavepointManager
+	 * @see SavepointManager#createSavepoint()
 	 */
 	@Override
 	public Object createSavepoint() throws TransactionException {
-		return getSavepointManager().createSavepoint();
+		Object savepoint = getSavepointManager().createSavepoint();
+		TransactionSynchronizationUtils.triggerSavepoint(savepoint);
+		return savepoint;
 	}
 
 	/**
 	 * This implementation delegates to a SavepointManager for the
 	 * underlying transaction, if possible.
-	 * @throws org.springframework.transaction.NestedTransactionNotSupportedException
 	 * @see #getSavepointManager()
-	 * @see org.springframework.transaction.SavepointManager
+	 * @see SavepointManager#rollbackToSavepoint(Object)
 	 */
 	@Override
 	public void rollbackToSavepoint(Object savepoint) throws TransactionException {
+		TransactionSynchronizationUtils.triggerSavepointRollback(savepoint);
 		getSavepointManager().rollbackToSavepoint(savepoint);
 	}
 
@@ -202,7 +200,7 @@ public abstract class AbstractTransactionStatus implements TransactionStatus {
 	 * This implementation delegates to a SavepointManager for the
 	 * underlying transaction, if possible.
 	 * @see #getSavepointManager()
-	 * @see org.springframework.transaction.SavepointManager
+	 * @see SavepointManager#releaseSavepoint(Object)
 	 */
 	@Override
 	public void releaseSavepoint(Object savepoint) throws TransactionException {

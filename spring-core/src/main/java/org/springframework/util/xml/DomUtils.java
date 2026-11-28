@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.util.xml;
@@ -21,6 +10,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
 import org.w3c.dom.CharacterData;
 import org.w3c.dom.Comment;
 import org.w3c.dom.Element;
@@ -64,8 +54,8 @@ public abstract class DomUtils {
 		List<Element> childEles = new ArrayList<>();
 		for (int i = 0; i < nl.getLength(); i++) {
 			Node node = nl.item(i);
-			if (node instanceof Element && nodeNameMatch(node, childEleNameList)) {
-				childEles.add((Element) node);
+			if (node instanceof Element element && nodeNameMatch(node, childEleNameList)) {
+				childEles.add(element);
 			}
 		}
 		return childEles;
@@ -91,14 +81,14 @@ public abstract class DomUtils {
 	 * @param childEleName the child element name to look for
 	 * @return the {@code org.w3c.dom.Element} instance, or {@code null} if none found
 	 */
-	public static Element getChildElementByTagName(Element ele, String childEleName) {
+	public static @Nullable Element getChildElementByTagName(Element ele, String childEleName) {
 		Assert.notNull(ele, "Element must not be null");
 		Assert.notNull(childEleName, "Element name must not be null");
 		NodeList nl = ele.getChildNodes();
 		for (int i = 0; i < nl.getLength(); i++) {
 			Node node = nl.item(i);
-			if (node instanceof Element && nodeNameMatch(node, childEleName)) {
-				return (Element) node;
+			if (node instanceof Element element && nodeNameMatch(node, childEleName)) {
+				return element;
 			}
 		}
 		return null;
@@ -110,13 +100,13 @@ public abstract class DomUtils {
 	 * @param childEleName the child element name to look for
 	 * @return the extracted text value, or {@code null} if no child element found
 	 */
-	public static String getChildElementValueByTagName(Element ele, String childEleName) {
+	public static @Nullable String getChildElementValueByTagName(Element ele, String childEleName) {
 		Element child = getChildElementByTagName(ele, childEleName);
 		return (child != null ? getTextValue(child) : null);
 	}
 
 	/**
-	 * Retrieves all child elements of the given DOM element
+	 * Retrieves all child elements of the given DOM element.
 	 * @param ele the DOM element to analyze
 	 * @return a List of child {@code org.w3c.dom.Element} instances
 	 */
@@ -126,8 +116,8 @@ public abstract class DomUtils {
 		List<Element> childEles = new ArrayList<>();
 		for (int i = 0; i < nl.getLength(); i++) {
 			Node node = nl.item(i);
-			if (node instanceof Element) {
-				childEles.add((Element) node);
+			if (node instanceof Element element) {
+				childEles.add(element);
 			}
 		}
 		return childEles;

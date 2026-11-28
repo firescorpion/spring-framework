@@ -1,34 +1,22 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans;
 
 import java.beans.PropertyDescriptor;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.security.AccessControlContext;
-import java.security.AccessController;
-import java.security.PrivilegedAction;
-import java.security.PrivilegedActionException;
-import java.security.PrivilegedExceptionAction;
+import java.util.Objects;
 
+import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.core.MethodParameter;
 import org.springframework.core.ResolvableType;
-import org.springframework.core.convert.Property;
 import org.springframework.core.convert.TypeDescriptor;
 import org.springframework.util.Assert;
+import org.springframework.util.ReflectionUtils;
 
 /**
  * Default {@link BeanWrapper} implementation that should be sufficient
@@ -66,12 +54,7 @@ public class BeanWrapperImpl extends AbstractNestablePropertyAccessor implements
 	 * Cached introspections results for this object, to prevent encountering
 	 * the cost of JavaBeans introspection every time.
 	 */
-	private CachedIntrospectionResults cachedIntrospectionResults;
-
-	/**
-	 * The security context used for invoking the property methods
-	 */
-	private AccessControlContext acc;
+	private @Nullable CachedIntrospectionResults cachedIntrospectionResults;
 
 
 	/**
@@ -95,7 +78,7 @@ public class BeanWrapperImpl extends AbstractNestablePropertyAccessor implements
 
 	/**
 	 * Create a new BeanWrapperImpl for the given object.
-	 * @param object object wrapped by this BeanWrapper
+	 * @param object the object wrapped by this BeanWrapper
 	 */
 	public BeanWrapperImpl(Object object) {
 		super(object);
@@ -112,7 +95,7 @@ public class BeanWrapperImpl extends AbstractNestablePropertyAccessor implements
 	/**
 	 * Create a new BeanWrapperImpl for the given object,
 	 * registering a nested path that the object is in.
-	 * @param object object wrapped by this BeanWrapper
+	 * @param object the object wrapped by this BeanWrapper
 	 * @param nestedPath the nested path of the object
 	 * @param rootObject the root object at the top of the path
 	 */
@@ -123,13 +106,12 @@ public class BeanWrapperImpl extends AbstractNestablePropertyAccessor implements
 	/**
 	 * Create a new BeanWrapperImpl for the given object,
 	 * registering a nested path that the object is in.
-	 * @param object object wrapped by this BeanWrapper
+	 * @param object the object wrapped by this BeanWrapper
 	 * @param nestedPath the nested path of the object
 	 * @param parent the containing BeanWrapper (must not be {@code null})
 	 */
 	private BeanWrapperImpl(Object object, String nestedPath, BeanWrapperImpl parent) {
 		super(object, nestedPath, parent);
-		setSecurityContext(parent.acc);
 	}
 
 
@@ -147,7 +129,7 @@ public class BeanWrapperImpl extends AbstractNestablePropertyAccessor implements
 	}
 
 	@Override
-	public void setWrappedInstance(Object object, String nestedPath, Object rootObject) {
+	public void setWrappedInstance(Object object, @Nullable String nestedPath, @Nullable Object rootObject) {
 		super.setWrappedInstance(object, nestedPath, rootObject);
 		setIntrospectionClass(getWrappedClass());
 	}
@@ -164,31 +146,14 @@ public class BeanWrapperImpl extends AbstractNestablePropertyAccessor implements
 	}
 
 	/**
-	 * Obtain a lazily initializted CachedIntrospectionResults instance
+	 * Obtain a lazily initialized CachedIntrospectionResults instance
 	 * for the wrapped object.
 	 */
 	private CachedIntrospectionResults getCachedIntrospectionResults() {
-		Assert.state(getWrappedInstance() != null, "BeanWrapper does not hold a bean instance");
 		if (this.cachedIntrospectionResults == null) {
 			this.cachedIntrospectionResults = CachedIntrospectionResults.forClass(getWrappedClass());
 		}
 		return this.cachedIntrospectionResults;
-	}
-
-	/**
-	 * Set the security context used during the invocation of the wrapped instance methods.
-	 * Can be null.
-	 */
-	public void setSecurityContext(AccessControlContext acc) {
-		this.acc = acc;
-	}
-
-	/**
-	 * Return the security context used during the invocation of the wrapped instance methods.
-	 * Can be null.
-	 */
-	public AccessControlContext getSecurityContext() {
-		return this.acc;
 	}
 
 
@@ -202,32 +167,21 @@ public class BeanWrapperImpl extends AbstractNestablePropertyAccessor implements
 	 * @return the new value, possibly the result of type conversion
 	 * @throws TypeMismatchException if type conversion failed
 	 */
-	public Object convertForProperty(Object value, String propertyName) throws TypeMismatchException {
+	public @Nullable Object convertForProperty(@Nullable Object value, String propertyName) throws TypeMismatchException {
 		CachedIntrospectionResults cachedIntrospectionResults = getCachedIntrospectionResults();
 		PropertyDescriptor pd = cachedIntrospectionResults.getPropertyDescriptor(propertyName);
 		if (pd == null) {
 			throw new InvalidPropertyException(getRootClass(), getNestedPath() + propertyName,
 					"No property '" + propertyName + "' found");
 		}
-		TypeDescriptor td = cachedIntrospectionResults.getTypeDescriptor(pd);
-		if (td == null) {
-			td = cachedIntrospectionResults.addTypeDescriptor(pd, new TypeDescriptor(property(pd)));
-		}
+		TypeDescriptor td = ((GenericTypeAwarePropertyDescriptor) pd).getTypeDescriptor();
 		return convertForProperty(propertyName, null, value, td);
 	}
 
-	private Property property(PropertyDescriptor pd) {
-		GenericTypeAwarePropertyDescriptor gpd = (GenericTypeAwarePropertyDescriptor) pd;
-		return new Property(gpd.getBeanClass(), gpd.getReadMethod(), gpd.getWriteMethod(), gpd.getName());
-	}
-
 	@Override
-	protected BeanPropertyHandler getLocalPropertyHandler(String propertyName) {
+	protected @Nullable PropertyHandler getLocalPropertyHandler(String propertyName) {
 		PropertyDescriptor pd = getCachedIntrospectionResults().getPropertyDescriptor(propertyName);
-		if (pd != null) {
-			return new BeanPropertyHandler(pd);
-		}
-		return null;
+		return (pd != null ? new BeanPropertyHandler((GenericTypeAwarePropertyDescriptor) pd) : null);
 	}
 
 	@Override
@@ -238,8 +192,7 @@ public class BeanWrapperImpl extends AbstractNestablePropertyAccessor implements
 	@Override
 	protected NotWritablePropertyException createNotWritablePropertyException(String propertyName) {
 		PropertyMatches matches = PropertyMatches.forProperty(propertyName, getRootClass());
-		throw new NotWritablePropertyException(
-				getRootClass(), getNestedPath() + propertyName,
+		throw new NotWritablePropertyException(getRootClass(), getNestedPath() + propertyName,
 				matches.buildErrorMessage(), matches.getPossibleMatches());
 	}
 
@@ -250,9 +203,17 @@ public class BeanWrapperImpl extends AbstractNestablePropertyAccessor implements
 
 	@Override
 	public PropertyDescriptor getPropertyDescriptor(String propertyName) throws InvalidPropertyException {
-		BeanWrapperImpl nestedBw = (BeanWrapperImpl) getPropertyAccessorForPropertyPath(propertyName);
-		String finalPath = getFinalPath(nestedBw, propertyName);
-		PropertyDescriptor pd = nestedBw.getCachedIntrospectionResults().getPropertyDescriptor(finalPath);
+		ResolvedProperty resolved;
+		try {
+			resolved = resolvePropertyPath(propertyName);
+		}
+		catch (InvalidPropertyPathException ex) {
+			throw new InvalidPropertyException(
+					getRootClass(), getNestedPath() + propertyName, Objects.requireNonNull(ex.getMessage()), ex);
+		}
+		BeanWrapperImpl nestedBw = (BeanWrapperImpl) resolved.accessor();
+		PropertyDescriptor pd = nestedBw.getCachedIntrospectionResults()
+				.getPropertyDescriptor(resolved.segment().toCanonicalName());
 		if (pd == null) {
 			throw new InvalidPropertyException(getRootClass(), getNestedPath() + propertyName,
 					"No property '" + propertyName + "' found");
@@ -263,100 +224,81 @@ public class BeanWrapperImpl extends AbstractNestablePropertyAccessor implements
 
 	private class BeanPropertyHandler extends PropertyHandler {
 
-		private final PropertyDescriptor pd;
+		private final GenericTypeAwarePropertyDescriptor pd;
 
-		public BeanPropertyHandler(PropertyDescriptor pd) {
+		public BeanPropertyHandler(GenericTypeAwarePropertyDescriptor pd) {
 			super(pd.getPropertyType(), pd.getReadMethod() != null, pd.getWriteMethod() != null);
 			this.pd = pd;
 		}
 
 		@Override
-		public ResolvableType getResolvableType() {
-			return ResolvableType.forMethodReturnType(this.pd.getReadMethod());
-		}
-
-		@Override
 		public TypeDescriptor toTypeDescriptor() {
-			return new TypeDescriptor(property(this.pd));
+			return this.pd.getTypeDescriptor();
 		}
 
 		@Override
-		public TypeDescriptor nested(int level) {
-			return TypeDescriptor.nested(property(pd), level);
+		public ResolvableType getResolvableType() {
+			return this.pd.getReadMethodType();
 		}
 
 		@Override
-		public Object getValue() throws Exception {
-			final Method readMethod = this.pd.getReadMethod();
-			if (!Modifier.isPublic(readMethod.getDeclaringClass().getModifiers()) && !readMethod.isAccessible()) {
-				if (System.getSecurityManager() != null) {
-					AccessController.doPrivileged(new PrivilegedAction<Object>() {
-						@Override
-						public Object run() {
-							readMethod.setAccessible(true);
-							return null;
-						}
-					});
-				}
-				else {
-					readMethod.setAccessible(true);
-				}
-			}
-			if (System.getSecurityManager() != null) {
-				try {
-					return AccessController.doPrivileged(new PrivilegedExceptionAction<Object>() {
-						@Override
-						public Object run() throws Exception {
-							return readMethod.invoke(getWrappedInstance(), (Object[]) null);
-						}
-					}, acc);
-				}
-				catch (PrivilegedActionException pae) {
-					throw pae.getException();
-				}
-			}
-			else {
-				return readMethod.invoke(getWrappedInstance(), (Object[]) null);
-			}
+		public TypeDescriptor getMapValueType(int nestingLevel) {
+			return new TypeDescriptor(
+					this.pd.getReadMethodType().getNested(nestingLevel).asMap().getGeneric(1),
+					null, this.pd.getTypeDescriptor().getAnnotations());
 		}
 
 		@Override
-		public void setValue(final Object object, Object valueToApply) throws Exception {
-			final Method writeMethod = (this.pd instanceof GenericTypeAwarePropertyDescriptor ?
-					((GenericTypeAwarePropertyDescriptor) this.pd).getWriteMethodForActualAccess() :
-					this.pd.getWriteMethod());
-			if (!Modifier.isPublic(writeMethod.getDeclaringClass().getModifiers()) && !writeMethod.isAccessible()) {
-				if (System.getSecurityManager() != null) {
-					AccessController.doPrivileged(new PrivilegedAction<Object>() {
-						@Override
-						public Object run() {
-							writeMethod.setAccessible(true);
-							return null;
-						}
-					});
+		public TypeDescriptor getCollectionType(int nestingLevel) {
+			return new TypeDescriptor(
+					this.pd.getReadMethodType().getNested(nestingLevel).asCollection().getGeneric(),
+					null, this.pd.getTypeDescriptor().getAnnotations());
+		}
+
+		@Override
+		public @Nullable TypeDescriptor nested(int level) {
+			return this.pd.getTypeDescriptor().nested(level);
+		}
+
+		@Override
+		public @Nullable Object getValue() throws Exception {
+			Method readMethod = this.pd.getReadMethod();
+			Assert.state(readMethod != null, () -> "No read method available for property '" +
+					this.pd.getName() + "' of bean class [" + this.pd.getBeanClass().getName() + "]");
+			ReflectionUtils.makeAccessible(readMethod);
+			return readMethod.invoke(getWrappedInstance(), (Object[]) null);
+		}
+
+		@Override
+		public void setValue(@Nullable Object value) throws Exception {
+			Method writeMethod = this.pd.getWriteMethodForActualAccess();
+			ReflectionUtils.makeAccessible(writeMethod);
+			writeMethod.invoke(getWrappedInstance(), value);
+		}
+
+		@Override
+		public boolean setValueFallbackIfPossible(@Nullable Object value) {
+			try {
+				Method writeMethod = this.pd.getWriteMethodFallback(value != null ? value.getClass() : null);
+				if (writeMethod == null) {
+					writeMethod = this.pd.getUniqueWriteMethodFallback();
+					if (writeMethod != null) {
+						// Conversion necessary as we would otherwise have received the method
+						// from the type-matching getWriteMethodFallback call above already
+						value = convertForProperty(this.pd.getName(), null, value,
+								new TypeDescriptor(new MethodParameter(writeMethod, 0)));
+					}
 				}
-				else {
-					writeMethod.setAccessible(true);
+				if (writeMethod != null) {
+					ReflectionUtils.makeAccessible(writeMethod);
+					writeMethod.invoke(getWrappedInstance(), value);
+					return true;
 				}
 			}
-			final Object value = valueToApply;
-			if (System.getSecurityManager() != null) {
-				try {
-					AccessController.doPrivileged(new PrivilegedExceptionAction<Object>() {
-						@Override
-						public Object run() throws Exception {
-							writeMethod.invoke(object, value);
-							return null;
-						}
-					}, acc);
-				}
-				catch (PrivilegedActionException ex) {
-					throw ex.getException();
-				}
+			catch (Exception ex) {
+				LogFactory.getLog(BeanPropertyHandler.class).debug("Write method fallback failed", ex);
 			}
-			else {
-				writeMethod.invoke(getWrappedInstance(), value);
-			}
+			return false;
 		}
 	}
 

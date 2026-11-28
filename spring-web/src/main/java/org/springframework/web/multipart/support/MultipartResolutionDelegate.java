@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.multipart.support;
@@ -19,13 +8,18 @@ package org.springframework.web.multipart.support;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.Part;
+import java.util.Locale;
 
-import org.springframework.core.GenericCollectionTypeResolver;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Part;
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.core.MethodParameter;
+import org.springframework.core.ResolvableType;
+import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
+import org.springframework.web.multipart.MultipartRequest;
 import org.springframework.web.util.WebUtils;
 
 /**
@@ -35,10 +29,29 @@ import org.springframework.web.util.WebUtils;
  * @author Juergen Hoeller
  * @since 4.3
  */
-public abstract class MultipartResolutionDelegate {
+public final class MultipartResolutionDelegate {
 
+	/**
+	 * Indicates an unresolvable value.
+	 */
 	public static final Object UNRESOLVABLE = new Object();
 
+
+	private MultipartResolutionDelegate() {
+	}
+
+
+	public static @Nullable MultipartRequest resolveMultipartRequest(NativeWebRequest webRequest) {
+		MultipartRequest multipartRequest = webRequest.getNativeRequest(MultipartRequest.class);
+		if (multipartRequest != null) {
+			return multipartRequest;
+		}
+		HttpServletRequest servletRequest = webRequest.getNativeRequest(HttpServletRequest.class);
+		if (servletRequest != null && isMultipartContent(servletRequest)) {
+			return new StandardMultipartHttpServletRequest(servletRequest);
+		}
+		return null;
+	}
 
 	public static boolean isMultipartRequest(HttpServletRequest request) {
 		return (WebUtils.getNativeRequest(request, MultipartHttpServletRequest.class) != null ||
@@ -47,7 +60,7 @@ public abstract class MultipartResolutionDelegate {
 
 	private static boolean isMultipartContent(HttpServletRequest request) {
 		String contentType = request.getContentType();
-		return (contentType != null && contentType.toLowerCase().startsWith("multipart/"));
+		return (contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/"));
 	}
 
 	static MultipartHttpServletRequest asMultipartHttpServletRequest(HttpServletRequest request) {
@@ -66,7 +79,7 @@ public abstract class MultipartResolutionDelegate {
 				(Part.class == paramType || isPartCollection(parameter) || isPartArray(parameter)));
 	}
 
-	public static Object resolveMultipartArgument(String name, MethodParameter parameter, HttpServletRequest request)
+	public static @Nullable Object resolveMultipartArgument(String name, MethodParameter parameter, HttpServletRequest request)
 			throws Exception {
 
 		MultipartHttpServletRequest multipartRequest =
@@ -74,37 +87,53 @@ public abstract class MultipartResolutionDelegate {
 		boolean isMultipart = (multipartRequest != null || isMultipartContent(request));
 
 		if (MultipartFile.class == parameter.getNestedParameterType()) {
-			if (multipartRequest == null && isMultipart) {
-				multipartRequest = new StandardMultipartHttpServletRequest(request);
-			}
-			return (multipartRequest != null ? multipartRequest.getFile(name) : null);
-		}
-		else if (isMultipartFileCollection(parameter)) {
-			if (multipartRequest == null && isMultipart) {
-				multipartRequest = new StandardMultipartHttpServletRequest(request);
-			}
-			return (multipartRequest != null ? multipartRequest.getFiles(name) : null);
-		}
-		else if (isMultipartFileArray(parameter)) {
-			if (multipartRequest == null && isMultipart) {
-				multipartRequest = new StandardMultipartHttpServletRequest(request);
-			}
-			if (multipartRequest != null) {
-				List<MultipartFile> multipartFiles = multipartRequest.getFiles(name);
-				return multipartFiles.toArray(new MultipartFile[multipartFiles.size()]);
-			}
-			else {
+			if (!isMultipart) {
 				return null;
 			}
+			if (multipartRequest == null) {
+				multipartRequest = new StandardMultipartHttpServletRequest(request);
+			}
+			return multipartRequest.getFile(name);
+		}
+		else if (isMultipartFileCollection(parameter)) {
+			if (!isMultipart) {
+				return null;
+			}
+			if (multipartRequest == null) {
+				multipartRequest = new StandardMultipartHttpServletRequest(request);
+			}
+			List<MultipartFile> files = multipartRequest.getFiles(name);
+			return (!files.isEmpty() ? files : null);
+		}
+		else if (isMultipartFileArray(parameter)) {
+			if (!isMultipart) {
+				return null;
+			}
+			if (multipartRequest == null) {
+				multipartRequest = new StandardMultipartHttpServletRequest(request);
+			}
+			List<MultipartFile> files = multipartRequest.getFiles(name);
+			return (!files.isEmpty() ? files.toArray(new MultipartFile[0]) : null);
 		}
 		else if (Part.class == parameter.getNestedParameterType()) {
-			return (isMultipart ? resolvePart(request, name) : null);
+			if (!isMultipart) {
+				return null;
+			}
+			return request.getPart(name);
 		}
 		else if (isPartCollection(parameter)) {
-			return (isMultipart ? resolvePartList(request, name) : null);
+			if (!isMultipart) {
+				return null;
+			}
+			List<Part> parts = resolvePartList(request, name);
+			return (!parts.isEmpty() ? parts : null);
 		}
 		else if (isPartArray(parameter)) {
-			return (isMultipart ? resolvePartArray(request, name) : null);
+			if (!isMultipart) {
+				return null;
+			}
+			List<Part> parts = resolvePartList(request, name);
+			return (!parts.isEmpty() ? parts.toArray(new Part[0]) : null);
 		}
 		else {
 			return UNRESOLVABLE;
@@ -116,7 +145,7 @@ public abstract class MultipartResolutionDelegate {
 	}
 
 	private static boolean isMultipartFileArray(MethodParameter methodParam) {
-		return (MultipartFile.class == methodParam.getNestedParameterType().getComponentType());
+		return (MultipartFile.class == methodParam.getNestedParameterType().componentType());
 	}
 
 	private static boolean isPartCollection(MethodParameter methodParam) {
@@ -124,13 +153,13 @@ public abstract class MultipartResolutionDelegate {
 	}
 
 	private static boolean isPartArray(MethodParameter methodParam) {
-		return (Part.class == methodParam.getNestedParameterType().getComponentType());
+		return (Part.class == methodParam.getNestedParameterType().componentType());
 	}
 
-	private static Class<?> getCollectionParameterType(MethodParameter methodParam) {
+	private static @Nullable Class<?> getCollectionParameterType(MethodParameter methodParam) {
 		Class<?> paramType = methodParam.getNestedParameterType();
 		if (Collection.class == paramType || List.class.isAssignableFrom(paramType)){
-			Class<?> valueType = GenericCollectionTypeResolver.getCollectionParameterType(methodParam);
+			Class<?> valueType = ResolvableType.forMethodParameter(methodParam).asCollection().resolveGeneric();
 			if (valueType != null) {
 				return valueType;
 			}
@@ -138,12 +167,8 @@ public abstract class MultipartResolutionDelegate {
 		return null;
 	}
 
-	private static Part resolvePart(HttpServletRequest servletRequest, String name) throws Exception {
-		return servletRequest.getPart(name);
-	}
-
-	private static List<Part> resolvePartList(HttpServletRequest servletRequest, String name) throws Exception {
-		Collection<Part> parts = servletRequest.getParts();
+	private static List<Part> resolvePartList(HttpServletRequest request, String name) throws Exception {
+		Collection<Part> parts = request.getParts();
 		List<Part> result = new ArrayList<>(parts.size());
 		for (Part part : parts) {
 			if (part.getName().equals(name)) {
@@ -151,17 +176,6 @@ public abstract class MultipartResolutionDelegate {
 			}
 		}
 		return result;
-	}
-
-	private static Part[] resolvePartArray(HttpServletRequest servletRequest, String name) throws Exception {
-		Collection<Part> parts = servletRequest.getParts();
-		List<Part> result = new ArrayList<>(parts.size());
-		for (Part part : parts) {
-			if (part.getName().equals(name)) {
-				result.add(part);
-			}
-		}
-		return result.toArray(new Part[result.size()]);
 	}
 
 }

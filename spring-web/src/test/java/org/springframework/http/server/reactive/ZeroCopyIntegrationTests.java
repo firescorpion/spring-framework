@@ -1,97 +1,73 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.server.reactive;
 
 import java.io.File;
-import java.net.URI;
 
-import org.junit.Test;
 import reactor.core.publisher.Mono;
 
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
-import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.ZeroCopyHttpOutputMessage;
-import org.springframework.http.server.reactive.bootstrap.ReactorHttpServer;
-import org.springframework.http.server.reactive.bootstrap.UndertowHttpServer;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.testfixture.http.server.reactive.bootstrap.AbstractHttpHandlerIntegrationTests;
+import org.springframework.web.testfixture.http.server.reactive.bootstrap.HttpServer;
+import org.springframework.web.testfixture.http.server.reactive.bootstrap.JettyCoreHttpServer;
+import org.springframework.web.testfixture.http.server.reactive.bootstrap.ReactorHttpServer;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assume.assumeTrue;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assumptions.assumeThat;
 
 /**
  * @author Arjen Poutsma
  */
-public class ZeroCopyIntegrationTests extends AbstractHttpHandlerIntegrationTests {
+class ZeroCopyIntegrationTests extends AbstractHttpHandlerIntegrationTests {
+
+	private static final Resource springLogoResource = new ClassPathResource("/org/springframework/web/spring.png");
 
 	private final ZeroCopyHandler handler = new ZeroCopyHandler();
 
+
 	@Override
 	protected HttpHandler createHttpHandler() {
-		return handler;
+		return this.handler;
 	}
 
-	@Test
-	public void zeroCopy() throws Exception {
-		// Zero-copy only does not support servlet
-		assumeTrue(server instanceof ReactorHttpServer ||
-				server instanceof UndertowHttpServer);
 
-		RestTemplate restTemplate = new RestTemplate();
+	@ParameterizedHttpServerTest
+	void zeroCopy(HttpServer httpServer) throws Exception {
+		assumeThat(httpServer).as("Zero-copy does not support Servlet")
+				.isInstanceOfAny(ReactorHttpServer.class, JettyCoreHttpServer.class);
 
-		RequestEntity<?> request =
-				RequestEntity.get(new URI("http://localhost:" + port)).build();
+		startServer(httpServer);
 
-		ResponseEntity<byte[]> response = restTemplate.exchange(request, byte[].class);
+		ResponseEntity<byte[]> response = getRestClient().get().retrieve().toEntity(byte[].class);
 
-		Resource logo =
-				new ClassPathResource("spring.png", ZeroCopyIntegrationTests.class);
-
-		assertTrue(response.hasBody());
-		assertEquals(logo.contentLength(), response.getHeaders().getContentLength());
-		assertEquals(logo.contentLength(), response.getBody().length);
-		assertEquals(MediaType.IMAGE_PNG, response.getHeaders().getContentType());
-
+		assertThat(response.hasBody()).isTrue();
+		assertThat(response.getHeaders().getContentLength()).isEqualTo(springLogoResource.contentLength());
+		assertThat(response.getBody().length).isEqualTo(springLogoResource.contentLength());
+		assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.IMAGE_PNG);
 	}
+
 
 	private static class ZeroCopyHandler implements HttpHandler {
 
 		@Override
 		public Mono<Void> handle(ServerHttpRequest request, ServerHttpResponse response) {
 			try {
-				ZeroCopyHttpOutputMessage zeroCopyResponse =
-						(ZeroCopyHttpOutputMessage) response;
-
-				Resource logo = new ClassPathResource("spring.png",
-						ZeroCopyIntegrationTests.class);
-				File logoFile = logo.getFile();
+				ZeroCopyHttpOutputMessage zeroCopyResponse = (ZeroCopyHttpOutputMessage) response;
+				File logoFile = springLogoResource.getFile();
 				zeroCopyResponse.getHeaders().setContentType(MediaType.IMAGE_PNG);
 				zeroCopyResponse.getHeaders().setContentLength(logoFile.length());
 				return zeroCopyResponse.writeWith(logoFile, 0, logoFile.length());
-
 			}
 			catch (Throwable ex) {
 				return Mono.error(ex);
 			}
-
-
 		}
 	}
 

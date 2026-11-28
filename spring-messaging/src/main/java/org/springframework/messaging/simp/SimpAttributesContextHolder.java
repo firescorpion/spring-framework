@@ -1,27 +1,17 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.messaging.simp;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.core.NamedThreadLocal;
 import org.springframework.messaging.Message;
 
-
 /**
- * Holder class to expose SiMP attributes associated with a session (e.g. WebSocket)
+ * Holder class to expose SiMP attributes associated with a session (for example, WebSocket)
  * in the form of a thread-bound {@link SimpAttributes} object.
  *
  * @author Rossen Stoyanchev
@@ -41,10 +31,10 @@ public abstract class SimpAttributesContextHolder {
 	}
 
 	/**
-	 * Bind the given SimpAttributes to the current thread,
+	 * Bind the given SimpAttributes to the current thread.
 	 * @param attributes the RequestAttributes to expose
 	 */
-	public static void setAttributes(SimpAttributes attributes) {
+	public static void setAttributes(@Nullable SimpAttributes attributes) {
 		if (attributes != null) {
 			attributesHolder.set(attributes);
 		}
@@ -55,7 +45,7 @@ public abstract class SimpAttributesContextHolder {
 
 	/**
 	 * Extract the SiMP session attributes from the given message, wrap them in
-	 * a {@link SimpAttributes} instance and bind it to the current thread,
+	 * a {@link SimpAttributes} instance and bind it to the current thread.
 	 * @param message the message to extract session attributes from
 	 */
 	public static void setAttributesFromMessage(Message<?> message) {
@@ -66,13 +56,13 @@ public abstract class SimpAttributesContextHolder {
 	 * Return the SimpAttributes currently bound to the thread.
 	 * @return the attributes or {@code null} if not bound
 	 */
-	public static SimpAttributes getAttributes() {
+	public static @Nullable SimpAttributes getAttributes() {
 		return attributesHolder.get();
 	}
 
 	/**
 	 * Return the SimpAttributes currently bound to the thread or raise an
-	 * {@link java.lang.IllegalStateException} if none are bound..
+	 * {@link java.lang.IllegalStateException} if none are bound.
 	 * @return the attributes, never {@code null}
 	 * @throws java.lang.IllegalStateException if attributes are not bound
 	 */

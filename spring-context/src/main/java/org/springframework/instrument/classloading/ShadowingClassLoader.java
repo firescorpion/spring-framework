@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.instrument.classloading;
@@ -21,11 +10,13 @@ import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.IllegalClassFormatException;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.DecoratingClassLoader;
 import org.springframework.util.Assert;
@@ -45,29 +36,43 @@ import org.springframework.util.StringUtils;
  */
 public class ShadowingClassLoader extends DecoratingClassLoader {
 
-	/** Packages that are excluded by default */
+	/** Packages that are excluded by default. */
 	public static final String[] DEFAULT_EXCLUDED_PACKAGES =
-			new String[] {"java.", "javax.", "sun.", "oracle.", "com.sun.", "com.ibm.", "COM.ibm.",
+			new String[] {"java.", "javax.", "jdk.", "sun.", "oracle.", "com.sun.", "com.ibm.", "COM.ibm.",
 					"org.w3c.", "org.xml.", "org.dom4j.", "org.eclipse", "org.aspectj.", "net.sf.cglib",
 					"org.springframework.cglib", "org.apache.xerces.", "org.apache.commons.logging."};
 
 
 	private final ClassLoader enclosingClassLoader;
 
-	private final List<ClassFileTransformer> classFileTransformers = new LinkedList<>();
+	private final List<ClassFileTransformer> classFileTransformers = new ArrayList<>(1);
 
 	private final Map<String, Class<?>> classCache = new HashMap<>();
 
 
 	/**
-	 * Create a new ShadowingClassLoader, decorating the given ClassLoader.
+	 * Create a new ShadowingClassLoader, decorating the given ClassLoader,
+	 * applying {@link #DEFAULT_EXCLUDED_PACKAGES}.
 	 * @param enclosingClassLoader the ClassLoader to decorate
+	 * @see #ShadowingClassLoader(ClassLoader, boolean)
 	 */
 	public ShadowingClassLoader(ClassLoader enclosingClassLoader) {
+		this(enclosingClassLoader, true);
+	}
+
+	/**
+	 * Create a new ShadowingClassLoader, decorating the given ClassLoader.
+	 * @param enclosingClassLoader the ClassLoader to decorate
+	 * @param defaultExcludes whether to apply {@link #DEFAULT_EXCLUDED_PACKAGES}
+	 * @since 4.3.8
+	 */
+	public ShadowingClassLoader(ClassLoader enclosingClassLoader, boolean defaultExcludes) {
 		Assert.notNull(enclosingClassLoader, "Enclosing ClassLoader must not be null");
 		this.enclosingClassLoader = enclosingClassLoader;
-		for (String excludedPackage : DEFAULT_EXCLUDED_PACKAGES) {
-			excludePackage(excludedPackage);
+		if (defaultExcludes) {
+			for (String excludedPackage : DEFAULT_EXCLUDED_PACKAGES) {
+				excludePackage(excludedPackage);
+			}
 		}
 	}
 
@@ -176,7 +181,7 @@ public class ShadowingClassLoader extends DecoratingClassLoader {
 	}
 
 	@Override
-	public InputStream getResourceAsStream(String name) {
+	public @Nullable InputStream getResourceAsStream(String name) {
 		return this.enclosingClassLoader.getResourceAsStream(name);
 	}
 

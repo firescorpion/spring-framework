@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.server.reactive;
@@ -24,10 +13,10 @@ import reactor.core.publisher.Mono;
 
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferFactory;
+import org.springframework.http.HttpHeaders;
 
 /**
- * Abstract base class for listener-based server responses, e.g. Servlet 3.1
- * and Undertow.
+ * Abstract base class for listener-based server responses.
  *
  * @author Arjen Poutsma
  * @since 5.0
@@ -37,29 +26,33 @@ public abstract class AbstractListenerServerHttpResponse extends AbstractServerH
 	private final AtomicBoolean writeCalled = new AtomicBoolean();
 
 
-	public AbstractListenerServerHttpResponse(DataBufferFactory dataBufferFactory) {
-		super(dataBufferFactory);
+	public AbstractListenerServerHttpResponse(DataBufferFactory bufferFactory) {
+		super(bufferFactory);
+	}
+
+	public AbstractListenerServerHttpResponse(DataBufferFactory bufferFactory, HttpHeaders headers) {
+		super(bufferFactory, headers);
 	}
 
 
 	@Override
-	protected final Mono<Void> writeWithInternal(Publisher<DataBuffer> body) {
+	protected final Mono<Void> writeWithInternal(Publisher<? extends DataBuffer> body) {
 		return writeAndFlushWithInternal(Mono.just(body));
 	}
 
 	@Override
-	protected final Mono<Void> writeAndFlushWithInternal(Publisher<Publisher<DataBuffer>> body) {
-		if (this.writeCalled.compareAndSet(false, true)) {
-			Processor<Publisher<DataBuffer>, Void> bodyProcessor = createBodyFlushProcessor();
-			return Mono.from(subscriber -> {
-				body.subscribe(bodyProcessor);
-				bodyProcessor.subscribe(subscriber);
-			});
-		}
-		else {
+	protected final Mono<Void> writeAndFlushWithInternal(
+			Publisher<? extends Publisher<? extends DataBuffer>> body) {
+
+		if (!this.writeCalled.compareAndSet(false, true)) {
 			return Mono.error(new IllegalStateException(
 					"writeWith() or writeAndFlushWith() has already been called"));
 		}
+		Processor<? super Publisher<? extends DataBuffer>, Void> processor = createBodyFlushProcessor();
+		return Mono.from(subscriber -> {
+			body.subscribe(processor);
+			processor.subscribe(subscriber);
+		});
 	}
 
 	/**
@@ -67,6 +60,6 @@ public abstract class AbstractListenerServerHttpResponse extends AbstractServerH
 	 * that will write the response body with flushes to the underlying output. Called from
 	 * {@link #writeAndFlushWithInternal(Publisher)}.
 	 */
-	protected abstract Processor<Publisher<DataBuffer>, Void> createBodyFlushProcessor();
+	protected abstract Processor<? super Publisher<? extends DataBuffer>, Void> createBodyFlushProcessor();
 
 }

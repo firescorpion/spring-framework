@@ -1,20 +1,11 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.context.request;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * Abstraction for accessing attribute objects associated with a request.
@@ -38,7 +29,7 @@ public interface RequestAttributes {
 	/**
 	 * Constant that indicates session scope.
 	 * <p>This preferably refers to a locally isolated session, if such
-	 * a distinction is available (for example, in a Portlet environment).
+	 * a distinction is available.
 	 * Else, it simply refers to the common session.
 	 */
 	int SCOPE_SESSION = 1;
@@ -63,7 +54,7 @@ public interface RequestAttributes {
 	 * @param scope the scope identifier
 	 * @return the current attribute value, or {@code null} if not found
 	 */
-	Object getAttribute(String name, int scope);
+	@Nullable Object getAttribute(String name, int scope);
 
 	/**
 	 * Set the value for the scoped attribute of the given name,
@@ -117,12 +108,12 @@ public interface RequestAttributes {
 
 	/**
 	 * Resolve the contextual reference for the given key, if any.
-	 * <p>At a minimum: the HttpServletRequest/PortletRequest reference for key
-	 * "request", and the HttpSession/PortletSession reference for key "session".
+	 * <p>At a minimum: the HttpServletRequest reference for key "request", and
+	 * the HttpSession reference for key "session".
 	 * @param key the contextual key
 	 * @return the corresponding object, or {@code null} if none found
 	 */
-	Object resolveReference(String key);
+	@Nullable Object resolveReference(String key);
 
 	/**
 	 * Return an id for the current underlying session.

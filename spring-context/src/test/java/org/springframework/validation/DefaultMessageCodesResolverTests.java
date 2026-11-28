@@ -1,62 +1,47 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.validation;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import org.springframework.tests.sample.beans.TestBean;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.validation.DefaultMessageCodesResolver.Format;
 
-import static org.hamcrest.Matchers.*;
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Tests for {@link DefaultMessageCodesResolver}.
  *
  * @author Phillip Webb
  */
-public class DefaultMessageCodesResolverTests {
+class DefaultMessageCodesResolverTests {
 
-	private DefaultMessageCodesResolver resolver = new DefaultMessageCodesResolver();
+	private final DefaultMessageCodesResolver resolver = new DefaultMessageCodesResolver();
+
 
 	@Test
-	public void shouldResolveMessageCode() throws Exception {
+	void shouldResolveMessageCode() {
 		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName");
-		assertThat(codes, is(equalTo(new String[] {
-				"errorCode.objectName",
-				"errorCode" })));
+		assertThat(codes).containsExactly("errorCode.objectName", "errorCode");
 	}
 
 	@Test
-	public void shouldResolveFieldMessageCode() throws Exception {
-		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "field",
-				TestBean.class);
-		assertThat(codes, is(equalTo(new String[] {
+	void shouldResolveFieldMessageCode() {
+		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "field", TestBean.class);
+		assertThat(codes).containsExactly(
 				"errorCode.objectName.field",
 				"errorCode.field",
-				"errorCode.org.springframework.tests.sample.beans.TestBean",
-				"errorCode" })));
+				"errorCode.org.springframework.beans.testfixture.beans.TestBean",
+				"errorCode");
 	}
 
 	@Test
-	public void shouldResolveIndexedFieldMessageCode() throws Exception {
-		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "a.b[3].c[5].d",
-				TestBean.class);
-		assertThat(codes, is(equalTo(new String[] {
+	void shouldResolveIndexedFieldMessageCode() {
+		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "a.b[3].c[5].d", TestBean.class);
+		assertThat(codes).containsExactly(
 				"errorCode.objectName.a.b[3].c[5].d",
 				"errorCode.objectName.a.b[3].c.d",
 				"errorCode.objectName.a.b.c.d",
@@ -64,97 +49,128 @@ public class DefaultMessageCodesResolverTests {
 				"errorCode.a.b[3].c.d",
 				"errorCode.a.b.c.d",
 				"errorCode.d",
-				"errorCode.org.springframework.tests.sample.beans.TestBean",
-				"errorCode" })));
+				"errorCode.org.springframework.beans.testfixture.beans.TestBean",
+				"errorCode");
+	}
+
+	@Test  // gh-37642
+	void shouldResolveIndexedFieldMessageCodeWithMaxNumberOfKeys() {
+		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "a[0][1][2][3][4][5][6][7]", null);
+		assertThat(codes).containsExactly(
+				"errorCode.objectName.a[0][1][2][3][4][5][6][7]",
+				"errorCode.objectName.a[0][1][2][3][4][5][6]",
+				"errorCode.objectName.a[0][1][2][3][4][5]",
+				"errorCode.objectName.a[0][1][2][3][4]",
+				"errorCode.objectName.a[0][1][2][3]",
+				"errorCode.objectName.a[0][1][2]",
+				"errorCode.objectName.a[0][1]",
+				"errorCode.objectName.a[0]",
+				"errorCode.objectName.a",
+				"errorCode.a[0][1][2][3][4][5][6][7]",
+				"errorCode.a[0][1][2][3][4][5][6]",
+				"errorCode.a[0][1][2][3][4][5]",
+				"errorCode.a[0][1][2][3][4]",
+				"errorCode.a[0][1][2][3]",
+				"errorCode.a[0][1][2]",
+				"errorCode.a[0][1]",
+				"errorCode.a[0]",
+				"errorCode.a",
+				"errorCode");
+	}
+
+	@Test  // gh-37642
+	void resolveMessageCodesLimitsIndexedVariants() {
+		String field = "a" + "[0]".repeat(1000);
+		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", field, null);
+		assertThat(codes).containsExactly(
+				"errorCode.objectName." + field,
+				"errorCode." + field,
+				"errorCode");
+	}
+
+	@Test  // gh-37642
+	void resolveMessageCodesLimitsIndexedVariantsForNestedField() {
+		String field = "a.b" + "[0]".repeat(9);
+		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", field, null);
+		assertThat(codes).containsExactly(
+				"errorCode.objectName." + field,
+				"errorCode." + field,
+				"errorCode.b" + "[0]".repeat(9),
+				"errorCode");
 	}
 
 	@Test
-	public void shouldResolveMessageCodeWithPrefix() throws Exception {
+	void shouldResolveMessageCodeWithPrefix() {
 		resolver.setPrefix("prefix.");
 		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName");
-		assertThat(codes, is(equalTo(new String[] {
-				"prefix.errorCode.objectName",
-				"prefix.errorCode" })));
+		assertThat(codes).containsExactly("prefix.errorCode.objectName", "prefix.errorCode");
 	}
 
 	@Test
-	public void shouldResolveFieldMessageCodeWithPrefix() throws Exception {
+	void shouldResolveFieldMessageCodeWithPrefix() {
 		resolver.setPrefix("prefix.");
-		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "field",
-				TestBean.class);
-		assertThat(codes, is(equalTo(new String[] {
+		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "field", TestBean.class);
+		assertThat(codes).containsExactly(
 				"prefix.errorCode.objectName.field",
 				"prefix.errorCode.field",
-				"prefix.errorCode.org.springframework.tests.sample.beans.TestBean",
-				"prefix.errorCode" })));
+				"prefix.errorCode.org.springframework.beans.testfixture.beans.TestBean",
+				"prefix.errorCode");
 	}
 
 	@Test
-	public void shouldSupportNullPrefix() throws Exception {
+	void shouldSupportNullPrefix() {
 		resolver.setPrefix(null);
-		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "field",
-				TestBean.class);
-		assertThat(codes, is(equalTo(new String[] {
+		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "field", TestBean.class);
+		assertThat(codes).containsExactly(
 				"errorCode.objectName.field",
 				"errorCode.field",
-				"errorCode.org.springframework.tests.sample.beans.TestBean",
-				"errorCode" })));
+				"errorCode.org.springframework.beans.testfixture.beans.TestBean",
+				"errorCode");
 	}
 
 	@Test
-	public void shouldSupportMalformedIndexField() throws Exception {
-		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "field[",
-				TestBean.class);
-		assertThat(codes, is(equalTo(new String[] {
+	void shouldSupportMalformedIndexField() {
+		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "field[", TestBean.class);
+		assertThat(codes).containsExactly(
 				"errorCode.objectName.field[",
 				"errorCode.field[",
-				"errorCode.org.springframework.tests.sample.beans.TestBean",
-				"errorCode" })));
+				"errorCode.org.springframework.beans.testfixture.beans.TestBean",
+				"errorCode");
 	}
 
 	@Test
-	public void shouldSupportNullFieldType() throws Exception {
-		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "field",
-				null);
-		assertThat(codes, is(equalTo(new String[] {
+	void shouldSupportNullFieldType() {
+		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "field", null);
+		assertThat(codes).containsExactly(
 				"errorCode.objectName.field",
 				"errorCode.field",
-				"errorCode" })));
+				"errorCode");
 	}
 
 	@Test
-	public void shouldSupportPostfixFormat() throws Exception {
+	void shouldSupportPostfixFormat() {
 		resolver.setMessageCodeFormatter(Format.POSTFIX_ERROR_CODE);
 		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName");
-		assertThat(codes, is(equalTo(new String[] {
-				"objectName.errorCode",
-				"errorCode" })));
+		assertThat(codes).containsExactly("objectName.errorCode", "errorCode");
 	}
 
 	@Test
-	public void shouldSupportFieldPostfixFormat() throws Exception {
+	void shouldSupportFieldPostfixFormat() {
 		resolver.setMessageCodeFormatter(Format.POSTFIX_ERROR_CODE);
-		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "field",
-				TestBean.class);
-		assertThat(codes, is(equalTo(new String[] {
+		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName", "field", TestBean.class);
+		assertThat(codes).containsExactly(
 				"objectName.field.errorCode",
 				"field.errorCode",
-				"org.springframework.tests.sample.beans.TestBean.errorCode",
-				"errorCode" })));
+				"org.springframework.beans.testfixture.beans.TestBean.errorCode",
+				"errorCode");
 	}
 
 	@Test
-	public void shouldSupportCustomFormat() throws Exception {
-		resolver.setMessageCodeFormatter(new MessageCodeFormatter() {
-			@Override
-			public String format(String errorCode, String objectName, String field) {
-				return DefaultMessageCodesResolver.Format.toDelimitedString(
-						"CUSTOM-" + errorCode, objectName, field);
-			}
-		});
+	void shouldSupportCustomFormat() {
+		resolver.setMessageCodeFormatter((errorCode, objectName, field) ->
+				DefaultMessageCodesResolver.Format.toDelimitedString("CUSTOM-" + errorCode, objectName, field));
 		String[] codes = resolver.resolveMessageCodes("errorCode", "objectName");
-		assertThat(codes, is(equalTo(new String[] {
-				"CUSTOM-errorCode.objectName",
-				"CUSTOM-errorCode" })));
+		assertThat(codes).containsExactly("CUSTOM-errorCode.objectName", "CUSTOM-errorCode");
 	}
+
 }

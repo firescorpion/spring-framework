@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.factory.config;
@@ -21,6 +10,7 @@ import java.util.Map;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.BeansException;
 import org.springframework.beans.PropertyEditorRegistrar;
@@ -32,7 +22,7 @@ import org.springframework.util.ClassUtils;
  * registration of custom {@link PropertyEditor property editors}.
  *
  * <p>In case you want to register {@link PropertyEditor} instances,
- * the recommended usage as of Spring 2.0 is to use custom
+ * the recommended usage is to use custom
  * {@link PropertyEditorRegistrar} implementations that in turn register any
  * desired editor instances on a given
  * {@link org.springframework.beans.PropertyEditorRegistry registry}. Each
@@ -67,15 +57,15 @@ import org.springframework.util.ClassUtils;
  *
  * <p>
  * Note, that you shouldn't register {@link PropertyEditor} bean instances via
- * the {@code customEditors} property as {@link PropertyEditor}s are stateful
+ * the {@code customEditors} property as {@link PropertyEditor PropertyEditors} are stateful
  * and the instances will then have to be synchronized for every editing
  * attempt. In case you need control over the instantiation process of
- * {@link PropertyEditor}s, use a {@link PropertyEditorRegistrar} to register
+ * {@link PropertyEditor PropertyEditors}, use a {@link PropertyEditorRegistrar} to register
  * them.
  *
  * <p>
  * Also supports "java.lang.String[]"-style array class names and primitive
- * class names (e.g. "boolean"). Delegates to {@link ClassUtils} for actual
+ * class names (for example, "boolean"). Delegates to {@link ClassUtils} for actual
  * class name resolution.
  *
  * <p><b>NOTE:</b> Custom property editors registered with this configurer do
@@ -98,9 +88,9 @@ public class CustomEditorConfigurer implements BeanFactoryPostProcessor, Ordered
 
 	private int order = Ordered.LOWEST_PRECEDENCE;  // default: same as non-Ordered
 
-	private PropertyEditorRegistrar[] propertyEditorRegistrars;
+	private PropertyEditorRegistrar @Nullable [] propertyEditorRegistrars;
 
-	private Map<Class<?>, Class<? extends PropertyEditor>> customEditors;
+	private @Nullable Map<Class<?>, Class<? extends PropertyEditor>> customEditors;
 
 
 	public void setOrder(int order) {
@@ -145,11 +135,7 @@ public class CustomEditorConfigurer implements BeanFactoryPostProcessor, Ordered
 			}
 		}
 		if (this.customEditors != null) {
-			for (Map.Entry<Class<?>, Class<? extends PropertyEditor>> entry : this.customEditors.entrySet()) {
-				Class<?> requiredType = entry.getKey();
-				Class<? extends PropertyEditor> propertyEditorClass = entry.getValue();
-				beanFactory.registerCustomEditor(requiredType, propertyEditorClass);
-			}
+			this.customEditors.forEach(beanFactory::registerCustomEditor);
 		}
 	}
 

@@ -1,22 +1,10 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.context.junit4;
 
-import java.io.IOException;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -33,8 +21,8 @@ import org.springframework.test.annotation.Timed;
 import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.util.ClassUtils;
 
-import static org.junit.Assert.*;
-import static org.springframework.test.context.junit4.JUnitTestingUtils.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.context.junit4.JUnitTestingUtils.runTestsAndAssertCounters;
 
 /**
  * Verifies proper handling of the following in conjunction with the
@@ -48,6 +36,7 @@ import static org.springframework.test.context.junit4.JUnitTestingUtils.*;
  * @since 3.0
  */
 @RunWith(Parameterized.class)
+@SuppressWarnings("deprecation")
 public class RepeatedSpringRunnerTests {
 
 	protected static final AtomicInteger invocationCount = new AtomicInteger();
@@ -92,14 +81,14 @@ public class RepeatedSpringRunnerTests {
 		runTestsAndAssertCounters(getRunnerClass(), this.testClass, expectedStartedCount, expectedFailureCount,
 			expectedFinishedCount, 0, 0);
 
-		assertEquals("invocations for [" + testClass + "]:", expectedInvocationCount, invocationCount.get());
+		assertThat(invocationCount.get()).as("invocations for [" + testClass + "]:").isEqualTo(expectedInvocationCount);
 	}
 
 
 	@TestExecutionListeners({})
 	public abstract static class AbstractRepeatedTestCase {
 
-		protected void incrementInvocationCount() throws IOException {
+		protected void incrementInvocationCount() {
 			invocationCount.incrementAndGet();
 		}
 	}
@@ -108,7 +97,7 @@ public class RepeatedSpringRunnerTests {
 
 		@Test
 		@Timed(millis = 10000)
-		public void nonAnnotated() throws Exception {
+		public void nonAnnotated() {
 			incrementInvocationCount();
 		}
 	}
@@ -118,7 +107,7 @@ public class RepeatedSpringRunnerTests {
 		@Test
 		@Repeat
 		@Timed(millis = 10000)
-		public void defaultRepeatValue() throws Exception {
+		public void defaultRepeatValue() {
 			incrementInvocationCount();
 		}
 	}
@@ -128,7 +117,7 @@ public class RepeatedSpringRunnerTests {
 		@Test
 		@Repeat(-5)
 		@Timed(millis = 10000)
-		public void negativeRepeatValue() throws Exception {
+		public void negativeRepeatValue() {
 			incrementInvocationCount();
 		}
 	}
@@ -137,27 +126,27 @@ public class RepeatedSpringRunnerTests {
 
 		@Test
 		@Repeat(5)
-		public void repeatedFiveTimes() throws Exception {
+		public void repeatedFiveTimes() {
 			incrementInvocationCount();
 		}
 	}
 
 	@Repeat(5)
 	@Retention(RetentionPolicy.RUNTIME)
-	private static @interface RepeatedFiveTimes {
+	private @interface RepeatedFiveTimes {
 	}
 
 	public static final class RepeatedFiveTimesViaMetaAnnotationRepeatedTestCase extends AbstractRepeatedTestCase {
 
 		@Test
 		@RepeatedFiveTimes
-		public void repeatedFiveTimes() throws Exception {
+		public void repeatedFiveTimes() {
 			incrementInvocationCount();
 		}
 	}
 
 	/**
-	 * Unit tests for claims raised in <a href="https://jira.spring.io/browse/SPR-6011" target="_blank">SPR-6011</a>.
+	 * Tests for claims raised in <a href="https://jira.spring.io/browse/SPR-6011" target="_blank">SPR-6011</a>.
 	 */
 	@Ignore("TestCase classes are run manually by the enclosing test class")
 	public static final class TimedRepeatedTestCase extends AbstractRepeatedTestCase {
@@ -165,7 +154,7 @@ public class RepeatedSpringRunnerTests {
 		@Test
 		@Timed(millis = 1000)
 		@Repeat(5)
-		public void repeatedFiveTimesButDoesNotExceedTimeout() throws Exception {
+		public void repeatedFiveTimesButDoesNotExceedTimeout() {
 			incrementInvocationCount();
 		}
 

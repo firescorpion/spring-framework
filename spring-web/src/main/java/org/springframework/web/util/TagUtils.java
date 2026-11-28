@@ -1,23 +1,12 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.util;
 
-import javax.servlet.jsp.PageContext;
-import javax.servlet.jsp.tagext.Tag;
+import jakarta.servlet.jsp.PageContext;
+import jakarta.servlet.jsp.tagext.Tag;
 
 import org.springframework.util.Assert;
 
@@ -28,13 +17,13 @@ import org.springframework.util.Assert;
  * <p>
  * <ul>
  * <li>{@code page} will be transformed to
- * {@link javax.servlet.jsp.PageContext#PAGE_SCOPE PageContext.PAGE_SCOPE}
+ * {@link jakarta.servlet.jsp.PageContext#PAGE_SCOPE PageContext.PAGE_SCOPE}
  * <li>{@code request} will be transformed to
- * {@link javax.servlet.jsp.PageContext#REQUEST_SCOPE PageContext.REQUEST_SCOPE}
+ * {@link jakarta.servlet.jsp.PageContext#REQUEST_SCOPE PageContext.REQUEST_SCOPE}
  * <li>{@code session} will be transformed to
- * {@link javax.servlet.jsp.PageContext#SESSION_SCOPE PageContext.SESSION_SCOPE}
+ * {@link jakarta.servlet.jsp.PageContext#SESSION_SCOPE PageContext.SESSION_SCOPE}
  * <li>{@code application} will be transformed to
- * {@link javax.servlet.jsp.PageContext#APPLICATION_SCOPE PageContext.APPLICATION_SCOPE}
+ * {@link jakarta.servlet.jsp.PageContext#APPLICATION_SCOPE PageContext.APPLICATION_SCOPE}
  * </ul>
  *
  * @author Alef Arendsen
@@ -44,16 +33,16 @@ import org.springframework.util.Assert;
  */
 public abstract class TagUtils {
 
-	/** Constant identifying the page scope */
+	/** Constant identifying the page scope. */
 	public static final String SCOPE_PAGE = "page";
 
-	/** Constant identifying the request scope */
+	/** Constant identifying the request scope. */
 	public static final String SCOPE_REQUEST = "request";
 
-	/** Constant identifying the session scope */
+	/** Constant identifying the session scope. */
 	public static final String SCOPE_SESSION = "session";
 
-	/** Constant identifying the application scope */
+	/** Constant identifying the application scope. */
 	public static final String SCOPE_APPLICATION = "application";
 
 
@@ -67,18 +56,12 @@ public abstract class TagUtils {
 	 */
 	public static int getScope(String scope) {
 		Assert.notNull(scope, "Scope to search for cannot be null");
-		if (scope.equals(SCOPE_REQUEST)) {
-			return PageContext.REQUEST_SCOPE;
-		}
-		else if (scope.equals(SCOPE_SESSION)) {
-			return PageContext.SESSION_SCOPE;
-		}
-		else if (scope.equals(SCOPE_APPLICATION)) {
-			return PageContext.APPLICATION_SCOPE;
-		}
-		else {
-			return PageContext.PAGE_SCOPE;
-		}
+		return switch (scope) {
+			case SCOPE_REQUEST -> PageContext.REQUEST_SCOPE;
+			case SCOPE_SESSION -> PageContext.SESSION_SCOPE;
+			case SCOPE_APPLICATION -> PageContext.APPLICATION_SCOPE;
+			default -> PageContext.PAGE_SCOPE;
+		};
 	}
 
 	/**
@@ -101,7 +84,7 @@ public abstract class TagUtils {
 		}
 		Tag ancestor = tag.getParent();
 		while (ancestor != null) {
-			if (ancestorTagClass.isAssignableFrom(ancestor.getClass())) {
+			if (ancestorTagClass.isInstance(ancestor)) {
 				return true;
 			}
 			ancestor = ancestor.getParent();
@@ -123,13 +106,16 @@ public abstract class TagUtils {
 	 * or in the case of the {@link String}-typed arguments, is composed wholly
 	 * of whitespace; or if the supplied {@code ancestorTagClass} is not
 	 * type-assignable to the {@link Tag} class
-	 * @see #hasAncestorOfType(javax.servlet.jsp.tagext.Tag, Class)
+	 * @see #hasAncestorOfType(jakarta.servlet.jsp.tagext.Tag, Class)
 	 */
-	public static void assertHasAncestorOfType(Tag tag, Class<?> ancestorTagClass, String tagName, String ancestorTagName) {
+	public static void assertHasAncestorOfType(Tag tag, Class<?> ancestorTagClass, String tagName,
+			String ancestorTagName) {
+
 		Assert.hasText(tagName, "'tagName' must not be empty");
 		Assert.hasText(ancestorTagName, "'ancestorTagName' must not be empty");
 		if (!TagUtils.hasAncestorOfType(tag, ancestorTagClass)) {
-			throw new IllegalStateException("The '" + tagName + "' tag can only be used inside a valid '" + ancestorTagName + "' tag.");
+			throw new IllegalStateException("The '" + tagName +
+					"' tag can only be used inside a valid '" + ancestorTagName + "' tag.");
 		}
 	}
 

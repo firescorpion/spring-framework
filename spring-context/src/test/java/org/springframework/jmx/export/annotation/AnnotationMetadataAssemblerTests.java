@@ -1,85 +1,85 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jmx.export.annotation;
 
+import javax.management.MBeanNotificationInfo;
 import javax.management.modelmbean.ModelMBeanAttributeInfo;
 import javax.management.modelmbean.ModelMBeanInfo;
 import javax.management.modelmbean.ModelMBeanOperationInfo;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import org.springframework.jmx.IJmxTestBean;
+import org.springframework.jmx.ITestBean;
 import org.springframework.jmx.export.assembler.AbstractMetadataAssemblerTests;
 import org.springframework.jmx.export.metadata.JmxAttributeSource;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Rob Harrop
  * @author Chris Beams
  */
-public class AnnotationMetadataAssemblerTests extends AbstractMetadataAssemblerTests {
+class AnnotationMetadataAssemblerTests extends AbstractMetadataAssemblerTests {
 
 	private static final String OBJECT_NAME = "bean:name=testBean4";
 
+	@Test
+	@Override
+	protected void notificationMetadata() throws Exception {
+		ModelMBeanInfo info = (ModelMBeanInfo) getMBeanInfo();
+		MBeanNotificationInfo[] notifications = info.getNotifications();
+		assertThat(notifications).as("Incorrect number of notifications").hasSize(2);
+		assertThat(notifications[0].getName()).as("Incorrect notification name").isEqualTo("My Notification 1");
+		assertThat(notifications[0].getNotifTypes()).as("notification types").containsExactly("type.foo", "type.bar");
+		assertThat(notifications[1].getName()).as("Incorrect notification name").isEqualTo("My Notification 2");
+		assertThat(notifications[1].getNotifTypes()).as("notification types").containsExactly("type.enigma");
+	}
 
 	@Test
-	public void testAttributeFromInterface() throws Exception {
+	void attributeFromInterface() throws Exception {
 		ModelMBeanInfo inf = getMBeanInfoFromAssembler();
 		ModelMBeanAttributeInfo attr = inf.getAttribute("Colour");
-		assertTrue("The name attribute should be writable", attr.isWritable());
-		assertTrue("The name attribute should be readable", attr.isReadable());
+		assertThat(attr.isWritable()).as("The name attribute should be writable").isTrue();
+		assertThat(attr.isReadable()).as("The name attribute should be readable").isTrue();
 	}
 
 	@Test
-	public void testOperationFromInterface() throws Exception {
+	void operationFromInterface() throws Exception {
 		ModelMBeanInfo inf = getMBeanInfoFromAssembler();
 		ModelMBeanOperationInfo op = inf.getOperation("fromInterface");
-		assertNotNull(op);
+		assertThat(op).isNotNull();
 	}
 
 	@Test
-	public void testOperationOnGetter() throws Exception {
+	void operationOnGetter() throws Exception {
 		ModelMBeanInfo inf = getMBeanInfoFromAssembler();
 		ModelMBeanOperationInfo op = inf.getOperation("getExpensiveToCalculate");
-		assertNotNull(op);
+		assertThat(op).isNotNull();
 	}
 
 	@Test
-	public void testRegistrationOnInterface() throws Exception {
+	void registrationOnInterface() throws Exception {
 		Object bean = getContext().getBean("testInterfaceBean");
 		ModelMBeanInfo inf = getAssembler().getMBeanInfo(bean, "bean:name=interfaceTestBean");
-		assertNotNull(inf);
-		assertEquals("My Managed Bean", inf.getDescription());
+		assertThat(inf).isNotNull();
+		assertThat(inf.getDescription()).isEqualTo("My Managed Bean");
 
 		ModelMBeanOperationInfo op = inf.getOperation("foo");
-		assertNotNull("foo operation not exposed", op);
-		assertEquals("invoke foo", op.getDescription());
+		assertThat(op).as("foo operation not exposed").isNotNull();
+		assertThat(op.getDescription()).isEqualTo("invoke foo");
 
-		assertNull("doNotExpose operation should not be exposed", inf.getOperation("doNotExpose"));
+		assertThat(inf.getOperation("doNotExpose")).as("doNotExpose operation should not be exposed").isNull();
 
 		ModelMBeanAttributeInfo attr = inf.getAttribute("Bar");
-		assertNotNull("bar attribute not exposed", attr);
-		assertEquals("Bar description", attr.getDescription());
+		assertThat(attr).as("bar attribute not exposed").isNotNull();
+		assertThat(attr.getDescription()).isEqualTo("Bar description");
 
 		ModelMBeanAttributeInfo attr2 = inf.getAttribute("CacheEntries");
-		assertNotNull("cacheEntries attribute not exposed", attr2);
-		assertEquals("Metric Type should be COUNTER", "COUNTER",
-				attr2.getDescriptor().getFieldValue("metricType"));
+		assertThat(attr2).as("cacheEntries attribute not exposed").isNotNull();
+		assertThat(attr2.getDescriptor().getFieldValue("metricType")).as("Metric Type should be COUNTER").isEqualTo("COUNTER");
 	}
 
 
@@ -94,7 +94,7 @@ public class AnnotationMetadataAssemblerTests extends AbstractMetadataAssemblerT
 	}
 
 	@Override
-	protected IJmxTestBean createJmxTestBean() {
+	protected ITestBean createJmxTestBean() {
 		return new AnnotationTestSubBean();
 	}
 
@@ -112,4 +112,5 @@ public class AnnotationMetadataAssemblerTests extends AbstractMetadataAssemblerT
 	protected int getExpectedOperationCount() {
 		return super.getExpectedOperationCount() + 4;
 	}
+
 }

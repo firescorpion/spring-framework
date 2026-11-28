@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core;
@@ -20,9 +9,9 @@ import java.lang.reflect.Type;
 import java.util.List;
 import java.util.Map;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Test fixture for {@link ParameterizedTypeReference}.
@@ -30,27 +19,42 @@ import static org.junit.Assert.*;
  * @author Arjen Poutsma
  * @author Rossen Stoyanchev
  */
-public class ParameterizedTypeReferenceTests {
+class ParameterizedTypeReferenceTests {
 
 	@Test
-	public void map() throws NoSuchMethodException {
+	void stringTypeReference() {
+		ParameterizedTypeReference<String> typeReference = new ParameterizedTypeReference<>() {};
+		assertThat(typeReference.getType()).isEqualTo(String.class);
+	}
+
+	@Test
+	void mapTypeReference() throws Exception {
 		Type mapType = getClass().getMethod("mapMethod").getGenericReturnType();
-		ParameterizedTypeReference<Map<Object,String>> mapTypeReference = new ParameterizedTypeReference<Map<Object,String>>() {};
-		assertEquals(mapType, mapTypeReference.getType());
+		ParameterizedTypeReference<Map<Object,String>> typeReference = new ParameterizedTypeReference<>() {};
+		assertThat(typeReference.getType()).isEqualTo(mapType);
 	}
 
 	@Test
-	public void list() throws NoSuchMethodException {
-		Type mapType = getClass().getMethod("listMethod").getGenericReturnType();
-		ParameterizedTypeReference<List<String>> mapTypeReference = new ParameterizedTypeReference<List<String>>() {};
-		assertEquals(mapType, mapTypeReference.getType());
+	void listTypeReference() throws Exception {
+		Type listType = getClass().getMethod("listMethod").getGenericReturnType();
+		ParameterizedTypeReference<List<String>> typeReference = new ParameterizedTypeReference<>() {};
+		assertThat(typeReference.getType()).isEqualTo(listType);
 	}
 
 	@Test
-	public void string() {
-		ParameterizedTypeReference<String> typeReference = new ParameterizedTypeReference<String>() {};
-		assertEquals(String.class, typeReference.getType());
+	void reflectiveTypeReferenceWithSpecificDeclaration() throws Exception{
+		Type listType = getClass().getMethod("listMethod").getGenericReturnType();
+		ParameterizedTypeReference<List<String>> typeReference = ParameterizedTypeReference.forType(listType);
+		assertThat(typeReference.getType()).isEqualTo(listType);
 	}
+
+	@Test
+	void reflectiveTypeReferenceWithGenericDeclaration() throws Exception{
+		Type listType = getClass().getMethod("listMethod").getGenericReturnType();
+		ParameterizedTypeReference<?> typeReference = ParameterizedTypeReference.forType(listType);
+		assertThat(typeReference.getType()).isEqualTo(listType);
+	}
+
 
 	public static Map<Object, String> mapMethod() {
 		return null;

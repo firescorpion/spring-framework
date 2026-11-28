@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.view.json;
@@ -20,25 +9,26 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Map;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.annotation.JsonView;
 import com.fasterxml.jackson.core.JsonEncoding;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectWriter;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.ser.FilterProvider;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.http.converter.json.MappingJacksonValue;
 import org.springframework.util.Assert;
+import org.springframework.web.servlet.view.AbstractJacksonView;
 import org.springframework.web.servlet.view.AbstractView;
 
 /**
- * Abstract base class for Jackson based and content type independent
+ * Abstract base class for Jackson 2.x based and content type independent
  * {@link AbstractView} implementations.
- *
- * <p>Compatible with Jackson 2.6 and higher, as of Spring 4.3.
  *
  * @author Jeremy Grelle
  * @author Arjen Poutsma
@@ -46,14 +36,17 @@ import org.springframework.web.servlet.view.AbstractView;
  * @author Juergen Hoeller
  * @author Sebastien Deleuze
  * @since 4.1
+ * @deprecated since 7.0 in favor of {@link AbstractJacksonView}
  */
+@Deprecated(since = "7.0", forRemoval = true)
+@SuppressWarnings("removal")
 public abstract class AbstractJackson2View extends AbstractView {
 
 	private ObjectMapper objectMapper;
 
 	private JsonEncoding encoding = JsonEncoding.UTF8;
 
-	private Boolean prettyPrint;
+	private @Nullable Boolean prettyPrint;
 
 	private boolean disableCaching = true;
 
@@ -61,7 +54,8 @@ public abstract class AbstractJackson2View extends AbstractView {
 
 
 	protected AbstractJackson2View(ObjectMapper objectMapper, String contentType) {
-		setObjectMapper(objectMapper);
+		this.objectMapper = objectMapper;
+		configurePrettyPrint();
 		setContentType(contentType);
 		setExposePathVariables(false);
 	}
@@ -74,7 +68,6 @@ public abstract class AbstractJackson2View extends AbstractView {
 	 * on the types to be serialized, in which case a custom-configured ObjectMapper is unnecessary.
 	 */
 	public void setObjectMapper(ObjectMapper objectMapper) {
-		Assert.notNull(objectMapper, "'objectMapper' must not be null");
 		this.objectMapper = objectMapper;
 		configurePrettyPrint();
 	}
@@ -153,12 +146,22 @@ public abstract class AbstractJackson2View extends AbstractView {
 	protected void renderMergedOutputModel(Map<String, Object> model, HttpServletRequest request,
 			HttpServletResponse response) throws Exception {
 
-		OutputStream stream = (this.updateContentLength ? createTemporaryOutputStream() : response.getOutputStream());
-		Object value = filterAndWrapModel(model, request);
+		ByteArrayOutputStream temporaryStream = null;
+		OutputStream stream;
 
-		writeContent(stream, value);
 		if (this.updateContentLength) {
-			writeToResponse(response, (ByteArrayOutputStream) stream);
+			temporaryStream = createTemporaryOutputStream();
+			stream = temporaryStream;
+		}
+		else {
+			stream = response.getOutputStream();
+		}
+
+		Object value = filterAndWrapModel(model, request);
+		writeContent(stream, value);
+
+		if (temporaryStream != null) {
+			writeToResponse(response, temporaryStream);
 		}
 	}
 
@@ -174,8 +177,12 @@ public abstract class AbstractJackson2View extends AbstractView {
 		FilterProvider filters = (FilterProvider) model.get(FilterProvider.class.getName());
 		if (serializationView != null || filters != null) {
 			MappingJacksonValue container = new MappingJacksonValue(value);
-			container.setSerializationView(serializationView);
-			container.setFilters(filters);
+			if (serializationView != null) {
+				container.setSerializationView(serializationView);
+			}
+			if (filters != null) {
+				container.setFilters(filters);
+			}
 			value = container;
 		}
 		return value;
@@ -188,30 +195,29 @@ public abstract class AbstractJackson2View extends AbstractView {
 	 * @throws IOException if writing failed
 	 */
 	protected void writeContent(OutputStream stream, Object object) throws IOException {
-		JsonGenerator generator = this.objectMapper.getFactory().createGenerator(stream, this.encoding);
+		try (JsonGenerator generator = this.objectMapper.getFactory().createGenerator(stream, this.encoding)) {
+			writePrefix(generator, object);
 
-		writePrefix(generator, object);
-		Class<?> serializationView = null;
-		FilterProvider filters = null;
-		Object value = object;
+			Object value = object;
+			Class<?> serializationView = null;
+			FilterProvider filters = null;
 
-		if (value instanceof MappingJacksonValue) {
-			MappingJacksonValue container = (MappingJacksonValue) value;
-			value = container.getValue();
-			serializationView = container.getSerializationView();
-			filters = container.getFilters();
+			if (value instanceof MappingJacksonValue container) {
+				value = container.getValue();
+				serializationView = container.getSerializationView();
+				filters = container.getFilters();
+			}
+
+			ObjectWriter objectWriter = (serializationView != null ?
+					this.objectMapper.writerWithView(serializationView) : this.objectMapper.writer());
+			if (filters != null) {
+				objectWriter = objectWriter.with(filters);
+			}
+			objectWriter.writeValue(generator, value);
+
+			writeSuffix(generator, object);
+			generator.flush();
 		}
-		if (serializationView != null) {
-			this.objectMapper.writerWithView(serializationView).writeValue(generator, value);
-		}
-		else if (filters != null) {
-			this.objectMapper.writer(filters).writeValue(generator, value);
-		}
-		else {
-			this.objectMapper.writeValue(generator, value);
-		}
-		writeSuffix(generator, object);
-		generator.flush();
 	}
 
 

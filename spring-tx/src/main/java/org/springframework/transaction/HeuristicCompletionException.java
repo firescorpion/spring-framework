@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.transaction;
@@ -28,32 +17,40 @@ package org.springframework.transaction;
 public class HeuristicCompletionException extends TransactionException {
 
 	/**
-	 * Values for the outcome state of a heuristically completed transaction.
+	 * Unknown outcome state.
 	 */
 	public static final int STATE_UNKNOWN = 0;
+
+	/**
+	 * Committed outcome state.
+	 */
 	public static final int STATE_COMMITTED = 1;
+
+	/**
+	 * Rolledback outcome state.
+	 */
 	public static final int STATE_ROLLED_BACK = 2;
+
+	/**
+	 * Mixed outcome state.
+	 */
 	public static final int STATE_MIXED = 3;
 
 
 	public static String getStateString(int state) {
-		switch (state) {
-			case STATE_COMMITTED:
-				return "committed";
-			case STATE_ROLLED_BACK:
-				return "rolled back";
-			case STATE_MIXED:
-				return "mixed";
-			default:
-				return "unknown";
-		}
+		return switch (state) {
+			case STATE_COMMITTED -> "committed";
+			case STATE_ROLLED_BACK -> "rolled back";
+			case STATE_MIXED -> "mixed";
+			default -> "unknown";
+		};
 	}
 
 
 	/**
 	 * The outcome state of the transaction: have some or all resources been committed?
 	 */
-	private int outcomeState = STATE_UNKNOWN;
+	private final int outcomeState;
 
 
 	/**
@@ -75,7 +72,7 @@ public class HeuristicCompletionException extends TransactionException {
 	 * @see #STATE_MIXED
 	 */
 	public int getOutcomeState() {
-		return outcomeState;
+		return this.outcomeState;
 	}
 
 }

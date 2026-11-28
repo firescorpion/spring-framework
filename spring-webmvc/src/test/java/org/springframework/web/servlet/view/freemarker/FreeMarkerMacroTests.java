@@ -1,42 +1,28 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.view.freemarker;
 
-import java.io.FileWriter;
+import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServletResponse;
 
 import freemarker.template.Configuration;
 import freemarker.template.SimpleHash;
 import freemarker.template.Template;
 import freemarker.template.TemplateException;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Before;
-import org.junit.Test;
-
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.mock.web.test.MockHttpServletResponse;
-import org.springframework.mock.web.test.MockServletContext;
-import org.springframework.tests.sample.beans.TestBean;
 import org.springframework.util.FileCopyUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.context.support.StaticWebApplicationContext;
@@ -44,68 +30,72 @@ import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
 import org.springframework.web.servlet.support.BindStatus;
 import org.springframework.web.servlet.support.RequestContext;
-import org.springframework.web.servlet.theme.FixedThemeResolver;
+import org.springframework.web.servlet.view.AbstractTemplateView;
 import org.springframework.web.servlet.view.DummyMacroRequestContext;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
+import org.springframework.web.testfixture.servlet.MockServletContext;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Darren Davison
  * @author Juergen Hoeller
+ * @author Sam Brannen
  * @since 25.01.2005
  */
-public class FreeMarkerMacroTests {
+@SuppressWarnings("deprecation")
+class FreeMarkerMacroTests {
 
 	private static final String TEMPLATE_FILE = "test.ftl";
 
-	private StaticWebApplicationContext wac;
+	private final StaticWebApplicationContext wac = new StaticWebApplicationContext();
 
-	private MockHttpServletRequest request;
+	private final MockServletContext servletContext = new MockServletContext();
 
-	private MockHttpServletResponse response;
+	private final MockHttpServletRequest request = new MockHttpServletRequest();
 
-	private FreeMarkerConfigurer fc;
+	private final MockHttpServletResponse response = new MockHttpServletResponse();
+
+	private final FreeMarkerConfigurer fc = new FreeMarkerConfigurer();
+
+	private Path templateLoaderPath;
 
 
-	@Before
-	public void setUp() throws Exception {
-		wac = new StaticWebApplicationContext();
-		wac.setServletContext(new MockServletContext());
+	@BeforeEach
+	void setUp() throws Exception {
+		this.templateLoaderPath = Files.createTempDirectory("servlet-").toAbsolutePath();
 
-		// final Template expectedTemplate = new Template();
-		fc = new FreeMarkerConfigurer();
-		fc.setTemplateLoaderPaths("classpath:/", "file://" + System.getProperty("java.io.tmpdir"));
+		fc.setTemplateLoaderPaths("classpath:/", "file://" + this.templateLoaderPath);
+		fc.setServletContext(servletContext);
 		fc.afterPropertiesSet();
 
+		wac.setServletContext(servletContext);
 		wac.getDefaultListableBeanFactory().registerSingleton("freeMarkerConfigurer", fc);
 		wac.refresh();
 
-		request = new MockHttpServletRequest();
 		request.setAttribute(DispatcherServlet.WEB_APPLICATION_CONTEXT_ATTRIBUTE, wac);
 		request.setAttribute(DispatcherServlet.LOCALE_RESOLVER_ATTRIBUTE, new AcceptHeaderLocaleResolver());
-		request.setAttribute(DispatcherServlet.THEME_RESOLVER_ATTRIBUTE, new FixedThemeResolver());
-		response = new MockHttpServletResponse();
 	}
 
 
 	@Test
-	public void testExposeSpringMacroHelpers() throws Exception {
+	void exposeSpringMacroHelpers() throws Exception {
 		FreeMarkerView fv = new FreeMarkerView() {
 			@Override
 			@SuppressWarnings("rawtypes")
 			protected void processTemplate(Template template, SimpleHash fmModel, HttpServletResponse response)
 					throws TemplateException {
 				Map model = fmModel.toMap();
-				assertTrue(model.get(FreeMarkerView.SPRING_MACRO_REQUEST_CONTEXT_ATTRIBUTE) instanceof RequestContext);
+				assertThat(model.get(FreeMarkerView.SPRING_MACRO_REQUEST_CONTEXT_ATTRIBUTE)).isInstanceOf(RequestContext.class);
 				RequestContext rc = (RequestContext) model.get(FreeMarkerView.SPRING_MACRO_REQUEST_CONTEXT_ATTRIBUTE);
 				BindStatus status = rc.getBindStatus("tb.name");
-				assertEquals("name", status.getExpression());
-				assertEquals("juergen", status.getValue());
+				assertThat(status.getExpression()).isEqualTo("name");
+				assertThat(status.getValue()).isEqualTo("juergen");
 			}
 		};
 		fv.setUrl(TEMPLATE_FILE);
 		fv.setApplicationContext(wac);
-		fv.setExposeSpringMacroHelpers(true);
 
 		Map<String, Object> model = new HashMap<>();
 		model.put("tb", new TestBean("juergen", 99));
@@ -113,18 +103,17 @@ public class FreeMarkerMacroTests {
 	}
 
 	@Test
-	public void testSpringMacroRequestContextAttributeUsed() {
+	void springMacroRequestContextAttributeUsed() {
 		final String helperTool = "wrongType";
 
 		FreeMarkerView fv = new FreeMarkerView() {
 			@Override
 			protected void processTemplate(Template template, SimpleHash model, HttpServletResponse response) {
-				fail();
+				throw new AssertionError();
 			}
 		};
 		fv.setUrl(TEMPLATE_FILE);
 		fv.setApplicationContext(wac);
-		fv.setExposeSpringMacroHelpers(true);
 
 		Map<String, Object> model = new HashMap<>();
 		model.put(FreeMarkerView.SPRING_MACRO_REQUEST_CONTEXT_ATTRIBUTE, helperTool);
@@ -133,164 +122,136 @@ public class FreeMarkerMacroTests {
 			fv.render(model, request, response);
 		}
 		catch (Exception ex) {
-			assertTrue(ex instanceof ServletException);
-			assertTrue(ex.getMessage().contains(FreeMarkerView.SPRING_MACRO_REQUEST_CONTEXT_ATTRIBUTE));
+			assertThat(ex).isInstanceOf(ServletException.class);
+			assertThat(ex.getMessage()).contains(FreeMarkerView.SPRING_MACRO_REQUEST_CONTEXT_ATTRIBUTE);
 		}
 	}
 
 	@Test
-	public void testName() throws Exception {
-		assertEquals("Darren", getMacroOutput("NAME"));
+	void name() throws Exception {
+		assertThat(getMacroOutput("NAME")).isEqualTo("Darren");
 	}
 
 	@Test
-	public void testAge() throws Exception {
-		assertEquals("99", getMacroOutput("AGE"));
+	void message() throws Exception {
+		assertThat(getMacroOutput("MESSAGE")).isEqualTo("Howdy Mundo");
 	}
 
 	@Test
-	public void testMessage() throws Exception {
-		assertEquals("Howdy Mundo", getMacroOutput("MESSAGE"));
+	void defaultMessage() throws Exception {
+		assertThat(getMacroOutput("DEFAULTMESSAGE")).isEqualTo("hi planet");
 	}
 
 	@Test
-	public void testDefaultMessage() throws Exception {
-		assertEquals("hi planet", getMacroOutput("DEFAULTMESSAGE"));
+	void messageArgs() throws Exception {
+		assertThat(getMacroOutput("MESSAGEARGS")).isEqualTo("Howdy[World]");
 	}
 
 	@Test
-	public void testMessageArgs() throws Exception {
-		assertEquals("Howdy[World]", getMacroOutput("MESSAGEARGS"));
+	void messageArgsWithDefaultMessage() throws Exception {
+		assertThat(getMacroOutput("MESSAGEARGSWITHDEFAULTMESSAGE")).isEqualTo("Hi");
 	}
 
 	@Test
-	public void testMessageArgsWithDefaultMessage() throws Exception {
-		assertEquals("Hi", getMacroOutput("MESSAGEARGSWITHDEFAULTMESSAGE"));
+	void url() throws Exception {
+		assertThat(getMacroOutput("URL")).isEqualTo("/springtest/aftercontext.html");
 	}
 
 	@Test
-	public void testTheme() throws Exception {
-		assertEquals("Howdy! Mundo!", getMacroOutput("THEME"));
+	void urlParams() throws Exception {
+		assertThat(getMacroOutput("URLPARAMS")).isEqualTo("/springtest/aftercontext/bar?spam=bucket");
 	}
 
 	@Test
-	public void testDefaultTheme() throws Exception {
-		assertEquals("hi! planet!", getMacroOutput("DEFAULTTHEME"));
+	void form1() throws Exception {
+		assertThat(getMacroOutput("FORM1")).isEqualTo("<input type=\"text\" id=\"name\" name=\"name\" value=\"Darren\" >");
 	}
 
 	@Test
-	public void testThemeArgs() throws Exception {
-		assertEquals("Howdy![World]", getMacroOutput("THEMEARGS"));
+	void form2() throws Exception {
+		assertThat(getMacroOutput("FORM2")).isEqualTo("<input type=\"text\" id=\"name\" name=\"name\" value=\"Darren\" class=\"myCssClass\" >");
 	}
 
 	@Test
-	public void testThemeArgsWithDefaultMessage() throws Exception {
-		assertEquals("Hi!", getMacroOutput("THEMEARGSWITHDEFAULTMESSAGE"));
+	void form3() throws Exception {
+		assertThat(getMacroOutput("FORM3")).isEqualTo("<textarea id=\"name\" name=\"name\" >\nDarren</textarea>");
 	}
 
 	@Test
-	public void testUrl() throws Exception {
-		assertEquals("/springtest/aftercontext.html", getMacroOutput("URL"));
+	void form4() throws Exception {
+		assertThat(getMacroOutput("FORM4")).isEqualTo("<textarea id=\"name\" name=\"name\" rows=10 cols=30>\nDarren</textarea>");
+	}
+
+	// TODO verify remaining output for forms 5, 6, 7, 8, and 14 (fix whitespace)
+
+	@Test
+	void form9() throws Exception {
+		assertThat(getMacroOutput("FORM9")).isEqualTo("<input type=\"password\" id=\"name\" name=\"name\" value=\"\" >");
 	}
 
 	@Test
-	public void testUrlParams() throws Exception {
-		assertEquals("/springtest/aftercontext/bar?spam=bucket", getMacroOutput("URLPARAMS"));
+	void form10() throws Exception {
+		assertThat(getMacroOutput("FORM10")).isEqualTo("<input type=\"hidden\" id=\"name\" name=\"name\" value=\"Darren\" >");
 	}
 
 	@Test
-	public void testForm1() throws Exception {
-		assertEquals("<input type=\"text\" id=\"name\" name=\"name\" value=\"Darren\"     >", getMacroOutput("FORM1"));
+	void form11() throws Exception {
+		assertThat(getMacroOutput("FORM11")).isEqualTo("<input type=\"text\" id=\"name\" name=\"name\" value=\"Darren\" >");
 	}
 
 	@Test
-	public void testForm2() throws Exception {
-		assertEquals("<input type=\"text\" id=\"name\" name=\"name\" value=\"Darren\" class=\"myCssClass\"    >",
-				getMacroOutput("FORM2"));
+	void form12() throws Exception {
+		assertThat(getMacroOutput("FORM12")).isEqualTo("<input type=\"hidden\" id=\"name\" name=\"name\" value=\"Darren\" >");
 	}
 
 	@Test
-	public void testForm3() throws Exception {
-		assertEquals("<textarea id=\"name\" name=\"name\" >\nDarren</textarea>", getMacroOutput("FORM3"));
+	void form13() throws Exception {
+		assertThat(getMacroOutput("FORM13")).isEqualTo("<input type=\"password\" id=\"name\" name=\"name\" value=\"\" >");
 	}
 
 	@Test
-	public void testForm4() throws Exception {
-		assertEquals("<textarea id=\"name\" name=\"name\" rows=10 cols=30>\nDarren</textarea>", getMacroOutput("FORM4"));
-	}
-
-	// TODO verify remaining output (fix whitespace)
-
-	@Test
-	public void testForm9() throws Exception {
-		assertEquals("<input type=\"password\" id=\"name\" name=\"name\" value=\"\"     >", getMacroOutput("FORM9"));
-	}
-
-	@Test
-	public void testForm10() throws Exception {
-		assertEquals("<input type=\"hidden\" id=\"name\" name=\"name\" value=\"Darren\"     >",
-				getMacroOutput("FORM10"));
-	}
-
-	@Test
-	public void testForm11() throws Exception {
-		assertEquals("<input type=\"text\" id=\"name\" name=\"name\" value=\"Darren\"     >", getMacroOutput("FORM11"));
-	}
-
-	@Test
-	public void testForm12() throws Exception {
-		assertEquals("<input type=\"hidden\" id=\"name\" name=\"name\" value=\"Darren\"     >",
-				getMacroOutput("FORM12"));
-	}
-
-	@Test
-	public void testForm13() throws Exception {
-		assertEquals("<input type=\"password\" id=\"name\" name=\"name\" value=\"\"     >", getMacroOutput("FORM13"));
-	}
-
-	@Test
-	public void testForm15() throws Exception {
+	void form15() throws Exception {
 		String output = getMacroOutput("FORM15");
-		assertTrue("Wrong output: " + output, output.startsWith("<input type=\"hidden\" name=\"_name\" value=\"on\"/>"));
-		assertTrue("Wrong output: " + output, output.contains("<input type=\"checkbox\" id=\"name\" name=\"name\" />"));
+		assertThat(output).as("Wrong output: " + output)
+				.startsWith("<input type=\"hidden\" name=\"_name\" value=\"on\"/>");
+		assertThat(output).as("Wrong output: " + output)
+				.contains("<input type=\"checkbox\" id=\"name\" name=\"name\" />");
 	}
 
 	@Test
-	public void testForm16() throws Exception {
+	void form16() throws Exception {
 		String output = getMacroOutput("FORM16");
-		assertTrue("Wrong output: " + output, output.startsWith("<input type=\"hidden\" name=\"_jedi\" value=\"on\"/>"));
-		assertTrue("Wrong output: " + output, output.contains("<input type=\"checkbox\" id=\"jedi\" name=\"jedi\" checked=\"checked\" />"));
+		assertThat(output).as("Wrong output: " + output)
+				.startsWith("<input type=\"hidden\" name=\"_jedi\" value=\"on\"/>");
+		assertThat(output).as("Wrong output: " + output)
+				.contains("<input type=\"checkbox\" id=\"jedi\" name=\"jedi\" checked=\"checked\" />");
 	}
 
 	@Test
-	public void testForm17() throws Exception {
-		assertEquals("<input type=\"text\" id=\"spouses0.name\" name=\"spouses[0].name\" value=\"Fred\"     >", getMacroOutput("FORM17"));
+	void form17() throws Exception {
+		assertThat(getMacroOutput("FORM17")).isEqualTo("<input type=\"text\" id=\"spouses0.name\" name=\"spouses[0].name\" value=\"Fred\" >");
 	}
 
 	@Test
-	public void testForm18() throws Exception {
+	void form18() throws Exception {
 		String output = getMacroOutput("FORM18");
-		assertTrue("Wrong output: " + output, output.startsWith("<input type=\"hidden\" name=\"_spouses[0].jedi\" value=\"on\"/>"));
-		assertTrue("Wrong output: " + output, output.contains("<input type=\"checkbox\" id=\"spouses0.jedi\" name=\"spouses[0].jedi\" checked=\"checked\" />"));
+		assertThat(output).as("Wrong output: " + output)
+				.startsWith("<input type=\"hidden\" name=\"_spouses[0].jedi\" value=\"on\"/>");
+		assertThat(output).as("Wrong output: " + output)
+				.contains("<input type=\"checkbox\" id=\"spouses0.jedi\" name=\"spouses[0].jedi\" checked=\"checked\" />");
 	}
 
 
 	private String getMacroOutput(String name) throws Exception {
 		String macro = fetchMacro(name);
-		assertNotNull(macro);
-
-		FileSystemResource resource = new FileSystemResource(System.getProperty("java.io.tmpdir") + "/tmp.ftl");
-		FileCopyUtils.copy("<#import \"spring.ftl\" as spring />\n" + macro, new FileWriter(resource.getPath()));
+		assertThat(macro).isNotNull();
+		storeTemplateInTempDir(macro);
 
 		DummyMacroRequestContext rc = new DummyMacroRequestContext(request);
 		Map<String, String> msgMap = new HashMap<>();
 		msgMap.put("hello", "Howdy");
 		msgMap.put("world", "Mundo");
 		rc.setMessageMap(msgMap);
-		Map<String, String> themeMsgMap = new HashMap<>();
-		themeMsgMap.put("hello", "Howdy!");
-		themeMsgMap.put("world", "Mundo!");
-		rc.setThemeMessageMap(themeMsgMap);
 		rc.setContextPath("/springtest");
 
 		TestBean darren = new TestBean("Darren", 99);
@@ -310,7 +271,7 @@ public class FreeMarkerMacroTests {
 		Configuration config = fc.getConfiguration();
 		Map<String, Object> model = new HashMap<>();
 		model.put("command", darren);
-		model.put("springMacroRequestContext", rc);
+		model.put(AbstractTemplateView.SPRING_MACRO_REQUEST_CONTEXT_ATTRIBUTE, rc);
 		model.put("msgArgs", new Object[] { "World" });
 		model.put("nameOptionMap", names);
 		model.put("options", names.values());
@@ -320,28 +281,40 @@ public class FreeMarkerMacroTests {
 		view.setUrl("tmp.ftl");
 		view.setExposeSpringMacroHelpers(false);
 		view.setConfiguration(config);
-		view.setServletContext(new MockServletContext());
+		view.setServletContext(servletContext);
 
 		view.render(model, request, response);
 
-		// tokenize output and ignore whitespace
-		String output = response.getContentAsString();
-		output = output.replace("\r\n", "\n");
-		return output.trim();
+		return getOutput();
 	}
 
-	private String fetchMacro(String name) throws Exception {
-		ClassPathResource resource = new ClassPathResource("test.ftl", getClass());
-		assertTrue(resource.exists());
-		String all = FileCopyUtils.copyToString(new InputStreamReader(resource.getInputStream()));
-		all = all.replace("\r\n", "\n");
-		String[] macros = StringUtils.delimitedListToStringArray(all, "\n\n");
-		for (String macro : macros) {
+	private static String fetchMacro(String name) throws Exception {
+		for (String macro : loadMacros()) {
 			if (macro.startsWith(name)) {
 				return macro.substring(macro.indexOf("\n")).trim();
 			}
 		}
 		return null;
+	}
+
+	private static String[] loadMacros() throws IOException {
+		ClassPathResource resource = new ClassPathResource("test.ftl", FreeMarkerMacroTests.class);
+		assertThat(resource.exists()).isTrue();
+		String all = FileCopyUtils.copyToString(new InputStreamReader(resource.getInputStream()));
+		all = all.replace("\r\n", "\n");
+		return StringUtils.delimitedListToStringArray(all, "\n\n");
+	}
+
+	private void storeTemplateInTempDir(String macro) throws IOException {
+		Files.writeString(this.templateLoaderPath.resolve("tmp.ftl"),
+				"<#import \"spring.ftl\" as spring />\n" + macro
+		);
+	}
+
+	private String getOutput() throws IOException {
+		String output = response.getContentAsString();
+		output = output.replace("\r\n", "\n").replaceAll(" +"," ");
+		return output.trim();
 	}
 
 }

@@ -1,23 +1,14 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.i18n;
 
 import java.util.Locale;
 import java.util.TimeZone;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * Simple implementation of the {@link TimeZoneAwareLocaleContext} interface,
@@ -34,7 +25,7 @@ import java.util.TimeZone;
  */
 public class SimpleTimeZoneAwareLocaleContext extends SimpleLocaleContext implements TimeZoneAwareLocaleContext {
 
-	private final TimeZone timeZone;
+	private final @Nullable TimeZone timeZone;
 
 
 	/**
@@ -44,19 +35,20 @@ public class SimpleTimeZoneAwareLocaleContext extends SimpleLocaleContext implem
 	 * @param locale the Locale to expose
 	 * @param timeZone the TimeZone to expose
 	 */
-	public SimpleTimeZoneAwareLocaleContext(Locale locale, TimeZone timeZone) {
+	public SimpleTimeZoneAwareLocaleContext(@Nullable Locale locale, @Nullable TimeZone timeZone) {
 		super(locale);
 		this.timeZone = timeZone;
 	}
 
 
-	public TimeZone getTimeZone() {
+	@Override
+	public @Nullable TimeZone getTimeZone() {
 		return this.timeZone;
 	}
 
 	@Override
 	public String toString() {
-		return super.toString() + " " + (this.timeZone != null ? this.timeZone.toString() : "-");
+		return super.toString() + " " + (this.timeZone != null ? this.timeZone : "-");
 	}
 
 }

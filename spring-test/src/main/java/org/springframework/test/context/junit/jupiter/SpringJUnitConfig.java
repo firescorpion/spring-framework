@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.context.junit.jupiter;
@@ -26,9 +15,9 @@ import java.lang.annotation.Target;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import org.springframework.context.ApplicationContextInitializer;
-import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.annotation.AliasFor;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.ContextLoader;
 
 /**
  * {@code @SpringJUnitConfig} is a <em>composed annotation</em> that combines
@@ -36,12 +25,17 @@ import org.springframework.test.context.ContextConfiguration;
  * {@link ContextConfiguration @ContextConfiguration} from the <em>Spring TestContext
  * Framework</em>.
  *
+ * <p>This annotation will be inherited from an enclosing test class by default. See
+ * {@link org.springframework.test.context.NestedTestConfiguration @NestedTestConfiguration}
+ * for details.
+ *
  * @author Sam Brannen
  * @since 5.0
- * @see ExtendWith
- * @see SpringExtension
- * @see ContextConfiguration
- * @see org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig
+ * @see org.junit.jupiter.api.extension.ExtendWith @ExtendWith
+ * @see org.springframework.test.context.junit.jupiter.SpringExtension SpringExtension
+ * @see org.springframework.test.context.junit.jupiter.SpringExtensionConfig @SpringExtensionConfig
+ * @see org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig @SpringJUnitWebConfig
+ * @see org.springframework.test.context.ContextConfiguration @ContextConfiguration
  */
 @ExtendWith(SpringExtension.class)
 @ContextConfiguration
@@ -73,7 +67,7 @@ public @interface SpringJUnitConfig {
 	 * Alias for {@link ContextConfiguration#initializers}.
 	 */
 	@AliasFor(annotation = ContextConfiguration.class)
-	Class<? extends ApplicationContextInitializer<? extends ConfigurableApplicationContext>>[] initializers() default {};
+	Class<? extends ApplicationContextInitializer<?>>[] initializers() default {};
 
 	/**
 	 * Alias for {@link ContextConfiguration#inheritLocations}.
@@ -86,6 +80,13 @@ public @interface SpringJUnitConfig {
 	 */
 	@AliasFor(annotation = ContextConfiguration.class)
 	boolean inheritInitializers() default true;
+
+	/**
+	 * Alias for {@link ContextConfiguration#loader}.
+	 * @since 6.1
+	 */
+	@AliasFor(annotation = ContextConfiguration.class)
+	Class<? extends ContextLoader> loader() default ContextLoader.class;
 
 	/**
 	 * Alias for {@link ContextConfiguration#name}.

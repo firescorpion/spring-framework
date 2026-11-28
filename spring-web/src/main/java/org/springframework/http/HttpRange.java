@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http;
@@ -20,8 +9,11 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
+import java.util.StringJoiner;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -37,11 +29,14 @@ import org.springframework.util.StringUtils;
  * @author Arjen Poutsma
  * @author Juergen Hoeller
  * @since 4.2
- * @see <a href="http://tools.ietf.org/html/rfc7233">HTTP/1.1: Range Requests</a>
+ * @see <a href="https://tools.ietf.org/html/rfc7233">HTTP/1.1: Range Requests</a>
  * @see HttpHeaders#setRange(List)
  * @see HttpHeaders#getRange()
  */
 public abstract class HttpRange {
+
+	/** Maximum ranges per request. */
+	private static final int MAX_RANGES = 100;
 
 	private static final String BYTE_RANGE_PREFIX = "bytes=";
 
@@ -58,16 +53,11 @@ public abstract class HttpRange {
 		// Note: custom InputStreamResource subclasses could provide a pre-calculated content length!
 		Assert.isTrue(resource.getClass() != InputStreamResource.class,
 				"Cannot convert an InputStreamResource to a ResourceRegion");
-		try {
-			long contentLength = resource.contentLength();
-			Assert.isTrue(contentLength > 0, "Resource content length should be > 0");
-			long start = getRangeStart(contentLength);
-			long end = getRangeEnd(contentLength);
-			return new ResourceRegion(resource, start, end - start + 1);
-		}
-		catch (IOException ex) {
-			throw new IllegalArgumentException("Failed to convert Resource to ResourceRegion", ex);
-		}
+		long contentLength = getLengthFor(resource);
+		long start = getRangeStart(contentLength);
+		long end = getRangeEnd(contentLength);
+		Assert.isTrue(start < contentLength, () -> "'position' exceeds the resource length " + contentLength);
+		return new ResourceRegion(resource, start, end - start + 1);
 	}
 
 	/**
@@ -89,7 +79,7 @@ public abstract class HttpRange {
 	 * Create an {@code HttpRange} from the given position to the end.
 	 * @param firstBytePos the first byte position
 	 * @return a byte range that ranges from {@code firstPos} till the end
-	 * @see <a href="http://tools.ietf.org/html/rfc7233#section-2.1">Byte Ranges</a>
+	 * @see <a href="https://tools.ietf.org/html/rfc7233#section-2.1">Byte Ranges</a>
 	 */
 	public static HttpRange createByteRange(long firstBytePos) {
 		return new ByteRange(firstBytePos, null);
@@ -100,7 +90,7 @@ public abstract class HttpRange {
 	 * @param firstBytePos the first byte position
 	 * @param lastBytePos the last byte position
 	 * @return a byte range that ranges from {@code firstPos} till {@code lastPos}
-	 * @see <a href="http://tools.ietf.org/html/rfc7233#section-2.1">Byte Ranges</a>
+	 * @see <a href="https://tools.ietf.org/html/rfc7233#section-2.1">Byte Ranges</a>
 	 */
 	public static HttpRange createByteRange(long firstBytePos, long lastBytePos) {
 		return new ByteRange(firstBytePos, lastBytePos);
@@ -110,7 +100,7 @@ public abstract class HttpRange {
 	 * Create an {@code HttpRange} that ranges over the last given number of bytes.
 	 * @param suffixLength the number of bytes for the range
 	 * @return a byte range that ranges over the last {@code suffixLength} number of bytes
-	 * @see <a href="http://tools.ietf.org/html/rfc7233#section-2.1">Byte Ranges</a>
+	 * @see <a href="https://tools.ietf.org/html/rfc7233#section-2.1">Byte Ranges</a>
 	 */
 	public static HttpRange createSuffixRange(long suffixLength) {
 		return new SuffixByteRange(suffixLength);
@@ -122,8 +112,10 @@ public abstract class HttpRange {
 	 * @param ranges the string to parse
 	 * @return the list of ranges
 	 * @throws IllegalArgumentException if the string cannot be parsed
+	 * or if the number of ranges is greater than 100
+	 * @see #resolveRanges(HttpHeaders, HttpHeaders)
 	 */
-	public static List<HttpRange> parseRanges(String ranges) {
+	public static List<HttpRange> parseRanges(@Nullable String ranges) {
 		if (!StringUtils.hasLength(ranges)) {
 			return Collections.emptyList();
 		}
@@ -133,6 +125,9 @@ public abstract class HttpRange {
 		ranges = ranges.substring(BYTE_RANGE_PREFIX.length());
 
 		String[] tokens = StringUtils.tokenizeToStringArray(ranges, ",");
+		if (tokens.length > MAX_RANGES) {
+			throw new IllegalArgumentException("Too many ranges: " + tokens.length);
+		}
 		List<HttpRange> result = new ArrayList<>(tokens.length);
 		for (String token : tokens) {
 			result.add(parseRange(token));
@@ -140,13 +135,54 @@ public abstract class HttpRange {
 		return result;
 	}
 
+	/**
+	 * Resolve the ranges to serve from the given request headers, taking the
+	 * {@code "If-Range"} header into account.
+	 * <p>If the request has no {@code "If-Range"} header, or if its value exactly
+	 * matches the strong {@code "ETag"} or the {@code "Last-Modified"} response
+	 * header, this delegates to {@link #parseRanges(String)}. Otherwise, the
+	 * {@code Range} header must be ignored and an empty list is returned.
+	 * @param requestHeaders the request headers
+	 * @param responseHeaders the response headers for the selected representation
+	 * @return the ranges to serve, or an empty list if there is none or if
+	 * the {@code Range} header should be ignored
+	 * @throws IllegalArgumentException if the ranges cannot be parsed
+	 * @since 7.1
+	 * @see <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.5">RFC 9110, Section 13.1.5</a>
+	 */
+	public static List<HttpRange> resolveRanges(HttpHeaders requestHeaders, HttpHeaders responseHeaders) {
+		Assert.notNull(requestHeaders, "Request headers must not be null");
+		Assert.notNull(responseHeaders, "Response headers must not be null");
+
+		List<String> ifRange = requestHeaders.get(HttpHeaders.IF_RANGE);
+		if (ifRange != null) {
+			// Multiple If-Range values are invalid, ignore the Range header
+			if (ifRange.size() != 1) {
+				return Collections.emptyList();
+			}
+			if (!matchesIfRange(ifRange.get(0), responseHeaders)) {
+				return Collections.emptyList();
+			}
+		}
+		return parseRanges(requestHeaders.getFirst(HttpHeaders.RANGE));
+	}
+
+	private static boolean matchesIfRange(String ifRange, HttpHeaders responseHeaders) {
+		ifRange = ifRange.trim();
+		// Entity tags require a strong comparison: a weak "W/" value is never
+		// an entity tag match and can't match a date either.
+		return (ifRange.startsWith("\"") ?
+				ifRange.equals(responseHeaders.getETag()) :
+				ifRange.equals(responseHeaders.getFirst(HttpHeaders.LAST_MODIFIED)));
+	}
+
 	private static HttpRange parseRange(String range) {
 		Assert.hasLength(range, "Range String must not be empty");
 		int dashIdx = range.indexOf('-');
 		if (dashIdx > 0) {
-			long firstPos = Long.parseLong(range.substring(0, dashIdx));
+			long firstPos = Long.parseLong(range, 0, dashIdx, 10);
 			if (dashIdx < range.length() - 1) {
-				Long lastPos = Long.parseLong(range.substring(dashIdx + 1, range.length()));
+				Long lastPos = Long.parseLong(range, dashIdx + 1, range.length(), 10);
 				return new ByteRange(firstPos, lastPos);
 			}
 			else {
@@ -154,7 +190,7 @@ public abstract class HttpRange {
 			}
 		}
 		else if (dashIdx == 0) {
-			long suffixLength = Long.parseLong(range.substring(1));
+			long suffixLength = Long.parseLong(range, 1, range.length(), 10);
 			return new SuffixByteRange(suffixLength);
 		}
 		else {
@@ -168,6 +204,7 @@ public abstract class HttpRange {
 	 * @param ranges the list of ranges
 	 * @param resource the resource to select the regions from
 	 * @return the list of regions for the given resource
+	 * @throws IllegalArgumentException if the sum of all ranges exceeds the resource length
 	 * @since 4.3
 	 */
 	public static List<ResourceRegion> toResourceRegions(List<HttpRange> ranges, Resource resource) {
@@ -178,7 +215,29 @@ public abstract class HttpRange {
 		for (HttpRange range : ranges) {
 			regions.add(range.toResourceRegion(resource));
 		}
+		if (ranges.size() > 1) {
+			long length = getLengthFor(resource);
+			long total = 0;
+			for (ResourceRegion region : regions) {
+				total += region.getCount();
+			}
+			if (total >= length) {
+				throw new IllegalArgumentException("The sum of all ranges (" + total +
+						") should be less than the resource length (" + length + ")");
+			}
+		}
 		return regions;
+	}
+
+	private static long getLengthFor(Resource resource) {
+		try {
+			long contentLength = resource.contentLength();
+			Assert.isTrue(contentLength > 0, "Resource content length should be > 0");
+			return contentLength;
+		}
+		catch (IOException ex) {
+			throw new IllegalArgumentException("Failed to obtain Resource content length", ex);
+		}
 	}
 
 	/**
@@ -189,13 +248,9 @@ public abstract class HttpRange {
 	 */
 	public static String toString(Collection<HttpRange> ranges) {
 		Assert.notEmpty(ranges, "Ranges Collection must not be empty");
-		StringBuilder builder = new StringBuilder(BYTE_RANGE_PREFIX);
-		for (Iterator<HttpRange> iterator = ranges.iterator(); iterator.hasNext(); ) {
-			HttpRange range = iterator.next();
-			builder.append(range);
-			if (iterator.hasNext()) {
-				builder.append(", ");
-			}
+		StringJoiner builder = new StringJoiner(", ", BYTE_RANGE_PREFIX, "");
+		for (HttpRange range : ranges) {
+			builder.add(range.toString());
 		}
 		return builder.toString();
 	}
@@ -203,7 +258,7 @@ public abstract class HttpRange {
 
 	/**
 	 * Represents an HTTP/1.1 byte range, with a first and optional last position.
-	 * @see <a href="http://tools.ietf.org/html/rfc7233#section-2.1">Byte Ranges</a>
+	 * @see <a href="https://tools.ietf.org/html/rfc7233#section-2.1">Byte Ranges</a>
 	 * @see HttpRange#createByteRange(long)
 	 * @see HttpRange#createByteRange(long, long)
 	 */
@@ -211,21 +266,21 @@ public abstract class HttpRange {
 
 		private final long firstPos;
 
-		private final Long lastPos;
+		private final @Nullable Long lastPos;
 
-		public ByteRange(long firstPos, Long lastPos) {
+		public ByteRange(long firstPos, @Nullable Long lastPos) {
 			assertPositions(firstPos, lastPos);
 			this.firstPos = firstPos;
 			this.lastPos = lastPos;
 		}
 
-		private void assertPositions(long firstBytePos, Long lastBytePos) {
+		private void assertPositions(long firstBytePos, @Nullable Long lastBytePos) {
 			if (firstBytePos < 0) {
 				throw new IllegalArgumentException("Invalid first byte position: " + firstBytePos);
 			}
 			if (lastBytePos != null && lastBytePos < firstBytePos) {
 				throw new IllegalArgumentException("firstBytePosition=" + firstBytePos +
-						" should be less then or equal to lastBytePosition=" + lastBytePos);
+						" should be less than or equal to lastBytePosition=" + lastBytePos);
 			}
 		}
 
@@ -245,22 +300,15 @@ public abstract class HttpRange {
 		}
 
 		@Override
-		public boolean equals(Object other) {
-			if (this == other) {
-				return true;
-			}
-			if (!(other instanceof ByteRange)) {
-				return false;
-			}
-			ByteRange otherRange = (ByteRange) other;
-			return (this.firstPos == otherRange.firstPos &&
-					ObjectUtils.nullSafeEquals(this.lastPos, otherRange.lastPos));
+		public boolean equals(@Nullable Object other) {
+			return (this == other || (other instanceof ByteRange that &&
+					this.firstPos == that.firstPos &&
+					ObjectUtils.nullSafeEquals(this.lastPos, that.lastPos)));
 		}
 
 		@Override
 		public int hashCode() {
-			return (ObjectUtils.nullSafeHashCode(this.firstPos) * 31 +
-					ObjectUtils.nullSafeHashCode(this.lastPos));
+			return Objects.hash(this.firstPos, this.lastPos);
 		}
 
 		@Override
@@ -278,7 +326,7 @@ public abstract class HttpRange {
 
 	/**
 	 * Represents an HTTP/1.1 suffix byte range, with a number of suffix bytes.
-	 * @see <a href="http://tools.ietf.org/html/rfc7233#section-2.1">Byte Ranges</a>
+	 * @see <a href="https://tools.ietf.org/html/rfc7233#section-2.1">Byte Ranges</a>
 	 * @see HttpRange#createSuffixRange(long)
 	 */
 	private static class SuffixByteRange extends HttpRange {
@@ -308,20 +356,14 @@ public abstract class HttpRange {
 		}
 
 		@Override
-		public boolean equals(Object other) {
-			if (this == other) {
-				return true;
-			}
-			if (!(other instanceof SuffixByteRange)) {
-				return false;
-			}
-			SuffixByteRange otherRange = (SuffixByteRange) other;
-			return (this.suffixLength == otherRange.suffixLength);
+		public boolean equals(@Nullable Object other) {
+			return (this == other || (other instanceof SuffixByteRange that &&
+					this.suffixLength == that.suffixLength));
 		}
 
 		@Override
 		public int hashCode() {
-			return ObjectUtils.hashCode(this.suffixLength);
+			return Long.hashCode(this.suffixLength);
 		}
 
 		@Override

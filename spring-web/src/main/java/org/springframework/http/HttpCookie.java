@@ -1,25 +1,17 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
+
 package org.springframework.http;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
 
 /**
  * Represents an HTTP cookie as a name-value pair consistent with the content of
- * the "Cookie" request header. The {@link ResponseCookie} sub-class has the
+ * the "Cookie" request header. The {@link ResponseCookie} subclass has the
  * additional attributes expected in the "Set-Cookie" response header.
  *
  * @author Rossen Stoyanchev
@@ -33,7 +25,7 @@ public class HttpCookie {
 	private final String value;
 
 
-	public HttpCookie(String name, String value) {
+	public HttpCookie(String name, @Nullable String value) {
 		Assert.hasLength(name, "'name' is required and must not be empty.");
 		this.name = name;
 		this.value = (value != null ? value : "");
@@ -47,7 +39,7 @@ public class HttpCookie {
 	}
 
 	/**
-	 * Return the cookie value or an empty string, never {@code null}.
+	 * Return the cookie value or an empty string (never {@code null}).
 	 */
 	public String getValue() {
 		return this.value;
@@ -55,20 +47,19 @@ public class HttpCookie {
 
 
 	@Override
+	public boolean equals(@Nullable Object other) {
+		return (this == other || (other instanceof HttpCookie that &&
+				this.name.equalsIgnoreCase(that.getName())));
+	}
+
+	@Override
 	public int hashCode() {
 		return this.name.hashCode();
 	}
 
 	@Override
-	public boolean equals(Object other) {
-		if (this == other) {
-			return true;
-		}
-		if (!(other instanceof HttpCookie)) {
-			return false;
-		}
-		HttpCookie otherCookie = (HttpCookie) other;
-		return (this.name.equalsIgnoreCase(otherCookie.getName()));
+	public String toString() {
+		return this.name + '=' + this.value;
 	}
 
 }

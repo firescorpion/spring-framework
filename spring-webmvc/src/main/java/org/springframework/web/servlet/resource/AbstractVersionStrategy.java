@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.resource;
@@ -21,6 +10,7 @@ import java.util.regex.Pattern;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
@@ -60,7 +50,7 @@ public abstract class AbstractVersionStrategy implements VersionStrategy {
 
 
 	@Override
-	public String extractVersion(String requestPath) {
+	public @Nullable String extractVersion(String requestPath) {
 		return this.pathStrategy.extractVersion(requestPath);
 	}
 
@@ -77,19 +67,19 @@ public abstract class AbstractVersionStrategy implements VersionStrategy {
 
 	/**
 	 * A prefix-based {@code VersionPathStrategy},
-	 * e.g. {@code "{version}/path/foo.js"}.
+	 * for example, {@code "{version}/path/foo.js"}.
 	 */
 	protected static class PrefixVersionPathStrategy implements VersionPathStrategy {
 
 		private final String prefix;
 
 		public PrefixVersionPathStrategy(String version) {
-			Assert.hasText(version, "'version' must not be empty");
+			Assert.hasText(version, "Version must not be empty");
 			this.prefix = version;
 		}
 
 		@Override
-		public String extractVersion(String requestPath) {
+		public @Nullable String extractVersion(String requestPath) {
 			return (requestPath.startsWith(this.prefix) ? this.prefix : null);
 		}
 
@@ -105,7 +95,7 @@ public abstract class AbstractVersionStrategy implements VersionStrategy {
 			}
 			else {
 				return (this.prefix.endsWith("/") || path.startsWith("/") ?
-						this.prefix + path : this.prefix + "/" + path);
+						this.prefix + path : this.prefix + '/' + path);
 			}
 		}
 	}
@@ -113,18 +103,18 @@ public abstract class AbstractVersionStrategy implements VersionStrategy {
 
 	/**
 	 * File name-based {@code VersionPathStrategy},
-	 * e.g. {@code "path/foo-{version}.css"}.
+	 * for example, {@code "path/foo-{version}.css"}.
 	 */
 	protected static class FileNameVersionPathStrategy implements VersionPathStrategy {
 
 		private static final Pattern pattern = Pattern.compile("-(\\S*)\\.");
 
 		@Override
-		public String extractVersion(String requestPath) {
+		public @Nullable String extractVersion(String requestPath) {
 			Matcher matcher = pattern.matcher(requestPath);
 			if (matcher.find()) {
 				String match = matcher.group(1);
-				return (match.contains("-") ? match.substring(match.lastIndexOf("-") + 1) : match);
+				return (match.contains("-") ? match.substring(match.lastIndexOf('-') + 1) : match);
 			}
 			else {
 				return null;
@@ -133,14 +123,19 @@ public abstract class AbstractVersionStrategy implements VersionStrategy {
 
 		@Override
 		public String removeVersion(String requestPath, String version) {
-			return StringUtils.delete(requestPath, "-" + version);
+			String versionString = "-" + version;
+			int index = requestPath.lastIndexOf(versionString);
+			if (index != -1) {
+				return requestPath.substring(0, index) + requestPath.substring(index + versionString.length());
+			}
+			return requestPath;
 		}
 
 		@Override
 		public String addVersion(String requestPath, String version) {
 			String baseFilename = StringUtils.stripFilenameExtension(requestPath);
 			String extension = StringUtils.getFilenameExtension(requestPath);
-			return (baseFilename + "-" + version + "." + extension);
+			return (baseFilename + '-' + version + '.' + extension);
 		}
 	}
 

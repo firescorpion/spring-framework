@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jmx.export.assembler;
@@ -20,13 +9,15 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Enumeration;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.BeanClassLoaderAware;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.util.ClassUtils;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 /**
@@ -60,22 +51,15 @@ import org.springframework.util.StringUtils;
 public class InterfaceBasedMBeanInfoAssembler extends AbstractConfigurableMBeanInfoAssembler
 		implements BeanClassLoaderAware, InitializingBean {
 
-	/**
-	 * Stores the array of interfaces to use for creating the management interface.
-	 */
-	private Class<?>[] managedInterfaces;
+	private Class<?> @Nullable [] managedInterfaces;
 
-	/**
-	 * Stores the mappings of bean keys to an array of {@code Class}es.
-	 */
-	private Properties interfaceMappings;
+	/** Mappings of bean keys to an array of classes. */
+	private @Nullable Properties interfaceMappings;
 
-	private ClassLoader beanClassLoader = ClassUtils.getDefaultClassLoader();
+	private @Nullable ClassLoader beanClassLoader = ClassUtils.getDefaultClassLoader();
 
-	/**
-	 * Stores the mappings of bean keys to an array of {@code Class}es.
-	 */
-	private Map<String, Class<?>[]> resolvedInterfaceMappings;
+	/** Mappings of bean keys to an array of classes. */
+	private @Nullable Map<String, Class<?>[]> resolvedInterfaceMappings;
 
 
 	/**
@@ -86,7 +70,7 @@ public class InterfaceBasedMBeanInfoAssembler extends AbstractConfigurableMBeanI
 	 * Each entry <strong>MUST</strong> be an interface.
 	 * @see #setInterfaceMappings
 	 */
-	public void setManagedInterfaces(Class<?>[] managedInterfaces) {
+	public void setManagedInterfaces(Class<?> @Nullable ... managedInterfaces) {
 		if (managedInterfaces != null) {
 			for (Class<?> ifc : managedInterfaces) {
 				if (!ifc.isInterface()) {
@@ -103,14 +87,14 @@ public class InterfaceBasedMBeanInfoAssembler extends AbstractConfigurableMBeanI
 	 * <p>The property key should match the bean key and the property value should match
 	 * the list of interface names. When searching for interfaces for a bean, Spring
 	 * will check these mappings first.
-	 * @param mappings the mappins of bean keys to interface names
+	 * @param mappings the mappings of bean keys to interface names
 	 */
-	public void setInterfaceMappings(Properties mappings) {
+	public void setInterfaceMappings(@Nullable Properties mappings) {
 		this.interfaceMappings = mappings;
 	}
 
 	@Override
-	public void setBeanClassLoader(ClassLoader beanClassLoader) {
+	public void setBeanClassLoader(@Nullable ClassLoader beanClassLoader) {
 		this.beanClassLoader = beanClassLoader;
 	}
 
@@ -128,7 +112,7 @@ public class InterfaceBasedMBeanInfoAssembler extends AbstractConfigurableMBeanI
 	 * @return the resolved interface mappings (with Class objects as values)
 	 */
 	private Map<String, Class<?>[]> resolveInterfaceMappings(Properties mappings) {
-		Map<String, Class<?>[]> resolvedMappings = new HashMap<>(mappings.size());
+		Map<String, Class<?>[]> resolvedMappings = CollectionUtils.newHashMap(mappings.size());
 		for (Enumeration<?> en = mappings.propertyNames(); en.hasMoreElements();) {
 			String beanKey = (String) en.nextElement();
 			String[] classNames = StringUtils.commaDelimitedListToStringArray(mappings.getProperty(beanKey));
@@ -209,7 +193,7 @@ public class InterfaceBasedMBeanInfoAssembler extends AbstractConfigurableMBeanI
 	 * configured interfaces and is public, otherwise {@code false}.
 	 */
 	private boolean isPublicInInterface(Method method, String beanKey) {
-		return ((method.getModifiers() & Modifier.PUBLIC) > 0) && isDeclaredInInterface(method, beanKey);
+		return Modifier.isPublic(method.getModifiers()) && isDeclaredInInterface(method, beanKey);
 	}
 
 	/**
@@ -230,13 +214,12 @@ public class InterfaceBasedMBeanInfoAssembler extends AbstractConfigurableMBeanI
 			}
 		}
 
-		if (ifaces != null) {
-			for (Class<?> ifc : ifaces) {
-				for (Method ifcMethod : ifc.getMethods()) {
-					if (ifcMethod.getName().equals(method.getName()) &&
-							Arrays.equals(ifcMethod.getParameterTypes(), method.getParameterTypes())) {
-						return true;
-					}
+		for (Class<?> ifc : ifaces) {
+			for (Method ifcMethod : ifc.getMethods()) {
+				if (ifcMethod.getName().equals(method.getName()) &&
+						ifcMethod.getParameterCount() == method.getParameterCount() &&
+						Arrays.equals(ifcMethod.getParameterTypes(), method.getParameterTypes())) {
+					return true;
 				}
 			}
 		}

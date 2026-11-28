@@ -1,22 +1,13 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.messaging.simp;
 
 import java.util.Map;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.core.MessagePostProcessor;
@@ -54,11 +45,11 @@ public interface SimpMessageSendingOperations extends MessageSendingOperations<S
 
 	/**
 	 * Send a message to the given user.
-	 * <p>By default headers are interpreted as native headers (e.g. STOMP) and
+	 * <p>By default headers are interpreted as native headers (for example, STOMP) and
 	 * are saved under a special key in the resulting Spring
 	 * {@link org.springframework.messaging.Message Message}. In effect when the
 	 * message leaves the application, the provided headers are included with it
-	 * and delivered to the destination (e.g. the STOMP client or broker).
+	 * and delivered to the destination (for example, the STOMP client or broker).
 	 * <p>If the map already contains the key
 	 * {@link org.springframework.messaging.support.NativeMessageHeaderAccessor#NATIVE_HEADERS "nativeHeaders"}
 	 * or was prepared with
@@ -93,8 +84,8 @@ public interface SimpMessageSendingOperations extends MessageSendingOperations<S
 	 * @param payload the payload to send (may be {@code null})
 	 * @param postProcessor a postProcessor to post-process or modify the created message
 	 */
-	void convertAndSendToUser(String user, String destination, Object payload,
-			MessagePostProcessor postProcessor) throws MessagingException;
+	void convertAndSendToUser(String user, String destination, Object payload, MessagePostProcessor postProcessor)
+			throws MessagingException;
 
 	/**
 	 * Send a message to the given user.
@@ -106,7 +97,7 @@ public interface SimpMessageSendingOperations extends MessageSendingOperations<S
 	 * @param headers the message headers
 	 * @param postProcessor a postProcessor to post-process or modify the created message
 	 */
-	void convertAndSendToUser(String user, String destination, Object payload, Map<String, Object> headers,
-			MessagePostProcessor postProcessor) throws MessagingException;
+	void convertAndSendToUser(String user, String destination, Object payload, @Nullable Map<String, Object> headers,
+			@Nullable MessagePostProcessor postProcessor) throws MessagingException;
 
 }

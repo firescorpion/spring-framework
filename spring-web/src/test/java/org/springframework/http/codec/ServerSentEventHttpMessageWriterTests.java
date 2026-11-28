@@ -1,160 +1,216 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.codec;
 
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collections;
+import java.util.Map;
 
-import org.junit.Test;
 import org.reactivestreams.Publisher;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.core.ResolvableType;
-import org.springframework.core.io.buffer.AbstractDataBufferAllocatingTestCase;
-import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DataBufferFactory;
+import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.core.testfixture.io.buffer.AbstractDataBufferAllocatingTests;
 import org.springframework.http.MediaType;
-import org.springframework.http.codec.json.Jackson2JsonEncoder;
-import org.springframework.mock.http.server.reactive.test.MockServerHttpResponse;
-import org.springframework.tests.TestSubscriber;
+import org.springframework.http.codec.json.JacksonJsonEncoder;
+import org.springframework.web.testfixture.http.server.reactive.MockServerHttpResponse;
+import org.springframework.web.testfixture.xml.Pojo;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.core.ResolvableType.forClass;
 
 /**
+ * Tests for {@link ServerSentEventHttpMessageWriter}.
+ *
  * @author Sebastien Deleuze
+ * @author Rossen Stoyanchev
+ * @author Sam Brannen
  */
-public class ServerSentEventHttpMessageWriterTests extends AbstractDataBufferAllocatingTestCase {
+@SuppressWarnings("rawtypes")
+class ServerSentEventHttpMessageWriterTests extends AbstractDataBufferAllocatingTests {
 
-	private ServerSentEventHttpMessageWriter messageWriter = new ServerSentEventHttpMessageWriter(
-			Collections.singletonList(new Jackson2JsonEncoder()));
+	private static final Map<String, Object> HINTS = Collections.emptyMap();
+
+	private ServerSentEventHttpMessageWriter messageWriter =
+			new ServerSentEventHttpMessageWriter(new JacksonJsonEncoder());
 
 
-	@Test
-	public void nullMimeType() {
-		assertTrue(messageWriter.canWrite(ResolvableType.forClass(Object.class), null,
-				Collections.emptyMap()));
+	@ParameterizedDataBufferAllocatingTest
+	void canWrite(DataBufferFactory bufferFactory) {
+		super.bufferFactory = bufferFactory;
+
+		assertThat(this.messageWriter.canWrite(forClass(Object.class), null)).isTrue();
+		assertThat(this.messageWriter.canWrite(forClass(Object.class), new MediaType("foo", "bar"))).isFalse();
+
+		assertThat(this.messageWriter.canWrite(null, MediaType.TEXT_EVENT_STREAM)).isTrue();
+		assertThat(this.messageWriter.canWrite(forClass(ServerSentEvent.class), new MediaType("foo", "bar"))).isTrue();
+
+		// SPR-15464
+		assertThat(this.messageWriter.canWrite(ResolvableType.NONE, MediaType.TEXT_EVENT_STREAM)).isTrue();
+		assertThat(this.messageWriter.canWrite(ResolvableType.NONE, new MediaType("foo", "bar"))).isFalse();
 	}
 
-	@Test
-	public void unsupportedMimeType() {
-		assertFalse(messageWriter.canWrite(ResolvableType.forClass(Object.class),
-				new MediaType("foo", "bar"), Collections.emptyMap()));
+	@ParameterizedDataBufferAllocatingTest
+	void writeServerSentEvent(DataBufferFactory bufferFactory) {
+		super.bufferFactory = bufferFactory;
+
+		ServerSentEvent<?> event = ServerSentEvent.builder().data("bar").id("c42").event("foo")
+				.comment("bla\nbla bla\nbla bla bla").retry(Duration.ofMillis(123L)).build();
+
+		MockServerHttpResponse outputMessage = new MockServerHttpResponse(super.bufferFactory);
+		Mono<ServerSentEvent> source = Mono.just(event);
+		testWrite(source, outputMessage, ServerSentEvent.class);
+
+		StepVerifier.create(outputMessage.getBody())
+				.consumeNextWith(stringConsumer(
+						"id:c42\nevent:foo\nretry:123\n:bla\n:bla bla\n:bla bla bla\ndata: bar\n\n"))
+				.expectComplete()
+				.verify();
 	}
 
-	@Test
-	public void supportedMimeType() {
-		assertTrue(messageWriter.canWrite(ResolvableType.forClass(Object.class),
-				new MediaType("text", "event-stream"), Collections.emptyMap()));
-	}
+	@ParameterizedDataBufferAllocatingTest
+	void writeString(DataBufferFactory bufferFactory) {
+		super.bufferFactory = bufferFactory;
 
-	@Test
-	public void encodeServerSentEvent() {
-		ServerSentEvent<String>
-				event = ServerSentEvent.<String>builder().data("bar").id("c42").event("foo").comment("bla\nbla bla\nbla bla bla")
-				.retry(Duration.ofMillis(123L)).build();
-		Mono<ServerSentEvent<String>> source = Mono.just(event);
-		MockServerHttpResponse outputMessage = new MockServerHttpResponse();
-		messageWriter.write(source, ResolvableType.forClass(ServerSentEvent.class),
-				new MediaType("text", "event-stream"), outputMessage, Collections.emptyMap());
-
-		Publisher<Publisher<DataBuffer>> result = outputMessage.getBodyWithFlush();
-		TestSubscriber.subscribe(result).
-				assertNoError().
-				assertValuesWith(publisher -> {
-					TestSubscriber.subscribe(publisher).assertNoError().assertValuesWith(
-							stringConsumer("id:c42\n" + "event:foo\n" + "retry:123\n" +
-									":bla\n:bla bla\n:bla bla bla\n" +
-									"data:bar\n"),
-							stringConsumer("\n"));
-
-				});
-	}
-
-	@Test
-	public void encodeString() {
+		MockServerHttpResponse outputMessage = new MockServerHttpResponse(super.bufferFactory);
 		Flux<String> source = Flux.just("foo", "bar");
-		MockServerHttpResponse outputMessage = new MockServerHttpResponse();
-		messageWriter.write(source, ResolvableType.forClass(String.class),
-				new MediaType("text", "event-stream"), outputMessage, Collections.emptyMap());
+		testWrite(source, outputMessage, String.class);
 
-		Publisher<Publisher<DataBuffer>> result = outputMessage.getBodyWithFlush();
-		TestSubscriber.subscribe(result).
-				assertNoError().
-				assertValuesWith(publisher -> {
-					TestSubscriber.subscribe(publisher).assertNoError()
-							.assertValuesWith(stringConsumer("data:foo\n"),
-									stringConsumer("\n"));
-
-				}, publisher -> {
-					TestSubscriber.subscribe(publisher).assertNoError()
-							.assertValuesWith(stringConsumer("data:bar\n"),
-									stringConsumer("\n"));
-
-				});
+		StepVerifier.create(outputMessage.getBody())
+				.consumeNextWith(stringConsumer("data: foo\n\n"))
+				.consumeNextWith(stringConsumer("data: bar\n\n"))
+				.expectComplete()
+				.verify();
 	}
 
-	@Test
-	public void encodeMultiLineString() {
-		Flux<String> source = Flux.just("foo\nbar", "foo\nbaz");
-		MockServerHttpResponse outputMessage = new MockServerHttpResponse();
-		messageWriter.write(source, ResolvableType.forClass(String.class),
-				new MediaType("text", "event-stream"), outputMessage, Collections.emptyMap());
+	@ParameterizedDataBufferAllocatingTest
+	void writeMultiLineString(DataBufferFactory bufferFactory) {
+		super.bufferFactory = bufferFactory;
 
-		Publisher<Publisher<DataBuffer>> result = outputMessage.getBodyWithFlush();
-		TestSubscriber.subscribe(result).
-				assertNoError().
-				assertValuesWith(publisher -> {
-					TestSubscriber.subscribe(publisher).assertNoError()
-							.assertValuesWith(stringConsumer("data:foo\ndata:bar\n"),
-									stringConsumer("\n"));
+		MockServerHttpResponse outputMessage = new MockServerHttpResponse(super.bufferFactory);
+		Flux<String> source = Flux.just("first\nsecond", "first\rsecond", "first\r\nsecond");
+		testWrite(source, outputMessage, String.class);
 
-				}, publisher -> {
-					TestSubscriber.subscribe(publisher).assertNoError()
-							.assertValuesWith(stringConsumer("data:foo\ndata:baz\n"),
-									stringConsumer("\n"));
-
-				});
+		StepVerifier.create(outputMessage.getBody())
+				.consumeNextWith(stringConsumer("data: first\ndata: second\n\n"))
+				.consumeNextWith(stringConsumer("data: first\ndata: second\n\n"))
+				.consumeNextWith(stringConsumer("data: first\ndata: second\n\n"))
+				.expectComplete()
+				.verify();
 	}
 
-	@Test
-	public void encodePojo() {
-		Flux<Pojo> source = Flux.just(new Pojo("foofoo", "barbar"),
-				new Pojo("foofoofoo", "barbarbar"));
-		MockServerHttpResponse outputMessage = new MockServerHttpResponse();
-		messageWriter.write(source, ResolvableType.forClass(Pojo.class),
-				new MediaType("text", "event-stream"), outputMessage, Collections.emptyMap());
+	@ParameterizedDataBufferAllocatingTest // SPR-16516
+	void writeStringWithCustomCharset(DataBufferFactory bufferFactory) {
+		super.bufferFactory = bufferFactory;
 
-		Publisher<Publisher<DataBuffer>> result = outputMessage.getBodyWithFlush();
-		TestSubscriber.subscribe(result).
-				assertNoError().
-				assertValuesWith(publisher -> {
-					TestSubscriber.subscribe(publisher).assertNoError()
-							.assertValuesWith(stringConsumer("data:"), stringConsumer(
-									"{\"foo\":\"foofoo\",\"bar\":\"barbar\"}"),
-									stringConsumer("\n"), stringConsumer("\n"));
+		MockServerHttpResponse outputMessage = new MockServerHttpResponse(super.bufferFactory);
+		Flux<String> source = Flux.just("\u00A3");
+		Charset charset = StandardCharsets.ISO_8859_1;
+		MediaType mediaType = new MediaType("text", "event-stream", charset);
+		testWrite(source, mediaType, outputMessage, String.class);
 
-				}, publisher -> {
-					TestSubscriber.subscribe(publisher).assertNoError()
-							.assertValuesWith(stringConsumer("data:"), stringConsumer(
-									"{\"foo\":\"foofoofoo\",\"bar\":\"barbarbar\"}"),
-									stringConsumer("\n"), stringConsumer("\n"));
+		assertThat(outputMessage.getHeaders().getContentType()).isEqualTo(mediaType);
+		StepVerifier.create(outputMessage.getBody())
+				.consumeNextWith(dataBuffer -> {
+					String value = dataBuffer.toString(charset);
+					DataBufferUtils.release(dataBuffer);
+					assertThat(value).isEqualTo("data: \u00A3\n\n");
+				})
+				.expectComplete()
+				.verify();
+	}
 
-				});
+	@ParameterizedDataBufferAllocatingTest
+	void writePojo(DataBufferFactory bufferFactory) {
+		super.bufferFactory = bufferFactory;
+
+		MockServerHttpResponse outputMessage = new MockServerHttpResponse(super.bufferFactory);
+		Flux<Pojo> source = Flux.just(new Pojo("foofoo", "barbar"), new Pojo("foofoofoo", "barbarbar"));
+		testWrite(source, outputMessage, Pojo.class);
+
+		StepVerifier.create(outputMessage.getBody())
+				.consumeNextWith(stringConsumer("data: "))
+				.consumeNextWith(stringConsumer("{\"foo\":\"foofoo\",\"bar\":\"barbar\"}"))
+				.consumeNextWith(stringConsumer("\n\n"))
+				.consumeNextWith(stringConsumer("data: "))
+				.consumeNextWith(stringConsumer("{\"foo\":\"foofoofoo\",\"bar\":\"barbarbar\"}"))
+				.consumeNextWith(stringConsumer("\n\n"))
+				.expectComplete()
+				.verify();
+	}
+
+	@ParameterizedDataBufferAllocatingTest  // SPR-14899
+	void writePojoWithPrettyPrint(DataBufferFactory bufferFactory) {
+		super.bufferFactory = bufferFactory;
+
+		JsonMapper mapper = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
+		this.messageWriter = new ServerSentEventHttpMessageWriter(new JacksonJsonEncoder(mapper));
+
+		MockServerHttpResponse outputMessage = new MockServerHttpResponse(super.bufferFactory);
+		Flux<Pojo> source = Flux.just(new Pojo("foofoo", "barbar"), new Pojo("foofoofoo", "barbarbar"));
+		testWrite(source, outputMessage, Pojo.class);
+
+		StepVerifier.create(outputMessage.getBody())
+				.consumeNextWith(stringConsumer("data: "))
+				.consumeNextWith(stringConsumer("""
+						{
+						data:   "foo" : "foofoo",
+						data:   "bar" : "barbar"
+						data: }"""))
+				.consumeNextWith(stringConsumer("\n\n"))
+				.consumeNextWith(stringConsumer("data: "))
+				.consumeNextWith(stringConsumer("""
+						{
+						data:   "foo" : "foofoofoo",
+						data:   "bar" : "barbarbar"
+						data: }"""))
+				.consumeNextWith(stringConsumer("\n\n"))
+				.expectComplete()
+				.verify();
+	}
+
+	@ParameterizedDataBufferAllocatingTest // SPR-16516, SPR-16539
+	void writePojoWithCustomEncoding(DataBufferFactory bufferFactory) {
+		super.bufferFactory = bufferFactory;
+
+		MockServerHttpResponse outputMessage = new MockServerHttpResponse(super.bufferFactory);
+		Flux<Pojo> source = Flux.just(new Pojo("foo\uD834\uDD1E", "bar\uD834\uDD1E"));
+		Charset charset = StandardCharsets.UTF_16LE;
+		MediaType mediaType = new MediaType("text", "event-stream", charset);
+		testWrite(source, mediaType, outputMessage, Pojo.class);
+
+		assertThat(outputMessage.getHeaders().getContentType()).isEqualTo(mediaType);
+		StepVerifier.create(outputMessage.getBody())
+				.consumeNextWith(stringConsumer("data: ", charset))
+				.consumeNextWith(stringConsumer("{\"foo\":\"foo\uD834\uDD1E\",\"bar\":\"bar\uD834\uDD1E\"}", charset))
+				.consumeNextWith(stringConsumer("\n\n", charset))
+				.expectComplete()
+				.verify();
+	}
+
+
+	private <T> void testWrite(Publisher<T> source, MockServerHttpResponse response, Class<T> clazz) {
+		testWrite(source, MediaType.TEXT_EVENT_STREAM, response, clazz);
+	}
+
+	private <T> void testWrite(
+			Publisher<T> source, MediaType mediaType, MockServerHttpResponse response, Class<T> clazz) {
+
+		Mono<Void> result =
+				this.messageWriter.write(source, forClass(clazz), mediaType, response, HINTS);
+
+		StepVerifier.create(result).verifyComplete();
 	}
 
 }

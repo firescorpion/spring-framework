@@ -1,41 +1,30 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.handler;
 
 import java.util.Collections;
 import java.util.Properties;
-import javax.servlet.http.HttpServletResponse;
 
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.mock.web.test.MockHttpServletResponse;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
 import org.springframework.web.util.WebUtils;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Seth Ladd
  * @author Juergen Hoeller
  * @author Arjen Poutsma
  */
-public class SimpleMappingExceptionResolverTests {
+class SimpleMappingExceptionResolverTests {
 
 	private SimpleMappingExceptionResolver exceptionResolver;
 	private MockHttpServletRequest request;
@@ -44,10 +33,10 @@ public class SimpleMappingExceptionResolverTests {
 	private Object handler2;
 	private Exception genericException;
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setUp() {
 		exceptionResolver = new SimpleMappingExceptionResolver();
-		handler1 = new String();
+		handler1 = "";
 		handler2 = new Object();
 		request = new MockHttpServletRequest();
 		response = new MockHttpServletResponse();
@@ -56,191 +45,191 @@ public class SimpleMappingExceptionResolverTests {
 	}
 
 	@Test
-	public void setOrder() {
+	void setOrder() {
 		exceptionResolver.setOrder(2);
-		assertEquals(2, exceptionResolver.getOrder());
+		assertThat(exceptionResolver.getOrder()).isEqualTo(2);
 	}
 
 	@Test
-	public void defaultErrorView() {
+	void defaultErrorView() {
 		exceptionResolver.setDefaultErrorView("default-view");
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals("default-view", mav.getViewName());
-		assertEquals(genericException, mav.getModel().get(SimpleMappingExceptionResolver.DEFAULT_EXCEPTION_ATTRIBUTE));
+		assertThat(mav.getViewName()).isEqualTo("default-view");
+		assertThat(mav.getModel().get(SimpleMappingExceptionResolver.DEFAULT_EXCEPTION_ATTRIBUTE)).isEqualTo(genericException);
 	}
 
 	@Test
-	public void defaultErrorViewDifferentHandler() {
+	void defaultErrorViewDifferentHandler() {
 		exceptionResolver.setDefaultErrorView("default-view");
 		exceptionResolver.setMappedHandlers(Collections.singleton(handler1));
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler2, genericException);
-		assertNull(mav);
+		assertThat(mav).isNull();
 	}
 
 	@Test
-	public void defaultErrorViewDifferentHandlerClass() {
+	void defaultErrorViewDifferentHandlerClass() {
 		exceptionResolver.setDefaultErrorView("default-view");
-		exceptionResolver.setMappedHandlerClasses(new Class[] {String.class});
+		exceptionResolver.setMappedHandlerClasses(String.class);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler2, genericException);
-		assertNull(mav);
+		assertThat(mav).isNull();
 	}
 
 	@Test
-	public void nullExceptionAttribute() {
+	void nullExceptionAttribute() {
 		exceptionResolver.setDefaultErrorView("default-view");
 		exceptionResolver.setExceptionAttribute(null);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals("default-view", mav.getViewName());
-		assertNull(mav.getModel().get(SimpleMappingExceptionResolver.DEFAULT_EXCEPTION_ATTRIBUTE));
+		assertThat(mav.getViewName()).isEqualTo("default-view");
+		assertThat(mav.getModel().get(SimpleMappingExceptionResolver.DEFAULT_EXCEPTION_ATTRIBUTE)).isNull();
 	}
 
 	@Test
-	public void nullExceptionMappings() {
+	void nullExceptionMappings() {
 		exceptionResolver.setExceptionMappings(null);
 		exceptionResolver.setDefaultErrorView("default-view");
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals("default-view", mav.getViewName());
+		assertThat(mav.getViewName()).isEqualTo("default-view");
 	}
 
 	@Test
-	public void noDefaultStatusCode() {
+	void noDefaultStatusCode() {
 		exceptionResolver.setDefaultErrorView("default-view");
 		exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+		assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
 	}
 
 	@Test
-	public void setDefaultStatusCode() {
+	void setDefaultStatusCode() {
 		exceptionResolver.setDefaultErrorView("default-view");
 		exceptionResolver.setDefaultStatusCode(HttpServletResponse.SC_BAD_REQUEST);
 		exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals(HttpServletResponse.SC_BAD_REQUEST, response.getStatus());
+		assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 	}
 
 	@Test
-	public void noDefaultStatusCodeInInclude() {
+	void noDefaultStatusCodeInInclude() {
 		exceptionResolver.setDefaultErrorView("default-view");
 		exceptionResolver.setDefaultStatusCode(HttpServletResponse.SC_BAD_REQUEST);
 		request.setAttribute(WebUtils.INCLUDE_REQUEST_URI_ATTRIBUTE, "some path");
 		exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+		assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
 	}
 
 	@Test
-	public void specificStatusCode() {
+	void specificStatusCode() {
 		exceptionResolver.setDefaultErrorView("default-view");
 		exceptionResolver.setDefaultStatusCode(HttpServletResponse.SC_BAD_REQUEST);
 		Properties statusCodes = new Properties();
 		statusCodes.setProperty("default-view", "406");
 		exceptionResolver.setStatusCodes(statusCodes);
 		exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals(HttpServletResponse.SC_NOT_ACCEPTABLE, response.getStatus());
+		assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_ACCEPTABLE);
 	}
 
 	@Test
-	public void simpleExceptionMapping() {
+	void simpleExceptionMapping() {
 		Properties props = new Properties();
 		props.setProperty("Exception", "error");
 		exceptionResolver.setWarnLogCategory("HANDLER_EXCEPTION");
 		exceptionResolver.setExceptionMappings(props);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals("error", mav.getViewName());
+		assertThat(mav.getViewName()).isEqualTo("error");
 	}
 
 	@Test
-	public void exactExceptionMappingWithHandlerSpecified() {
+	void exactExceptionMappingWithHandlerSpecified() {
 		Properties props = new Properties();
 		props.setProperty("java.lang.Exception", "error");
 		exceptionResolver.setMappedHandlers(Collections.singleton(handler1));
 		exceptionResolver.setExceptionMappings(props);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals("error", mav.getViewName());
+		assertThat(mav.getViewName()).isEqualTo("error");
 	}
 
 	@Test
-	public void exactExceptionMappingWithHandlerClassSpecified() {
+	void exactExceptionMappingWithHandlerClassSpecified() {
 		Properties props = new Properties();
 		props.setProperty("java.lang.Exception", "error");
-		exceptionResolver.setMappedHandlerClasses(new Class[] {String.class});
+		exceptionResolver.setMappedHandlerClasses(String.class);
 		exceptionResolver.setExceptionMappings(props);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals("error", mav.getViewName());
+		assertThat(mav.getViewName()).isEqualTo("error");
 	}
 
 	@Test
-	public void exactExceptionMappingWithHandlerInterfaceSpecified() {
+	void exactExceptionMappingWithHandlerInterfaceSpecified() {
 		Properties props = new Properties();
 		props.setProperty("java.lang.Exception", "error");
-		exceptionResolver.setMappedHandlerClasses(new Class[] {Comparable.class});
+		exceptionResolver.setMappedHandlerClasses(Comparable.class);
 		exceptionResolver.setExceptionMappings(props);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals("error", mav.getViewName());
+		assertThat(mav.getViewName()).isEqualTo("error");
 	}
 
 	@Test
-	public void simpleExceptionMappingWithHandlerSpecifiedButWrongHandler() {
+	void simpleExceptionMappingWithHandlerSpecifiedButWrongHandler() {
 		Properties props = new Properties();
 		props.setProperty("Exception", "error");
 		exceptionResolver.setMappedHandlers(Collections.singleton(handler1));
 		exceptionResolver.setExceptionMappings(props);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler2, genericException);
-		assertNull(mav);
+		assertThat(mav).isNull();
 	}
 
 	@Test
-	public void simpleExceptionMappingWithHandlerClassSpecifiedButWrongHandler() {
+	void simpleExceptionMappingWithHandlerClassSpecifiedButWrongHandler() {
 		Properties props = new Properties();
 		props.setProperty("Exception", "error");
-		exceptionResolver.setMappedHandlerClasses(new Class[] {String.class});
+		exceptionResolver.setMappedHandlerClasses(String.class);
 		exceptionResolver.setExceptionMappings(props);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler2, genericException);
-		assertNull(mav);
+		assertThat(mav).isNull();
 	}
 
 	@Test
-	public void simpleExceptionMappingWithExclusion() {
+	void simpleExceptionMappingWithExclusion() {
 		Properties props = new Properties();
 		props.setProperty("Exception", "error");
 		exceptionResolver.setExceptionMappings(props);
 		exceptionResolver.setExcludedExceptions(IllegalArgumentException.class);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, new IllegalArgumentException());
-		assertNull(mav);
+		assertThat(mav).isNull();
 	}
 
 	@Test
-	public void missingExceptionInMapping() {
+	void missingExceptionInMapping() {
 		Properties props = new Properties();
 		props.setProperty("SomeFooThrowable", "error");
 		exceptionResolver.setWarnLogCategory("HANDLER_EXCEPTION");
 		exceptionResolver.setExceptionMappings(props);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertNull(mav);
+		assertThat(mav).isNull();
 	}
 
 	@Test
-	public void twoMappings() {
+	void twoMappings() {
 		Properties props = new Properties();
 		props.setProperty("java.lang.Exception", "error");
 		props.setProperty("AnotherException", "another-error");
 		exceptionResolver.setMappedHandlers(Collections.singleton(handler1));
 		exceptionResolver.setExceptionMappings(props);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals("error", mav.getViewName());
+		assertThat(mav.getViewName()).isEqualTo("error");
 	}
 
 	@Test
-	public void twoMappingsOneShortOneLong() {
+	void twoMappingsOneShortOneLong() {
 		Properties props = new Properties();
 		props.setProperty("Exception", "error");
 		props.setProperty("AnotherException", "another-error");
 		exceptionResolver.setMappedHandlers(Collections.singleton(handler1));
 		exceptionResolver.setExceptionMappings(props);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, genericException);
-		assertEquals("error", mav.getViewName());
+		assertThat(mav.getViewName()).isEqualTo("error");
 	}
 
 	@Test
-	public void twoMappingsOneShortOneLongThrowOddException() {
+	void twoMappingsOneShortOneLongThrowOddException() {
 		Exception oddException = new SomeOddException();
 		Properties props = new Properties();
 		props.setProperty("Exception", "error");
@@ -248,11 +237,11 @@ public class SimpleMappingExceptionResolverTests {
 		exceptionResolver.setMappedHandlers(Collections.singleton(handler1));
 		exceptionResolver.setExceptionMappings(props);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, oddException);
-		assertEquals("another-error", mav.getViewName());
+		assertThat(mav.getViewName()).isEqualTo("another-error");
 	}
 
 	@Test
-	public void twoMappingsThrowOddExceptionUseLongExceptionMapping() {
+	void twoMappingsThrowOddExceptionUseLongExceptionMapping() {
 		Exception oddException = new SomeOddException();
 		Properties props = new Properties();
 		props.setProperty("java.lang.Exception", "error");
@@ -260,11 +249,11 @@ public class SimpleMappingExceptionResolverTests {
 		exceptionResolver.setMappedHandlers(Collections.singleton(handler1));
 		exceptionResolver.setExceptionMappings(props);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, oddException);
-		assertEquals("another-error", mav.getViewName());
+		assertThat(mav.getViewName()).isEqualTo("another-error");
 	}
 
 	@Test
-	public void threeMappings() {
+	void threeMappings() {
 		Exception oddException = new AnotherOddException();
 		Properties props = new Properties();
 		props.setProperty("java.lang.Exception", "error");
@@ -273,7 +262,7 @@ public class SimpleMappingExceptionResolverTests {
 		exceptionResolver.setMappedHandlers(Collections.singleton(handler1));
 		exceptionResolver.setExceptionMappings(props);
 		ModelAndView mav = exceptionResolver.resolveException(request, response, handler1, oddException);
-		assertEquals("another-some-error", mav.getViewName());
+		assertThat(mav.getViewName()).isEqualTo("another-some-error");
 	}
 
 

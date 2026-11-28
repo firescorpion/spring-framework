@@ -1,128 +1,118 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.expression;
 
 import java.lang.reflect.Method;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.ParameterNameDiscoverer;
 import org.springframework.util.ReflectionUtils;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.BOOLEAN;
 
 /**
- * Unit tests for {@link MethodBasedEvaluationContext}.
+ * Tests for {@link MethodBasedEvaluationContext}.
  *
  * @author Stephane Nicoll
  * @author Juergen Hoeller
  * @author Sergey Podgurskiy
  */
-public class MethodBasedEvaluationContextTests {
+class MethodBasedEvaluationContextTests {
 
 	private final ParameterNameDiscoverer paramDiscover = new DefaultParameterNameDiscoverer();
 
 
 	@Test
-	public void simpleArguments() {
+	void simpleArguments() {
 		Method method = ReflectionUtils.findMethod(SampleMethods.class, "hello", String.class, Boolean.class);
 		MethodBasedEvaluationContext context = createEvaluationContext(method, "test", true);
 
-		assertEquals("test", context.lookupVariable("a0"));
-		assertEquals("test", context.lookupVariable("p0"));
-		assertEquals("test", context.lookupVariable("foo"));
+		assertThat(context.lookupVariable("a0")).isEqualTo("test");
+		assertThat(context.lookupVariable("p0")).isEqualTo("test");
+		assertThat(context.lookupVariable("foo")).isEqualTo("test");
 
-		assertEquals(true, context.lookupVariable("a1"));
-		assertEquals(true, context.lookupVariable("p1"));
-		assertEquals(true, context.lookupVariable("flag"));
+		assertThat(context.lookupVariable("a1")).asInstanceOf(BOOLEAN).isTrue();
+		assertThat(context.lookupVariable("p1")).asInstanceOf(BOOLEAN).isTrue();
+		assertThat(context.lookupVariable("flag")).asInstanceOf(BOOLEAN).isTrue();
 
-		assertNull(context.lookupVariable("a2"));
-		assertNull(context.lookupVariable("p2"));
+		assertThat(context.lookupVariable("a2")).isNull();
+		assertThat(context.lookupVariable("p2")).isNull();
 	}
 
 	@Test
-	public void nullArgument() {
+	void nullArgument() {
 		Method method = ReflectionUtils.findMethod(SampleMethods.class, "hello", String.class, Boolean.class);
 		MethodBasedEvaluationContext context = createEvaluationContext(method, null, null);
 
-		assertNull(context.lookupVariable("a0"));
-		assertNull(context.lookupVariable("p0"));
-		assertNull(context.lookupVariable("foo"));
+		assertThat(context.lookupVariable("a0")).isNull();
+		assertThat(context.lookupVariable("p0")).isNull();
+		assertThat(context.lookupVariable("foo")).isNull();
 
-		assertNull(context.lookupVariable("a1"));
-		assertNull(context.lookupVariable("p1"));
-		assertNull(context.lookupVariable("flag"));
+		assertThat(context.lookupVariable("a1")).isNull();
+		assertThat(context.lookupVariable("p1")).isNull();
+		assertThat(context.lookupVariable("flag")).isNull();
 	}
 
 	@Test
-	public void varArgEmpty() {
+	void varArgEmpty() {
 		Method method = ReflectionUtils.findMethod(SampleMethods.class, "hello", Boolean.class, String[].class);
 		MethodBasedEvaluationContext context = createEvaluationContext(method, new Object[] {null});
 
-		assertNull(context.lookupVariable("a0"));
-		assertNull(context.lookupVariable("p0"));
-		assertNull(context.lookupVariable("flag"));
+		assertThat(context.lookupVariable("a0")).isNull();
+		assertThat(context.lookupVariable("p0")).isNull();
+		assertThat(context.lookupVariable("flag")).isNull();
 
-		assertNull(context.lookupVariable("a1"));
-		assertNull(context.lookupVariable("p1"));
-		assertNull(context.lookupVariable("vararg"));
+		assertThat(context.lookupVariable("a1")).isNull();
+		assertThat(context.lookupVariable("p1")).isNull();
+		assertThat(context.lookupVariable("vararg")).isNull();
 	}
 
 	@Test
-	public void varArgNull() {
+	void varArgNull() {
 		Method method = ReflectionUtils.findMethod(SampleMethods.class, "hello", Boolean.class, String[].class);
 		MethodBasedEvaluationContext context = createEvaluationContext(method, null, null);
 
-		assertNull(context.lookupVariable("a0"));
-		assertNull(context.lookupVariable("p0"));
-		assertNull(context.lookupVariable("flag"));
+		assertThat(context.lookupVariable("a0")).isNull();
+		assertThat(context.lookupVariable("p0")).isNull();
+		assertThat(context.lookupVariable("flag")).isNull();
 
-		assertNull(context.lookupVariable("a1"));
-		assertNull(context.lookupVariable("p1"));
-		assertNull(context.lookupVariable("vararg"));
+		assertThat(context.lookupVariable("a1")).isNull();
+		assertThat(context.lookupVariable("p1")).isNull();
+		assertThat(context.lookupVariable("vararg")).isNull();
 	}
 
 	@Test
-	public void varArgSingle() {
+	void varArgSingle() {
 		Method method = ReflectionUtils.findMethod(SampleMethods.class, "hello", Boolean.class, String[].class);
 		MethodBasedEvaluationContext context = createEvaluationContext(method, null, "hello");
 
-		assertNull(context.lookupVariable("a0"));
-		assertNull(context.lookupVariable("p0"));
-		assertNull(context.lookupVariable("flag"));
+		assertThat(context.lookupVariable("a0")).isNull();
+		assertThat(context.lookupVariable("p0")).isNull();
+		assertThat(context.lookupVariable("flag")).isNull();
 
-		assertEquals("hello", context.lookupVariable("a1"));
-		assertEquals("hello", context.lookupVariable("p1"));
-		assertEquals("hello", context.lookupVariable("vararg"));
+		assertThat(context.lookupVariable("a1")).isEqualTo("hello");
+		assertThat(context.lookupVariable("p1")).isEqualTo("hello");
+		assertThat(context.lookupVariable("vararg")).isEqualTo("hello");
 	}
 
 	@Test
-	public void varArgMultiple() {
+	void varArgMultiple() {
 		Method method = ReflectionUtils.findMethod(SampleMethods.class, "hello", Boolean.class, String[].class);
 		MethodBasedEvaluationContext context = createEvaluationContext(method, null, "hello", "hi");
 
-		assertNull(context.lookupVariable("a0"));
-		assertNull(context.lookupVariable("p0"));
-		assertNull(context.lookupVariable("flag"));
+		assertThat(context.lookupVariable("a0")).isNull();
+		assertThat(context.lookupVariable("p0")).isNull();
+		assertThat(context.lookupVariable("flag")).isNull();
 
-		assertArrayEquals(new Object[] {"hello", "hi"}, (Object[]) context.lookupVariable("a1"));
-		assertArrayEquals(new Object[] {"hello", "hi"}, (Object[]) context.lookupVariable("p1"));
-		assertArrayEquals(new Object[] {"hello", "hi"}, (Object[]) context.lookupVariable("vararg"));
+		assertThat(context.lookupVariable("a1")).isEqualTo(new Object[] {"hello", "hi"});
+		assertThat(context.lookupVariable("p1")).isEqualTo(new Object[] {"hello", "hi"});
+		assertThat(context.lookupVariable("vararg")).isEqualTo(new Object[] {"hello", "hi"});
 	}
 
 	private MethodBasedEvaluationContext createEvaluationContext(Method method, Object... args) {

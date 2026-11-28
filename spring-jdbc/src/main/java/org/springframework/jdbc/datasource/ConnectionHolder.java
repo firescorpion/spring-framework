@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.datasource;
@@ -20,13 +9,15 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.transaction.support.ResourceHolderSupport;
 import org.springframework.util.Assert;
 
 /**
- * Connection holder, wrapping a JDBC Connection.
+ * Resource holder wrapping a JDBC {@link Connection}.
  * {@link DataSourceTransactionManager} binds instances of this class
- * to the thread, for a specific DataSource.
+ * to the thread, for a specific {@link javax.sql.DataSource}.
  *
  * <p>Inherits rollback-only support for nested JDBC transactions
  * and reference count functionality from the base class.
@@ -40,16 +31,19 @@ import org.springframework.util.Assert;
  */
 public class ConnectionHolder extends ResourceHolderSupport {
 
+	/**
+	 * Prefix for savepoint names.
+	 */
 	public static final String SAVEPOINT_NAME_PREFIX = "SAVEPOINT_";
 
 
-	private ConnectionHandle connectionHandle;
+	private @Nullable ConnectionHandle connectionHandle;
 
-	private Connection currentConnection;
+	private @Nullable Connection currentConnection;
 
 	private boolean transactionActive = false;
 
-	private Boolean savepointsSupported;
+	private @Nullable Boolean savepointsSupported;
 
 	private int savepointCounter = 0;
 
@@ -92,7 +86,7 @@ public class ConnectionHolder extends ResourceHolderSupport {
 	/**
 	 * Return the ConnectionHandle held by this ConnectionHolder.
 	 */
-	public ConnectionHandle getConnectionHandle() {
+	public @Nullable ConnectionHandle getConnectionHandle() {
 		return this.connectionHandle;
 	}
 
@@ -125,9 +119,11 @@ public class ConnectionHolder extends ResourceHolderSupport {
 	 * <p>Used for releasing the Connection on suspend (with a {@code null}
 	 * argument) and setting a fresh Connection on resume.
 	 */
-	protected void setConnection(Connection connection) {
+	protected void setConnection(@Nullable Connection connection) {
 		if (this.currentConnection != null) {
-			this.connectionHandle.releaseConnection(this.currentConnection);
+			if (this.connectionHandle != null) {
+				this.connectionHandle.releaseConnection(this.currentConnection);
+			}
 			this.currentConnection = null;
 		}
 		if (connection != null) {
@@ -147,7 +143,7 @@ public class ConnectionHolder extends ResourceHolderSupport {
 	 * @see #released()
 	 */
 	public Connection getConnection() {
-		Assert.notNull(this.connectionHandle, "Active Connection is required");
+		Assert.state(this.connectionHandle != null, "Active Connection is required");
 		if (this.currentConnection == null) {
 			this.currentConnection = this.connectionHandle.getConnection();
 		}
@@ -155,7 +151,7 @@ public class ConnectionHolder extends ResourceHolderSupport {
 	}
 
 	/**
-	 * Return whether JDBC 3.0 Savepoints are supported.
+	 * Return whether JDBC Savepoints are supported.
 	 * Caches the flag for the lifetime of this ConnectionHolder.
 	 * @throws SQLException if thrown by the JDBC driver
 	 */
@@ -167,7 +163,7 @@ public class ConnectionHolder extends ResourceHolderSupport {
 	}
 
 	/**
-	 * Create a new JDBC 3.0 Savepoint for the current Connection,
+	 * Create a new JDBC Savepoint for the current Connection,
 	 * using generated savepoint names that are unique for the Connection.
 	 * @return the new Savepoint
 	 * @throws SQLException if thrown by the JDBC driver
@@ -188,7 +184,9 @@ public class ConnectionHolder extends ResourceHolderSupport {
 	public void released() {
 		super.released();
 		if (!isOpen() && this.currentConnection != null) {
-			this.connectionHandle.releaseConnection(this.currentConnection);
+			if (this.connectionHandle != null) {
+				this.connectionHandle.releaseConnection(this.currentConnection);
+			}
 			this.currentConnection = null;
 		}
 	}

@@ -1,34 +1,29 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.object;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.stream.Stream;
+
 import javax.sql.DataSource;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.support.DataAccessUtils;
+import org.springframework.jdbc.core.PreparedStatementCreator;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterUtils;
 import org.springframework.jdbc.core.namedparam.ParsedSql;
 
 /**
- * Reusable operation object representing a SQL query.
+ * Reusable operation object representing an SQL query.
  *
  * <p>Subclasses must implement the {@link #newRowMapper} method to provide
  * an object that can extract the results of iterating over the
@@ -49,13 +44,11 @@ import org.springframework.jdbc.core.namedparam.ParsedSql;
  * @author Rod Johnson
  * @author Juergen Hoeller
  * @author Thomas Risberg
+ * @author Yanming Zhou
+ * @param <T> the result type
  * @see SqlUpdate
  */
-public abstract class SqlQuery<T> extends SqlOperation {
-
-	/** The number of rows to expect; if 0, unknown. */
-	private int rowsExpected = 0;
-
+public abstract class SqlQuery<T extends @Nullable Object> extends SqlOperation {
 
 	/**
 	 * Constructor to allow use as a JavaBean.
@@ -78,37 +71,38 @@ public abstract class SqlQuery<T> extends SqlOperation {
 
 
 	/**
-	 * Set the number of rows expected.
-	 * <p>This can be used to ensure efficient storage of results. The
-	 * default behavior is not to expect any specific number of rows.
-	 */
-	public void setRowsExpected(int rowsExpected) {
-		this.rowsExpected = rowsExpected;
-	}
-
-	/**
-	 * Get the number of rows expected.
-	 */
-	public int getRowsExpected() {
-		return this.rowsExpected;
-	}
-
-
-	/**
 	 * Central execution method. All un-named parameter execution goes through this method.
 	 * @param params parameters, similar to JDO query parameters.
 	 * Primitive parameters must be represented by their Object wrapper type.
 	 * The ordering of parameters is significant.
-	 * @param context contextual information passed to the {@code mapRow}
+	 * @param context the contextual information passed to the {@code mapRow}
 	 * callback method. The JDBC operation itself doesn't rely on this parameter,
 	 * but it can be useful for creating the objects of the result list.
 	 * @return a List of objects, one per row of the ResultSet. Normally all these
 	 * will be of the same class, although it is possible to use different types.
 	 */
-	public List<T> execute(Object[] params, Map<?, ?> context) throws DataAccessException {
+	public List<T> execute(Object @Nullable [] params, @Nullable Map<?, ?> context) throws DataAccessException {
 		validateParameters(params);
 		RowMapper<T> rowMapper = newRowMapper(params, context);
 		return getJdbcTemplate().query(newPreparedStatementCreator(params), rowMapper);
+	}
+
+	/**
+	 * Central stream method. All un-named parameter execution goes through this method.
+	 * @param params parameters, similar to JDO query parameters.
+	 * Primitive parameters must be represented by their Object wrapper type.
+	 * The ordering of parameters is significant.
+	 * @param context the contextual information passed to the {@code mapRow}
+	 * callback method. The JDBC operation itself doesn't rely on this parameter,
+	 * but it can be useful for creating the objects of the result list.
+	 * @return a result Stream of objects, one per row of the ResultSet. Normally all these
+	 * will be of the same class, although it is possible to use different types.
+	 * @since 7.0
+	 */
+	public Stream<T> stream(Object @Nullable [] params, @Nullable Map<?, ?> context) throws DataAccessException {
+		validateParameters(params);
+		RowMapper<T> rowMapper = newRowMapper(params, context);
+		return getJdbcTemplate().queryForStream(newPreparedStatementCreator(params), rowMapper);
 	}
 
 	/**
@@ -122,6 +116,17 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	}
 
 	/**
+	 * Convenient method to stream without context.
+	 * @param params parameters for the query. Primitive parameters must
+	 * be represented by their Object wrapper type. The ordering of parameters is
+	 * significant.
+	 * @since 7.0
+	 */
+	public Stream<T> stream(Object... params) throws DataAccessException {
+		return stream(params, null);
+	}
+
+	/**
 	 * Convenient method to execute without parameters.
 	 * @param context the contextual information for object creation
 	 */
@@ -130,10 +135,27 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	}
 
 	/**
+	 * Convenient method to stream without parameters.
+	 * @param context the contextual information for object creation
+	 * @since 7.0
+	 */
+	public Stream<T> stream(Map<?, ?> context) throws DataAccessException {
+		return stream(null, context);
+	}
+
+	/**
 	 * Convenient method to execute without parameters nor context.
 	 */
 	public List<T> execute() throws DataAccessException {
-		return execute((Object[]) null);
+		return execute((Object[]) null, null);
+	}
+
+	/**
+	 * Convenient method to stream without parameters nor context.
+	 * @since 7.0
+	 */
+	public Stream<T> stream() throws DataAccessException {
+		return stream(null, null);
 	}
 
 	/**
@@ -141,7 +163,7 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	 * @param p1 single int parameter
 	 * @param context the contextual information for object creation
 	 */
-	public List<T> execute(int p1, Map<?, ?> context) throws DataAccessException {
+	public List<T> execute(int p1, @Nullable Map<?, ?> context) throws DataAccessException {
 		return execute(new Object[] {p1}, context);
 	}
 
@@ -159,7 +181,7 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	 * @param p2 second int parameter
 	 * @param context the contextual information for object creation
 	 */
-	public List<T> execute(int p1, int p2, Map<?, ?> context) throws DataAccessException {
+	public List<T> execute(int p1, int p2, @Nullable Map<?, ?> context) throws DataAccessException {
 		return execute(new Object[] {p1, p2}, context);
 	}
 
@@ -177,7 +199,7 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	 * @param p1 single long parameter
 	 * @param context the contextual information for object creation
 	 */
-	public List<T> execute(long p1, Map<?, ?> context) throws DataAccessException {
+	public List<T> execute(long p1, @Nullable Map<?, ?> context) throws DataAccessException {
 		return execute(new Object[] {p1}, context);
 	}
 
@@ -194,7 +216,7 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	 * @param p1 single String parameter
 	 * @param context the contextual information for object creation
 	 */
-	public List<T> execute(String p1, Map<?, ?> context) throws DataAccessException {
+	public List<T> execute(String p1, @Nullable Map<?, ?> context) throws DataAccessException {
 		return execute(new Object[] {p1}, context);
 	}
 
@@ -212,20 +234,31 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	 * the SqlParameters. Primitive parameters must be represented by their Object wrapper
 	 * type. The ordering of parameters is not significant since they are supplied in a
 	 * SqlParameterMap which is an implementation of the Map interface.
-	 * @param context contextual information passed to the {@code mapRow}
+	 * @param context the contextual information passed to the {@code mapRow}
 	 * callback method. The JDBC operation itself doesn't rely on this parameter,
 	 * but it can be useful for creating the objects of the result list.
 	 * @return a List of objects, one per row of the ResultSet. Normally all these
 	 * will be of the same class, although it is possible to use different types.
 	 */
-	public List<T> executeByNamedParam(Map<String, ?> paramMap, Map<?, ?> context) throws DataAccessException {
-		validateNamedParameters(paramMap);
-		ParsedSql parsedSql = getParsedSql();
-		MapSqlParameterSource paramSource = new MapSqlParameterSource(paramMap);
-		String sqlToUse = NamedParameterUtils.substituteNamedParameters(parsedSql, paramSource);
-		Object[] params = NamedParameterUtils.buildValueArray(parsedSql, paramSource, getDeclaredParameters());
-		RowMapper<T> rowMapper = newRowMapper(params, context);
- 		return getJdbcTemplate().query(newPreparedStatementCreator(sqlToUse, params), rowMapper);
+	public List<T> executeByNamedParam(Map<String, ?> paramMap, @Nullable Map<?, ?> context) throws DataAccessException {
+		return queryByNamedParam(paramMap, context, getJdbcTemplate()::query);
+	}
+
+	/**
+	 * Central stream method. All named parameter execution goes through this method.
+	 * @param paramMap parameters associated with the name specified while declaring
+	 * the SqlParameters. Primitive parameters must be represented by their Object wrapper
+	 * type. The ordering of parameters is not significant since they are supplied in a
+	 * SqlParameterMap which is an implementation of the Map interface.
+	 * @param context the contextual information passed to the {@code mapRow}
+	 * callback method. The JDBC operation itself doesn't rely on this parameter,
+	 * but it can be useful for creating the objects of the result list.
+	 * @return a Stream of objects, one per row of the ResultSet. Normally all these
+	 * will be of the same class, although it is possible to use different types.
+	 * @since 7.0
+	 */
+	public Stream<T> streamByNamedParam(Map<String, ?> paramMap, @Nullable Map<?, ?> context) throws DataAccessException {
+		return queryByNamedParam(paramMap, context, getJdbcTemplate()::queryForStream);
 	}
 
 	/**
@@ -234,8 +267,29 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	 * the SqlParameters. Primitive parameters must be represented by their Object wrapper
 	 * type. The ordering of parameters is not significant.
 	 */
-	public List<T> executeByNamedParam(Map<String, ?> paramMap) throws DataAccessException {
+	public List<T> executeByNamedParam(Map<String, ? extends @Nullable Object> paramMap) throws DataAccessException {
 		return executeByNamedParam(paramMap, null);
+	}
+
+	/**
+	 * Convenient method to stream without context.
+	 * @param paramMap parameters associated with the name specified while declaring
+	 * the SqlParameters. Primitive parameters must be represented by their Object wrapper
+	 * type. The ordering of parameters is not significant.
+	 * @since 7.0
+	 */
+	public Stream<T> streamByNamedParam(Map<String, ? extends @Nullable Object> paramMap) throws DataAccessException {
+		return streamByNamedParam(paramMap, null);
+	}
+
+	private <R> R queryByNamedParam(Map<String, ?> paramMap, @Nullable Map<?, ?> context, BiFunction<PreparedStatementCreator, RowMapper<T>, R> queryFunction) {
+		validateNamedParameters(paramMap);
+		ParsedSql parsedSql = getParsedSql();
+		MapSqlParameterSource paramSource = new MapSqlParameterSource(paramMap);
+		String sqlToUse = NamedParameterUtils.substituteNamedParameters(parsedSql, paramSource);
+		@Nullable Object[] params = NamedParameterUtils.buildValueArray(parsedSql, paramSource, getDeclaredParameters());
+		RowMapper<T> rowMapper = newRowMapper(params, context);
+		return queryFunction.apply(newPreparedStatementCreator(sqlToUse, params), rowMapper);
 	}
 
 
@@ -247,7 +301,7 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	 * choose to treat this as an error and throw an exception.
 	 * @see org.springframework.dao.support.DataAccessUtils#singleResult
 	 */
-	public T findObject(Object[] params, Map<?, ?> context) throws DataAccessException {
+	public @Nullable T findObject(Object @Nullable [] params, @Nullable Map<?, ?> context) throws DataAccessException {
 		List<T> results = execute(params, context);
 		return DataAccessUtils.singleResult(results);
 	}
@@ -255,7 +309,7 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	/**
 	 * Convenient method to find a single object without context.
 	 */
-	public T findObject(Object... params) throws DataAccessException {
+	public @Nullable T findObject(Object... params) throws DataAccessException {
 		return findObject(params, null);
 	}
 
@@ -263,14 +317,14 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	 * Convenient method to find a single object given a single int parameter
 	 * and a context.
 	 */
-	public T findObject(int p1, Map<?, ?> context) throws DataAccessException {
+	public @Nullable T findObject(int p1, @Nullable Map<?, ?> context) throws DataAccessException {
 		return findObject(new Object[] {p1}, context);
 	}
 
 	/**
 	 * Convenient method to find a single object given a single int parameter.
 	 */
-	public T findObject(int p1) throws DataAccessException {
+	public @Nullable T findObject(int p1) throws DataAccessException {
 		return findObject(p1, null);
 	}
 
@@ -278,14 +332,14 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	 * Convenient method to find a single object given two int parameters
 	 * and a context.
 	 */
-	public T findObject(int p1, int p2, Map<?, ?> context) throws DataAccessException {
+	public @Nullable T findObject(int p1, int p2, @Nullable Map<?, ?> context) throws DataAccessException {
 		return findObject(new Object[] {p1, p2}, context);
 	}
 
 	/**
 	 * Convenient method to find a single object given two int parameters.
 	 */
-	public T findObject(int p1, int p2) throws DataAccessException {
+	public @Nullable T findObject(int p1, int p2) throws DataAccessException {
 		return findObject(p1, p2, null);
 	}
 
@@ -293,14 +347,14 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	 * Convenient method to find a single object given a single long parameter
 	 * and a context.
 	 */
-	public T findObject(long p1, Map<?, ?> context) throws DataAccessException {
+	public @Nullable T findObject(long p1, @Nullable Map<?, ?> context) throws DataAccessException {
 		return findObject(new Object[] {p1}, context);
 	}
 
 	/**
 	 * Convenient method to find a single object given a single long parameter.
 	 */
-	public T findObject(long p1) throws DataAccessException {
+	public @Nullable T findObject(long p1) throws DataAccessException {
 		return findObject(p1, null);
 	}
 
@@ -308,55 +362,55 @@ public abstract class SqlQuery<T> extends SqlOperation {
 	 * Convenient method to find a single object given a single String parameter
 	 * and a context.
 	 */
-	public T findObject(String p1, Map<?, ?> context) throws DataAccessException {
+	public @Nullable T findObject(String p1, @Nullable Map<?, ?> context) throws DataAccessException {
 		return findObject(new Object[] {p1}, context);
 	}
 
 	/**
 	 * Convenient method to find a single object given a single String parameter.
 	 */
-	public T findObject(String p1) throws DataAccessException {
+	public @Nullable T findObject(String p1) throws DataAccessException {
 		return findObject(p1, null);
 	}
 
 	/**
 	 * Generic object finder method for named parameters.
-	 * @param paramMap Map of parameter name to parameter object,
+	 * @param paramMap a Map of parameter name to parameter object,
 	 * matching named parameters specified in the SQL statement.
 	 * Ordering is not significant.
-	 * @param context contextual information passed to the {@code mapRow}
+	 * @param context the contextual information passed to the {@code mapRow}
 	 * callback method. The JDBC operation itself doesn't rely on this parameter,
 	 * but it can be useful for creating the objects of the result list.
 	 * @return a List of objects, one per row of the ResultSet. Normally all these
 	 * will be of the same class, although it is possible to use different types.
 	 */
-	public T findObjectByNamedParam(Map<String, ?> paramMap, Map<?, ?> context) throws DataAccessException {
+	public @Nullable T findObjectByNamedParam(Map<String, ?> paramMap, @Nullable Map<?, ?> context) throws DataAccessException {
 		List<T> results = executeByNamedParam(paramMap, context);
 		return DataAccessUtils.singleResult(results);
 	}
 
 	/**
 	 * Convenient method to execute without context.
-	 * @param paramMap Map of parameter name to parameter object,
+	 * @param paramMap a Map of parameter name to parameter object,
 	 * matching named parameters specified in the SQL statement.
 	 * Ordering is not significant.
 	 */
-	public T findObjectByNamedParam(Map<String, ?> paramMap) throws DataAccessException {
+	public @Nullable T findObjectByNamedParam(Map<String, ?> paramMap) throws DataAccessException {
 		return findObjectByNamedParam(paramMap, null);
 	}
 
 
 	/**
 	 * Subclasses must implement this method to extract an object per row, to be
-	 * returned by the <cod>execute</code> method as an aggregated {@link List}.
+	 * returned by the {@code execute} method as an aggregated {@link List}.
 	 * @param parameters the parameters to the {@code execute()} method,
 	 * in case subclass is interested; may be {@code null} if there
 	 * were no parameters.
-	 * @param context contextual information passed to the {@code mapRow}
+	 * @param context the contextual information passed to the {@code mapRow}
 	 * callback method. The JDBC operation itself doesn't rely on this parameter,
 	 * but it can be useful for creating the objects of the result list.
 	 * @see #execute
 	 */
-	protected abstract RowMapper<T> newRowMapper(Object[] parameters, Map<?, ?> context);
+	protected abstract RowMapper<T> newRowMapper(@Nullable Object @Nullable [] parameters, @Nullable Map<?, ?> context);
 
 }

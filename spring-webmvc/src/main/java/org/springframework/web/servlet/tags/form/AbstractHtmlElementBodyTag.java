@@ -1,30 +1,22 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.tags.form;
 
 import java.io.IOException;
-import javax.servlet.jsp.JspException;
-import javax.servlet.jsp.tagext.BodyContent;
-import javax.servlet.jsp.tagext.BodyTag;
 
+import jakarta.servlet.jsp.JspException;
+import jakarta.servlet.jsp.tagext.BodyContent;
+import jakarta.servlet.jsp.tagext.BodyTag;
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 /**
- * Convenient super class for many html tags that render content using the databinding
+ * Convenient superclass for many html tags that render content using the databinding
  * features of the {@link AbstractHtmlElementTag AbstractHtmlElementTag}. The only thing
  * sub-tags need to do is override {@link #renderDefaultContent(TagWriter)}.
  *
@@ -35,9 +27,9 @@ import org.springframework.util.StringUtils;
 @SuppressWarnings("serial")
 public abstract class AbstractHtmlElementBodyTag extends AbstractHtmlElementTag implements BodyTag {
 
-	private BodyContent bodyContent;
+	private @Nullable BodyContent bodyContent;
 
-	private TagWriter tagWriter;
+	private @Nullable TagWriter tagWriter;
 
 
 	@Override
@@ -57,11 +49,12 @@ public abstract class AbstractHtmlElementBodyTag extends AbstractHtmlElementTag 
 	 * If {@link #shouldRender rendering}, flush any buffered
 	 * {@link BodyContent} or, if no {@link BodyContent} is supplied,
 	 * {@link #renderDefaultContent render the default content}.
-	 * @return Tag#EVAL_PAGE
+	 * @return a {@link jakarta.servlet.jsp.tagext.Tag#EVAL_PAGE} result
 	 */
 	@Override
 	public int doEndTag() throws JspException {
 		if (shouldRender()) {
+			Assert.state(this.tagWriter != null, "No TagWriter set");
 			if (this.bodyContent != null && StringUtils.hasText(this.bodyContent.getString())) {
 				renderFromBodyContent(this.bodyContent, this.tagWriter);
 			}
@@ -79,7 +72,7 @@ public abstract class AbstractHtmlElementBodyTag extends AbstractHtmlElementTag 
 	 * override this to add additional content to the output.
 	 */
 	protected void renderFromBodyContent(BodyContent bodyContent, TagWriter tagWriter) throws JspException {
-		flushBufferedBodyContent(this.bodyContent);
+		flushBufferedBodyContent(bodyContent);
 	}
 
 	/**
@@ -116,21 +109,21 @@ public abstract class AbstractHtmlElementBodyTag extends AbstractHtmlElementTag 
 
 	/**
 	 * Called during {@link #writeTagContent} allowing subclasses to add any attributes to the
-	 * {@link javax.servlet.jsp.PageContext} as needed.
+	 * {@link jakarta.servlet.jsp.PageContext} as needed.
 	 */
 	protected void exposeAttributes() throws JspException {
 	}
 
 	/**
 	 * Called by {@link #doFinally} allowing subclasses to remove any attributes from the
-	 * {@link javax.servlet.jsp.PageContext} as needed.
+	 * {@link jakarta.servlet.jsp.PageContext} as needed.
 	 */
 	protected void removeAttributes() {
 	}
 
 	/**
-	 * The user customised the output of the error messages - flush the
-	 * buffered content into the main {@link javax.servlet.jsp.JspWriter}.
+	 * The user customized the output of the error messages - flush the
+	 * buffered content into the main {@link jakarta.servlet.jsp.JspWriter}.
 	 */
 	protected void flushBufferedBodyContent(BodyContent bodyContent) throws JspException {
 		try {

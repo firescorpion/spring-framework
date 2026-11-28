@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.support.lob;
@@ -20,6 +9,8 @@ import java.io.InputStream;
 import java.io.Reader;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * Abstraction for handling large binary fields and large text fields in
@@ -35,7 +26,7 @@ import java.sql.SQLException;
  * which by default delegates to JDBC's direct accessor methods, avoiding the
  * {@code java.sql.Blob} and {@code java.sql.Clob} API completely.
  * {@link DefaultLobHandler} can also be configured to access LOBs using
- * {@code PreparedStatement.setBlob/setClob} (e.g. for PostgreSQL), through
+ * {@code PreparedStatement.setBlob/setClob} (for example, for PostgreSQL), through
  * setting the {@link DefaultLobHandler#setWrapAsLob "wrapAsLob"} property.
  *
  * <p>Of course, you need to declare different field types for each database.
@@ -70,7 +61,10 @@ import java.sql.SQLException;
  * @see java.sql.ResultSet#getString
  * @see java.sql.ResultSet#getAsciiStream
  * @see java.sql.ResultSet#getCharacterStream
+ * @deprecated as of 6.2, in favor of {@link org.springframework.jdbc.core.support.SqlBinaryValue}
+ * and {@link org.springframework.jdbc.core.support.SqlCharacterValue}
  */
+@Deprecated(since = "6.2")
 public interface LobHandler {
 
 	/**
@@ -83,7 +77,7 @@ public interface LobHandler {
 	 * @throws SQLException if thrown by JDBC methods
 	 * @see java.sql.ResultSet#getBytes
 	 */
-	byte[] getBlobAsBytes(ResultSet rs, String columnName) throws SQLException;
+	byte @Nullable [] getBlobAsBytes(ResultSet rs, String columnName) throws SQLException;
 
 	/**
 	 * Retrieve the given column as bytes from the given ResultSet.
@@ -95,7 +89,7 @@ public interface LobHandler {
 	 * @throws SQLException if thrown by JDBC methods
 	 * @see java.sql.ResultSet#getBytes
 	 */
-	byte[] getBlobAsBytes(ResultSet rs, int columnIndex) throws SQLException;
+	byte @Nullable [] getBlobAsBytes(ResultSet rs, int columnIndex) throws SQLException;
 
 	/**
 	 * Retrieve the given column as binary stream from the given ResultSet.
@@ -107,7 +101,7 @@ public interface LobHandler {
 	 * @throws SQLException if thrown by JDBC methods
 	 * @see java.sql.ResultSet#getBinaryStream
 	 */
-	InputStream getBlobAsBinaryStream(ResultSet rs, String columnName) throws SQLException;
+	@Nullable InputStream getBlobAsBinaryStream(ResultSet rs, String columnName) throws SQLException;
 
 	/**
 	 * Retrieve the given column as binary stream from the given ResultSet.
@@ -119,7 +113,7 @@ public interface LobHandler {
 	 * @throws SQLException if thrown by JDBC methods
 	 * @see java.sql.ResultSet#getBinaryStream
 	 */
-	InputStream getBlobAsBinaryStream(ResultSet rs, int columnIndex) throws SQLException;
+	@Nullable InputStream getBlobAsBinaryStream(ResultSet rs, int columnIndex) throws SQLException;
 
 	/**
 	 * Retrieve the given column as String from the given ResultSet.
@@ -131,7 +125,7 @@ public interface LobHandler {
 	 * @throws SQLException if thrown by JDBC methods
 	 * @see java.sql.ResultSet#getString
 	 */
-	String getClobAsString(ResultSet rs, String columnName) throws SQLException;
+	@Nullable String getClobAsString(ResultSet rs, String columnName) throws SQLException;
 
 	/**
 	 * Retrieve the given column as String from the given ResultSet.
@@ -143,7 +137,7 @@ public interface LobHandler {
 	 * @throws SQLException if thrown by JDBC methods
 	 * @see java.sql.ResultSet#getString
 	 */
-	String getClobAsString(ResultSet rs, int columnIndex) throws SQLException;
+	@Nullable String getClobAsString(ResultSet rs, int columnIndex) throws SQLException;
 
 	/**
 	 * Retrieve the given column as ASCII stream from the given ResultSet.
@@ -155,7 +149,7 @@ public interface LobHandler {
 	 * @throws SQLException if thrown by JDBC methods
 	 * @see java.sql.ResultSet#getAsciiStream
 	 */
-	InputStream getClobAsAsciiStream(ResultSet rs, String columnName) throws SQLException;
+	@Nullable InputStream getClobAsAsciiStream(ResultSet rs, String columnName) throws SQLException;
 
 	/**
 	 * Retrieve the given column as ASCII stream from the given ResultSet.
@@ -167,7 +161,7 @@ public interface LobHandler {
 	 * @throws SQLException if thrown by JDBC methods
 	 * @see java.sql.ResultSet#getAsciiStream
 	 */
-	InputStream getClobAsAsciiStream(ResultSet rs, int columnIndex) throws SQLException;
+	@Nullable InputStream getClobAsAsciiStream(ResultSet rs, int columnIndex) throws SQLException;
 
 	/**
 	 * Retrieve the given column as character stream from the given ResultSet.

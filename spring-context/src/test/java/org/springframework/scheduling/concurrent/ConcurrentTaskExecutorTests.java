@@ -1,50 +1,108 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.scheduling.concurrent;
 
-import org.junit.Test;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.NoOpRunnable;
+import org.springframework.core.task.TaskDecorator;
+import org.springframework.util.Assert;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
  * @author Rick Evans
+ * @author Juergen Hoeller
  */
-public class ConcurrentTaskExecutorTests {
+class ConcurrentTaskExecutorTests extends AbstractSchedulingTaskExecutorTests {
+
+	private final ThreadPoolExecutor concurrentExecutor =
+			new ThreadPoolExecutor(1, 1, 60, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+
+
+	@Override
+	protected AsyncTaskExecutor buildExecutor() {
+		concurrentExecutor.setThreadFactory(new CustomizableThreadFactory(this.threadNamePrefix));
+		return new ConcurrentTaskExecutor(concurrentExecutor);
+	}
+
+	@AfterEach
+	@Override
+	void shutdownExecutor() {
+		for (Runnable task : concurrentExecutor.shutdownNow()) {
+			if (task instanceof Future) {
+				((Future<?>) task).cancel(true);
+			}
+		}
+	}
+
 
 	@Test
-	public void zeroArgCtorResultsInDefaultTaskExecutorBeingUsed() throws Exception {
+	void zeroArgCtorResultsInDefaultTaskExecutorBeingUsed() {
+		@SuppressWarnings("deprecation")
 		ConcurrentTaskExecutor executor = new ConcurrentTaskExecutor();
-		// must not throw a NullPointerException
-		executor.execute(new NoOpRunnable());
+		assertThatCode(() -> executor.execute(new NoOpRunnable())).doesNotThrowAnyException();
 	}
 
 	@Test
-	public void passingNullExecutorToCtorResultsInDefaultTaskExecutorBeingUsed() throws Exception {
+	void passingNullExecutorToCtorResultsInDefaultTaskExecutorBeingUsed() {
 		ConcurrentTaskExecutor executor = new ConcurrentTaskExecutor(null);
-		// must not throw a NullPointerException
-		executor.execute(new NoOpRunnable());
+		assertThatCode(() -> executor.execute(new NoOpRunnable())).hasMessage("Executor not configured");
 	}
 
 	@Test
-	public void passingNullExecutorToSetterResultsInDefaultTaskExecutorBeingUsed() throws Exception {
+	void earlySetConcurrentExecutorCallRespectsConfiguredTaskDecorator() {
+		@SuppressWarnings("deprecation")
 		ConcurrentTaskExecutor executor = new ConcurrentTaskExecutor();
-		executor.setConcurrentExecutor(null);
-		// must not throw a NullPointerException
-		executor.execute(new NoOpRunnable());
+		executor.setConcurrentExecutor(new DecoratedExecutor());
+		executor.setTaskDecorator(new RunnableDecorator());
+		assertThatCode(() -> executor.execute(new NoOpRunnable())).doesNotThrowAnyException();
+	}
+
+	@Test
+	void lateSetConcurrentExecutorCallRespectsConfiguredTaskDecorator() {
+		@SuppressWarnings("deprecation")
+		ConcurrentTaskExecutor executor = new ConcurrentTaskExecutor();
+		executor.setTaskDecorator(new RunnableDecorator());
+		executor.setConcurrentExecutor(new DecoratedExecutor());
+		assertThatCode(() -> executor.execute(new NoOpRunnable())).doesNotThrowAnyException();
+	}
+
+
+	private static class DecoratedRunnable implements Runnable {
+
+		@Override
+		public void run() {
+		}
+	}
+
+
+	private static class RunnableDecorator implements TaskDecorator {
+
+		@Override
+		public Runnable decorate(Runnable runnable) {
+			return new DecoratedRunnable();
+		}
+	}
+
+
+	private static class DecoratedExecutor implements Executor {
+
+		@Override
+		public void execute(Runnable command) {
+			Assert.state(command instanceof DecoratedRunnable, "TaskDecorator not applied");
+		}
 	}
 
 }

@@ -1,81 +1,79 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.transaction;
 
-import javax.transaction.HeuristicMixedException;
-import javax.transaction.HeuristicRollbackException;
-import javax.transaction.NotSupportedException;
-import javax.transaction.RollbackException;
-import javax.transaction.Status;
-import javax.transaction.SystemException;
-import javax.transaction.Transaction;
-import javax.transaction.TransactionManager;
-import javax.transaction.UserTransaction;
-
-import org.junit.After;
-import org.junit.Test;
+import jakarta.transaction.HeuristicMixedException;
+import jakarta.transaction.HeuristicRollbackException;
+import jakarta.transaction.NotSupportedException;
+import jakarta.transaction.RollbackException;
+import jakarta.transaction.Status;
+import jakarta.transaction.SystemException;
+import jakarta.transaction.Transaction;
+import jakarta.transaction.TransactionManager;
+import jakarta.transaction.UserTransaction;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.tests.transaction.MockJtaTransaction;
 import org.springframework.transaction.jta.JtaTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
-import org.springframework.transaction.support.TransactionCallbackWithoutResult;
 import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationAdapter;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.testfixture.TestTransactionExecutionListener;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * @author Juergen Hoeller
  * @since 12.05.2003
  */
-public class JtaTransactionManagerTests {
+class JtaTransactionManagerTests {
 
 	@Test
-	public void jtaTransactionManagerWithCommit() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithCommit() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION, Status.STATUS_ACTIVE, Status.STATUS_ACTIVE);
 
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
+		final TransactionSynchronization synch = mock();
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setName("txName");
 
-		assertEquals(JtaTransactionManager.SYNCHRONIZATION_ALWAYS, ptm.getTransactionSynchronization());
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		assertNull(TransactionSynchronizationManager.getCurrentTransactionName());
-		assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				// something transactional
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				TransactionSynchronizationManager.registerSynchronization(synch);
-				assertEquals("txName", TransactionSynchronizationManager.getCurrentTransactionName());
-				assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
-			}
+		assertThat(ptm.getTransactionSynchronization()).isEqualTo(JtaTransactionManager.SYNCHRONIZATION_ALWAYS);
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThat(TransactionSynchronizationManager.getCurrentTransactionName()).isNull();
+		assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
+		tt.executeWithoutResult(status -> {
+			// something transactional
+			assertThat(status.getTransactionName()).isEqualTo("txName");
+			assertThat(status.hasTransaction()).isTrue();
+			assertThat(status.isNewTransaction()).isTrue();
+			assertThat(status.isNested()).isFalse();
+			assertThat(status.isReadOnly()).isFalse();
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			TransactionSynchronizationManager.registerSynchronization(synch);
+			assertThat(TransactionSynchronizationManager.getCurrentTransactionName()).isEqualTo("txName");
+			assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
+			assertThat(status.isRollbackOnly()).isFalse();
+			assertThat(status.isCompleted()).isFalse();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		assertNull(TransactionSynchronizationManager.getCurrentTransactionName());
-		assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThat(TransactionSynchronizationManager.getCurrentTransactionName()).isNull();
+		assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
 
 		verify(ut).begin();
 		verify(ut).commit();
@@ -86,25 +84,29 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithCommitAndSynchronizationOnActual() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithCommitAndSynchronizationOnActual() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION, Status.STATUS_ACTIVE, Status.STATUS_ACTIVE);
 
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
+		final TransactionSynchronization synch = mock();
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		ptm.setTransactionSynchronization(JtaTransactionManager.SYNCHRONIZATION_ON_ACTUAL_TRANSACTION);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				// something transactional
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				TransactionSynchronizationManager.registerSynchronization(synch);
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			// something transactional
+			assertThat(status.getTransactionName()).isEmpty();
+			assertThat(status.hasTransaction()).isTrue();
+			assertThat(status.isNewTransaction()).isTrue();
+			assertThat(status.isNested()).isFalse();
+			assertThat(status.isReadOnly()).isFalse();
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			TransactionSynchronizationManager.registerSynchronization(synch);
+			assertThat(status.isRollbackOnly()).isFalse();
+			assertThat(status.isCompleted()).isFalse();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(ut).begin();
 		verify(ut).commit();
@@ -115,8 +117,8 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithCommitAndSynchronizationNever() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithCommitAndSynchronizationNever() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(
 		Status.STATUS_NO_TRANSACTION, Status.STATUS_ACTIVE, Status.STATUS_ACTIVE);
 
@@ -125,46 +127,54 @@ public class JtaTransactionManagerTests {
 		ptm.setTransactionSynchronization(JtaTransactionManager.SYNCHRONIZATION_NEVER);
 		ptm.afterPropertiesSet();
 
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(status.getTransactionName()).isEmpty();
+			assertThat(status.hasTransaction()).isTrue();
+			assertThat(status.isNewTransaction()).isTrue();
+			assertThat(status.isNested()).isFalse();
+			assertThat(status.isReadOnly()).isFalse();
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+			assertThat(status.isRollbackOnly()).isFalse();
+			assertThat(status.isCompleted()).isFalse();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(ut).begin();
 		verify(ut).commit();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithRollback() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithRollback() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION, Status.STATUS_ACTIVE);
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
+		final TransactionSynchronization synch = mock();
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setTimeout(10);
 		tt.setName("txName");
 
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		assertNull(TransactionSynchronizationManager.getCurrentTransactionName());
-		assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				TransactionSynchronizationManager.registerSynchronization(synch);
-				assertEquals("txName", TransactionSynchronizationManager.getCurrentTransactionName());
-				assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
-				status.setRollbackOnly();
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThat(TransactionSynchronizationManager.getCurrentTransactionName()).isNull();
+		assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(status.getTransactionName()).isEqualTo("txName");
+			assertThat(status.hasTransaction()).isTrue();
+			assertThat(status.isNewTransaction()).isTrue();
+			assertThat(status.isNested()).isFalse();
+			assertThat(status.isReadOnly()).isFalse();
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			TransactionSynchronizationManager.registerSynchronization(synch);
+			assertThat(TransactionSynchronizationManager.getCurrentTransactionName()).isEqualTo("txName");
+			assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
+			status.setRollbackOnly();
+			assertThat(status.isRollbackOnly()).isTrue();
+			assertThat(status.isCompleted()).isFalse();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		assertNull(TransactionSynchronizationManager.getCurrentTransactionName());
-		assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThat(TransactionSynchronizationManager.getCurrentTransactionName()).isNull();
+		assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
 
 		verify(ut).setTransactionTimeout(10);
 		verify(ut).begin();
@@ -174,25 +184,29 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithRollbackAndSynchronizationOnActual() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithRollbackAndSynchronizationOnActual() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION, Status.STATUS_ACTIVE);
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
+		final TransactionSynchronization synch = mock();
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		ptm.setTransactionSynchronization(JtaTransactionManager.SYNCHRONIZATION_ON_ACTUAL_TRANSACTION);
 		tt.setTimeout(10);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				TransactionSynchronizationManager.registerSynchronization(synch);
-				status.setRollbackOnly();
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(status.getTransactionName()).isEmpty();
+			assertThat(status.hasTransaction()).isTrue();
+			assertThat(status.isNewTransaction()).isTrue();
+			assertThat(status.isNested()).isFalse();
+			assertThat(status.isReadOnly()).isFalse();
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			TransactionSynchronizationManager.registerSynchronization(synch);
+			status.setRollbackOnly();
+			assertThat(status.isRollbackOnly()).isTrue();
+			assertThat(status.isCompleted()).isFalse();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(ut).setTransactionTimeout(10);
 		verify(ut).begin();
@@ -202,8 +216,8 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithRollbackAndSynchronizationNever() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithRollbackAndSynchronizationNever() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION, Status.STATUS_ACTIVE);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
@@ -212,15 +226,20 @@ public class JtaTransactionManagerTests {
 		tt.setTimeout(10);
 		ptm.afterPropertiesSet();
 
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-				status.setRollbackOnly();
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(status.getTransactionName()).isEmpty();
+			assertThat(status.hasTransaction()).isTrue();
+			assertThat(status.isNewTransaction()).isTrue();
+			assertThat(status.isNested()).isFalse();
+			assertThat(status.isReadOnly()).isFalse();
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+			assertThat(status.isRollbackOnly()).isFalse();
+			status.setRollbackOnly();
+			assertThat(status.isRollbackOnly()).isTrue();
+			assertThat(status.isCompleted()).isFalse();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(ut).setTransactionTimeout(10);
 		verify(ut).begin();
@@ -229,24 +248,21 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithExistingTransactionAndRollbackOnly() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithExistingTransactionAndRollbackOnly() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
+		final TransactionSynchronization synch = mock();
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				TransactionSynchronizationManager.registerSynchronization(synch);
-				status.setRollbackOnly();
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			TransactionSynchronizationManager.registerSynchronization(synch);
+			status.setRollbackOnly();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(ut).setRollbackOnly();
 		verify(synch).beforeCompletion();
@@ -254,30 +270,22 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithExistingTransactionAndException() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithExistingTransactionAndException() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
+		final TransactionSynchronization synch = mock();
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		try {
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-					TransactionSynchronizationManager.registerSynchronization(synch);
-					throw new IllegalStateException("I want a rollback");
-				}
-			});
-			fail("Should have thrown IllegalStateException");
-		}
-		catch (IllegalStateException ex) {
-			// expected
-		}
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThatIllegalStateException().isThrownBy(() ->
+			tt.executeWithoutResult(status -> {
+				assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+				TransactionSynchronizationManager.registerSynchronization(synch);
+				throw new IllegalStateException("I want a rollback");
+			}));
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(ut).setRollbackOnly();
 		verify(synch).beforeCompletion();
@@ -285,56 +293,22 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithExistingTransactionAndCommitException() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithExistingTransactionAndCommitException() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
+		final TransactionSynchronization synch = mock();
 		willThrow(new OptimisticLockingFailureException("")).given(synch).beforeCommit(false);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		try {
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-					TransactionSynchronizationManager.registerSynchronization(synch);
-				}
-			});
-			fail("Should have thrown OptimisticLockingFailureException");
-		}
-		catch (OptimisticLockingFailureException ex) {
-			// expected
-		}
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-
-		verify(ut).setRollbackOnly();
-		verify(synch).beforeCompletion();
-		verify(synch).afterCompletion(TransactionSynchronization.STATUS_UNKNOWN);
-	}
-
-	@Test
-	public void jtaTransactionManagerWithExistingTransactionAndRollbackOnlyAndNoGlobalRollback() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
-		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
-
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
-
-		JtaTransactionManager ptm = newJtaTransactionManager(ut);
-		ptm.setGlobalRollbackOnParticipationFailure(false);
-		TransactionTemplate tt = new TransactionTemplate(ptm);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThatExceptionOfType(OptimisticLockingFailureException.class).isThrownBy(() ->
+			tt.executeWithoutResult(status -> {
+				assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
 				TransactionSynchronizationManager.registerSynchronization(synch);
-				status.setRollbackOnly();
-			}
-		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+			}));
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(ut).setRollbackOnly();
 		verify(synch).beforeCompletion();
@@ -342,59 +316,71 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithExistingTransactionAndExceptionAndNoGlobalRollback() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithExistingTransactionAndRollbackOnlyAndNoGlobalRollback() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
+
+		final TransactionSynchronization synch = mock();
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		ptm.setGlobalRollbackOnParticipationFailure(false);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		try {
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-					TransactionSynchronizationManager.registerSynchronization(synch);
-					throw new IllegalStateException("I want a rollback");
-				}
-			});
-			fail("Should have thrown IllegalStateException");
-		}
-		catch (IllegalStateException ex) {
-			// expected
-		}
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			TransactionSynchronizationManager.registerSynchronization(synch);
+			status.setRollbackOnly();
+		});
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+
+		verify(ut).setRollbackOnly();
+		verify(synch).beforeCompletion();
+		verify(synch).afterCompletion(TransactionSynchronization.STATUS_UNKNOWN);
+	}
+
+	@Test
+	void jtaTransactionManagerWithExistingTransactionAndExceptionAndNoGlobalRollback() throws Exception {
+		UserTransaction ut = mock();
+		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
+		final TransactionSynchronization synch = mock();
+
+		JtaTransactionManager ptm = newJtaTransactionManager(ut);
+		ptm.setGlobalRollbackOnParticipationFailure(false);
+		TransactionTemplate tt = new TransactionTemplate(ptm);
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThatIllegalStateException().isThrownBy(() ->
+			tt.executeWithoutResult(status -> {
+				assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+				TransactionSynchronizationManager.registerSynchronization(synch);
+				throw new IllegalStateException("I want a rollback");
+			}));
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(synch).beforeCompletion();
 		verify(synch).afterCompletion(TransactionSynchronization.STATUS_UNKNOWN);
 	}
 
 	@Test
-	public void jtaTransactionManagerWithExistingTransactionAndJtaSynchronization() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
-		TransactionManager tm = mock(TransactionManager.class);
+	void jtaTransactionManagerWithExistingTransactionAndJtaSynchronization() throws Exception {
+		UserTransaction ut = mock();
+		TransactionManager tm = mock();
 		MockJtaTransaction tx = new MockJtaTransaction();
 
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 		given(tm.getTransaction()).willReturn(tx);
 
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
+		final TransactionSynchronization synch = mock();
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut, tm);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				TransactionSynchronizationManager.registerSynchronization(synch);
-				status.setRollbackOnly();
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			TransactionSynchronizationManager.registerSynchronization(synch);
+			status.setRollbackOnly();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		assertNotNull(tx.getSynchronization());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThat(tx.getSynchronization()).isNotNull();
 		tx.getSynchronization().beforeCompletion();
 		tx.getSynchronization().afterCompletion(Status.STATUS_ROLLEDBACK);
 
@@ -404,25 +390,22 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithExistingTransactionAndSynchronizationOnActual() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithExistingTransactionAndSynchronizationOnActual() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
+		final TransactionSynchronization synch = mock();
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		ptm.setTransactionSynchronization(JtaTransactionManager.SYNCHRONIZATION_ON_ACTUAL_TRANSACTION);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				TransactionSynchronizationManager.registerSynchronization(synch);
-				status.setRollbackOnly();
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			TransactionSynchronizationManager.registerSynchronization(synch);
+			status.setRollbackOnly();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(ut).setRollbackOnly();
 		verify(synch).beforeCompletion();
@@ -430,8 +413,8 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithExistingTransactionAndSynchronizationNever() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithExistingTransactionAndSynchronizationNever() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
@@ -439,39 +422,33 @@ public class JtaTransactionManagerTests {
 		ptm.setTransactionSynchronization(JtaTransactionManager.SYNCHRONIZATION_NEVER);
 		ptm.afterPropertiesSet();
 
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-				status.setRollbackOnly();
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+			status.setRollbackOnly();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(ut).setRollbackOnly();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithExistingAndPropagationSupports() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithExistingAndPropagationSupports() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
+		final TransactionSynchronization synch = mock();
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_SUPPORTS);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				TransactionSynchronizationManager.registerSynchronization(synch);
-				status.setRollbackOnly();
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			TransactionSynchronizationManager.registerSynchronization(synch);
+			status.setRollbackOnly();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(ut).setRollbackOnly();
 		verify(synch).beforeCompletion();
@@ -479,33 +456,30 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithPropagationSupports() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithPropagationSupports() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION);
 
-		final TransactionSynchronization synch = mock(TransactionSynchronization.class);
+		final TransactionSynchronization synch = mock();
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_SUPPORTS);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				TransactionSynchronizationManager.registerSynchronization(synch);
-				status.setRollbackOnly();
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			TransactionSynchronizationManager.registerSynchronization(synch);
+			status.setRollbackOnly();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(synch).beforeCompletion();
 		verify(synch).afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
 	}
 
 	@Test
-	public void jtaTransactionManagerWithPropagationSupportsAndSynchronizationOnActual() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithPropagationSupportsAndSynchronizationOnActual() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
@@ -514,20 +488,17 @@ public class JtaTransactionManagerTests {
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_SUPPORTS);
 		ptm.afterPropertiesSet();
 
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-				status.setRollbackOnly();
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+			status.setRollbackOnly();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithPropagationSupportsAndSynchronizationNever() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithPropagationSupportsAndSynchronizationNever() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
@@ -536,92 +507,90 @@ public class JtaTransactionManagerTests {
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_SUPPORTS);
 		ptm.afterPropertiesSet();
 
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-				status.setRollbackOnly();
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+			status.setRollbackOnly();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithPropagationNotSupported() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
-		TransactionManager tm = mock(TransactionManager.class);
-		Transaction tx = mock(Transaction.class);
+	void jtaTransactionManagerWithPropagationNotSupported() throws Exception {
+		UserTransaction ut = mock();
+		TransactionManager tm = mock();
+		Transaction tx = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 		given(tm.suspend()).willReturn(tx);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut, tm);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				status.setRollbackOnly();
-			}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status -> {
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			status.setRollbackOnly();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(tm).resume(tx);
 	}
 
 	@Test
-	public void jtaTransactionManagerWithPropagationRequiresNew() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
-		TransactionManager tm = mock(TransactionManager.class);
-		Transaction tx = mock(Transaction.class);
+	void jtaTransactionManagerWithPropagationRequiresNew() throws Exception {
+		UserTransaction ut = mock();
+		TransactionManager tm = mock();
+		Transaction tx = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION,
 				Status.STATUS_ACTIVE, Status.STATUS_ACTIVE, Status.STATUS_ACTIVE,
 				Status.STATUS_ACTIVE, Status.STATUS_ACTIVE);
 		given(tm.suspend()).willReturn(tx);
 
 		final JtaTransactionManager ptm = newJtaTransactionManager(ut, tm);
+		// ptm.setEnforceReadOnly(true);
+
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		tt.setName("txName");
 
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				assertEquals("txName", TransactionSynchronizationManager.getCurrentTransactionName());
-				assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status1 -> {
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			assertThat(TransactionSynchronizationManager.getCurrentTransactionName()).isEqualTo("txName");
+			assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
 
-				TransactionTemplate tt2 = new TransactionTemplate(ptm);
-				tt2.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-				tt2.setReadOnly(true);
-				tt2.setName("txName2");
-				tt2.execute(new TransactionCallbackWithoutResult() {
-					@Override
-					protected void doInTransactionWithoutResult(TransactionStatus status) {
-						assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-						assertEquals("txName2", TransactionSynchronizationManager.getCurrentTransactionName());
-						assertTrue(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
-					}
-				});
+			TransactionTemplate tt2 = new TransactionTemplate(ptm);
+			tt2.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+			tt2.setReadOnly(true);
+			tt2.setName("txName2");
+			tt2.executeWithoutResult(status2 -> {
+				assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+				assertThat(TransactionSynchronizationManager.getCurrentTransactionName()).isEqualTo("txName2");
+				assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isTrue();
+			});
 
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				assertEquals("txName", TransactionSynchronizationManager.getCurrentTransactionName());
-				assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
-			}
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			assertThat(TransactionSynchronizationManager.getCurrentTransactionName()).isEqualTo("txName");
+			assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
+		// Traditional JTA transaction
 		verify(ut, times(2)).begin();
 		verify(ut, times(2)).commit();
+
+		// JTA 2.1 with setEnforceReadOnly(true)
+		// verify(ut, times(1)).begin();
+		// verify(ut, times(1)).begin(true);
+		// verify(ut, times(1)).rollback();
+		// verify(ut, times(1)).commit();
+
 		verify(tm).resume(tx);
 	}
 
 	@Test
-	public void jtaTransactionManagerWithPropagationRequiresNewWithinSupports() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithPropagationRequiresNewWithinSupports() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION,
 				Status.STATUS_NO_TRANSACTION, Status.STATUS_ACTIVE, Status.STATUS_ACTIVE);
 
@@ -629,55 +598,45 @@ public class JtaTransactionManagerTests {
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_SUPPORTS);
 
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
-				assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status1 -> {
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
+			assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
 
-				TransactionTemplate tt2 = new TransactionTemplate(ptm);
-				tt2.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-				tt2.execute(new TransactionCallbackWithoutResult() {
-					@Override
-					protected void doInTransactionWithoutResult(TransactionStatus status) {
-						assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-						assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
-						assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
-					}
-				});
+			TransactionTemplate tt2 = new TransactionTemplate(ptm);
+			tt2.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+			tt2.executeWithoutResult(status2 -> {
+				assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+				assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
+				assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+			});
 
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
-				assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
-			}
+			assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
+			assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
+			assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
 		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(ut).begin();
 		verify(ut).commit();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithPropagationRequiresNewAndExisting() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
-		TransactionManager tm = mock(TransactionManager.class);
-		Transaction tx = mock(Transaction.class);
+	void jtaTransactionManagerWithPropagationRequiresNewAndExisting() throws Exception {
+		UserTransaction ut = mock();
+		TransactionManager tm = mock();
+		Transaction tx = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 		given(tm.suspend()).willReturn(tx);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut, tm);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-			}
-		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status ->
+				assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(ut).begin();
 		verify(ut).commit();
@@ -685,36 +644,27 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithPropagationRequiresNewAndExistingWithSuspendException() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
-		TransactionManager tm = mock(TransactionManager.class);
+	void jtaTransactionManagerWithPropagationRequiresNewAndExistingWithSuspendException() throws Exception {
+		UserTransaction ut = mock();
+		TransactionManager tm = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 		willThrow(new SystemException()).given(tm).suspend();
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut, tm);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		try {
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				}
-			});
-			fail("Should have thrown TransactionSystemException");
-		}
-		catch (TransactionSystemException ex) {
-			// expected
-		}
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThatExceptionOfType(TransactionSystemException.class).isThrownBy(() ->
+			tt.executeWithoutResult(status ->
+					assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue()));
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithPropagationRequiresNewAndExistingWithBeginException() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
-		TransactionManager tm = mock(TransactionManager.class);
-		Transaction tx = mock(Transaction.class);
+	void jtaTransactionManagerWithPropagationRequiresNewAndExistingWithBeginException() throws Exception {
+		UserTransaction ut = mock();
+		TransactionManager tm = mock();
+		Transaction tx = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 		given(tm.suspend()).willReturn(tx);
 		willThrow(new SystemException()).given(ut).begin();
@@ -722,41 +672,28 @@ public class JtaTransactionManagerTests {
 		JtaTransactionManager ptm = newJtaTransactionManager(ut, tm);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		try {
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-				}
-			});
-			fail("Should have thrown CannotCreateTransactionException");
-		}
-		catch (CannotCreateTransactionException ex) {
-			// expected
-		}
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThatExceptionOfType(CannotCreateTransactionException.class).isThrownBy(() ->
+			tt.executeWithoutResult(status ->
+					assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue()));
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 		verify(tm).resume(tx);
 	}
 
 	@Test
-	public void jtaTransactionManagerWithPropagationRequiresNewAndAdapter() throws Exception {
-		TransactionManager tm = mock(TransactionManager.class);
-		Transaction tx = mock(Transaction.class);
+	void jtaTransactionManagerWithPropagationRequiresNewAndAdapter() throws Exception {
+		TransactionManager tm = mock();
+		Transaction tx = mock();
 		given(tm.getStatus()).willReturn(Status.STATUS_ACTIVE);
 		given(tm.suspend()).willReturn(tx);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(tm);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
-			}
-		});
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		tt.executeWithoutResult(status ->
+				assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 
 		verify(tm).begin();
 		verify(tm).commit();
@@ -764,84 +701,67 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithPropagationRequiresNewAndSuspensionNotSupported() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithPropagationRequiresNewAndSuspensionNotSupported() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		try {
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-				}
-			});
-			fail("Should have thrown TransactionSuspensionNotSupportedException");
-		}
-		catch (TransactionSuspensionNotSupportedException ex) {
-			// expected
-		}
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThatExceptionOfType(TransactionSuspensionNotSupportedException.class).isThrownBy(() ->
+			tt.executeWithoutResult(status -> {
+				// something transactional
+			}));
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithIsolationLevel() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithIsolationLevel() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION);
 
-		try {
+		assertThatExceptionOfType(InvalidIsolationLevelException.class).isThrownBy(() -> {
 			JtaTransactionManager ptm = newJtaTransactionManager(ut);
 			TransactionTemplate tt = new TransactionTemplate(ptm);
 			tt.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					// something transactional
-				}
+			tt.executeWithoutResult(status -> {
+				// something transactional
 			});
-			fail("Should have thrown InvalidIsolationLevelException");
-		}
-		catch (InvalidIsolationLevelException ex) {
-			// expected
-		}
+		});
 	}
 
 	@Test
-	public void jtaTransactionManagerWithSystemExceptionOnIsExisting() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithSystemExceptionOnIsExisting() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willThrow(new SystemException("system exception"));
 
-		try {
+		assertThatExceptionOfType(TransactionSystemException.class).isThrownBy(() -> {
 			JtaTransactionManager ptm = newJtaTransactionManager(ut);
 			TransactionTemplate tt = new TransactionTemplate(ptm);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					// something transactional
-				}
+			tt.executeWithoutResult(status -> {
+				// something transactional
 			});
-			fail("Should have thrown TransactionSystemException");
-		}
-		catch (TransactionSystemException ex) {
-			// expected
-		}
+		});
 	}
 
 	@Test
-	public void jtaTransactionManagerWithNestedBegin() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithNestedBegin() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
 		TransactionTemplate tt = new TransactionTemplate(ptm);
 		tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
-		tt.execute(new TransactionCallbackWithoutResult() {
-			@Override
-			protected void doInTransactionWithoutResult(TransactionStatus status) {
-				// something transactional
-			}
+		tt.executeWithoutResult(status -> {
+			// something transactional
+			assertThat(status.getTransactionName()).isEmpty();
+			assertThat(status.hasTransaction()).isTrue();
+			assertThat(status.isNewTransaction()).isTrue();
+			assertThat(status.isNested()).isTrue();
+			assertThat(status.isReadOnly()).isFalse();
+			assertThat(status.isRollbackOnly()).isFalse();
+			assertThat(status.isCompleted()).isFalse();
 		});
 
 		verify(ut).begin();
@@ -849,116 +769,114 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithNotSupportedExceptionOnNestedBegin() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithNotSupportedExceptionOnNestedBegin() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 		willThrow(new NotSupportedException("not supported")).given(ut).begin();
 
-		try {
+		assertThatExceptionOfType(NestedTransactionNotSupportedException.class).isThrownBy(() -> {
 			JtaTransactionManager ptm = newJtaTransactionManager(ut);
 			TransactionTemplate tt = new TransactionTemplate(ptm);
 			tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					// something transactional
-				}
+			tt.executeWithoutResult(status -> {
+				// something transactional
 			});
-			fail("Should have thrown NestedTransactionNotSupportedException");
-		}
-		catch (NestedTransactionNotSupportedException ex) {
-			// expected
-		}
+		});
 	}
 
 	@Test
-	public void jtaTransactionManagerWithUnsupportedOperationExceptionOnNestedBegin() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithUnsupportedOperationExceptionOnNestedBegin() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 		willThrow(new UnsupportedOperationException("not supported")).given(ut).begin();
 
-		try {
+		assertThatExceptionOfType(NestedTransactionNotSupportedException.class).isThrownBy(() -> {
 			JtaTransactionManager ptm = newJtaTransactionManager(ut);
 			TransactionTemplate tt = new TransactionTemplate(ptm);
 			tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					// something transactional
-				}
+			tt.executeWithoutResult(status -> {
+				// something transactional
 			});
-			fail("Should have thrown NestedTransactionNotSupportedException");
-		}
-		catch (NestedTransactionNotSupportedException ex) {
-			// expected
-		}
+		});
 	}
 
 	@Test
-	public void jtaTransactionManagerWithSystemExceptionOnBegin() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithSystemExceptionOnBegin() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION);
 		willThrow(new SystemException("system exception")).given(ut).begin();
 
-		try {
-			JtaTransactionManager ptm = newJtaTransactionManager(ut);
-			TransactionTemplate tt = new TransactionTemplate(ptm);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					// something transactional
-				}
+		JtaTransactionManager ptm = newJtaTransactionManager(ut);
+		TestTransactionExecutionListener tl = new TestTransactionExecutionListener();
+		ptm.addListener(tl);
+
+		assertThatExceptionOfType(CannotCreateTransactionException.class).isThrownBy(() -> {
+			new TransactionTemplate(ptm).executeWithoutResult(status -> {
+				// something transactional
 			});
-			fail("Should have thrown CannotCreateTransactionException");
-		}
-		catch (CannotCreateTransactionException ex) {
-			// expected
-		}
+		});
+
+		assertThat(tl.beforeBeginCalled).isTrue();
+		assertThat(tl.afterBeginCalled).isTrue();
+		assertThat(tl.beginFailure).isInstanceOf(CannotCreateTransactionException.class);
+		assertThat(tl.beforeCommitCalled).isFalse();
+		assertThat(tl.afterCommitCalled).isFalse();
+		assertThat(tl.commitFailure).isNull();
+		assertThat(tl.beforeRollbackCalled).isFalse();
+		assertThat(tl.afterRollbackCalled).isFalse();
+		assertThat(tl.rollbackFailure).isNull();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithRollbackExceptionOnCommit() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithRollbackExceptionOnCommit() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION,
 				Status.STATUS_ACTIVE, Status.STATUS_ACTIVE);
 		willThrow(new RollbackException("unexpected rollback")).given(ut).commit();
 
-		try {
-			JtaTransactionManager ptm = newJtaTransactionManager(ut);
+		JtaTransactionManager ptm = newJtaTransactionManager(ut);
+		TestTransactionExecutionListener tl = new TestTransactionExecutionListener();
+		ptm.addListener(tl);
+
+		assertThatExceptionOfType(UnexpectedRollbackException.class).isThrownBy(() -> {
 			TransactionTemplate tt = new TransactionTemplate(ptm);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					// something transactional
-					TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
-						@Override
-						public void afterCompletion(int status) {
-							assertTrue("Correct completion status", status == TransactionSynchronization.STATUS_ROLLED_BACK);
-						}
-					});
-				}
+			tt.executeWithoutResult(status -> {
+				// something transactional
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+					@Override
+					public void afterCompletion(int status) {
+						assertThat(status).as("Correct completion status")
+								.isEqualTo(TransactionSynchronization.STATUS_ROLLED_BACK);
+					}
+				});
 			});
-			fail("Should have thrown UnexpectedRollbackException");
-		}
-		catch (UnexpectedRollbackException ex) {
-			// expected
-		}
+		});
+
+		assertThat(tl.beforeBeginCalled).isTrue();
+		assertThat(tl.afterBeginCalled).isTrue();
+		assertThat(tl.beginFailure).isNull();
+		assertThat(tl.beforeCommitCalled).isTrue();
+		assertThat(tl.afterCommitCalled).isFalse();
+		assertThat(tl.commitFailure).isNull();
+		assertThat(tl.beforeRollbackCalled).isFalse();
+		assertThat(tl.afterRollbackCalled).isTrue();
+		assertThat(tl.rollbackFailure).isNull();
 
 		verify(ut).begin();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithNoExceptionOnGlobalRollbackOnly() throws Exception {
+	void jtaTransactionManagerWithNoExceptionOnGlobalRollbackOnly() throws Exception {
 		doTestJtaTransactionManagerWithNoExceptionOnGlobalRollbackOnly(false);
 	}
 
 	@Test
-	public void jtaTransactionManagerWithNoExceptionOnGlobalRollbackOnlyAndFailEarly() throws Exception {
+	void jtaTransactionManagerWithNoExceptionOnGlobalRollbackOnlyAndFailEarly() throws Exception {
 		doTestJtaTransactionManagerWithNoExceptionOnGlobalRollbackOnly(true);
 	}
 
 	private void doTestJtaTransactionManagerWithNoExceptionOnGlobalRollbackOnly(boolean failEarly) throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION,
 				Status.STATUS_MARKED_ROLLBACK, Status.STATUS_MARKED_ROLLBACK,
 				Status.STATUS_MARKED_ROLLBACK);
@@ -971,20 +889,18 @@ public class JtaTransactionManagerTests {
 		TransactionStatus ts = tm.getTransaction(new DefaultTransactionDefinition());
 		boolean outerTransactionBoundaryReached = false;
 		try {
-			assertTrue("Is new transaction", ts.isNewTransaction());
+			assertThat(ts.isNewTransaction()).as("Is new transaction").isTrue();
 
 			TransactionTemplate tt = new TransactionTemplate(tm);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					// something transactional
-					TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
-						@Override
-						public void afterCompletion(int status) {
-							assertTrue("Correct completion status", status == TransactionSynchronization.STATUS_ROLLED_BACK);
-						}
-					});
-				}
+			tt.executeWithoutResult(status -> {
+				// something transactional
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+					@Override
+					public void afterCompletion(int status) {
+						assertThat(status).as("Correct completion status")
+								.isEqualTo(TransactionSynchronization.STATUS_ROLLED_BACK);
+					}
+				});
 			});
 
 			outerTransactionBoundaryReached = true;
@@ -997,12 +913,7 @@ public class JtaTransactionManagerTests {
 			if (!outerTransactionBoundaryReached) {
 				tm.rollback(ts);
 			}
-			if (failEarly) {
-				assertFalse(outerTransactionBoundaryReached);
-			}
-			else {
-				assertTrue(outerTransactionBoundaryReached);
-			}
+			assertThat(outerTransactionBoundaryReached).isNotEqualTo(failEarly);
 		}
 
 		verify(ut).begin();
@@ -1015,251 +926,220 @@ public class JtaTransactionManagerTests {
 	}
 
 	@Test
-	public void jtaTransactionManagerWithHeuristicMixedExceptionOnCommit() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithHeuristicMixedExceptionOnCommit() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION,
 				Status.STATUS_ACTIVE, Status.STATUS_ACTIVE);
 		willThrow(new HeuristicMixedException("heuristic exception")).given(ut).commit();
 
-		try {
+		assertThatExceptionOfType(HeuristicCompletionException.class).isThrownBy(() -> {
 			JtaTransactionManager ptm = newJtaTransactionManager(ut);
 			TransactionTemplate tt = new TransactionTemplate(ptm);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					// something transactional
-					TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
-						@Override
-						public void afterCompletion(int status) {
-							assertTrue("Correct completion status", status == TransactionSynchronization.STATUS_UNKNOWN);
-						}
-					});
-				}
+			tt.executeWithoutResult(status -> {
+				// something transactional
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+					@Override
+					public void afterCompletion(int status) {
+						assertThat(status).as("Correct completion status")
+								.isEqualTo(TransactionSynchronization.STATUS_UNKNOWN);
+					}
+				});
 			});
-			fail("Should have thrown HeuristicCompletionException");
-		}
-		catch (HeuristicCompletionException ex) {
-			// expected
-			assertTrue(ex.getOutcomeState() == HeuristicCompletionException.STATE_MIXED);
-		}
+		}).satisfies(ex -> assertThat(ex.getOutcomeState()).isEqualTo(HeuristicCompletionException.STATE_MIXED));
 
 		verify(ut).begin();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithHeuristicRollbackExceptionOnCommit() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithHeuristicRollbackExceptionOnCommit() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION,
 				Status.STATUS_ACTIVE, Status.STATUS_ACTIVE);
 		willThrow(new HeuristicRollbackException("heuristic exception")).given(ut).commit();
 
-		try {
+		assertThatExceptionOfType(HeuristicCompletionException.class).isThrownBy(() -> {
 			JtaTransactionManager ptm = newJtaTransactionManager(ut);
 			TransactionTemplate tt = new TransactionTemplate(ptm);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					// something transactional
-					TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
-						@Override
-						public void afterCompletion(int status) {
-							assertTrue("Correct completion status", status == TransactionSynchronization.STATUS_UNKNOWN);
-						}
-					});
-				}
+			tt.executeWithoutResult(status -> {
+				// something transactional
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+					@Override
+					public void afterCompletion(int status) {
+						assertThat(status).as("Correct completion status")
+								.isEqualTo(TransactionSynchronization.STATUS_UNKNOWN);
+					}
+				});
 			});
-			fail("Should have thrown HeuristicCompletionException");
-		}
-		catch (HeuristicCompletionException ex) {
-			// expected
-			assertTrue(ex.getOutcomeState() == HeuristicCompletionException.STATE_ROLLED_BACK);
-		}
+		}).satisfies(ex -> assertThat(ex.getOutcomeState()).isEqualTo(HeuristicCompletionException.STATE_ROLLED_BACK));
 
 		verify(ut).begin();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithSystemExceptionOnCommit() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithSystemExceptionOnCommit() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION,
 				Status.STATUS_ACTIVE, Status.STATUS_ACTIVE);
 		willThrow(new SystemException("system exception")).given(ut).commit();
 
-		try {
-			JtaTransactionManager ptm = newJtaTransactionManager(ut);
+		JtaTransactionManager ptm = newJtaTransactionManager(ut);
+		TestTransactionExecutionListener tl = new TestTransactionExecutionListener();
+		ptm.addListener(tl);
+
+		assertThatExceptionOfType(TransactionSystemException.class).isThrownBy(() -> {
 			TransactionTemplate tt = new TransactionTemplate(ptm);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					// something transactional
-					TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
-						@Override
-						public void afterCompletion(int status) {
-							assertTrue("Correct completion status", status == TransactionSynchronization.STATUS_UNKNOWN);
-						}
-					});
-				}
+			tt.executeWithoutResult(status -> {
+				// something transactional
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+					@Override
+					public void afterCompletion(int status) {
+						assertThat(status).as("Correct completion status")
+								.isEqualTo(TransactionSynchronization.STATUS_UNKNOWN);
+					}
+				});
 			});
-			fail("Should have thrown TransactionSystemException");
-		}
-		catch (TransactionSystemException ex) {
-			// expected
-		}
+		});
+
+		assertThat(tl.beforeBeginCalled).isTrue();
+		assertThat(tl.afterBeginCalled).isTrue();
+		assertThat(tl.beginFailure).isNull();
+		assertThat(tl.beforeCommitCalled).isTrue();
+		assertThat(tl.afterCommitCalled).isTrue();
+		assertThat(tl.commitFailure).isInstanceOf(TransactionSystemException.class);
+		assertThat(tl.beforeRollbackCalled).isFalse();
+		assertThat(tl.afterRollbackCalled).isFalse();
+		assertThat(tl.rollbackFailure).isNull();
 
 		verify(ut).begin();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithSystemExceptionOnRollback() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithSystemExceptionOnRollback() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION, Status.STATUS_ACTIVE);
 		willThrow(new SystemException("system exception")).given(ut).rollback();
 
-		try {
-			JtaTransactionManager ptm = newJtaTransactionManager(ut);
+		JtaTransactionManager ptm = newJtaTransactionManager(ut);
+		TestTransactionExecutionListener tl = new TestTransactionExecutionListener();
+		ptm.addListener(tl);
+
+		assertThatExceptionOfType(TransactionSystemException.class).isThrownBy(() -> {
 			TransactionTemplate tt = new TransactionTemplate(ptm);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
-						@Override
-						public void afterCompletion(int status) {
-							assertTrue("Correct completion status", status == TransactionSynchronization.STATUS_UNKNOWN);
-						}
-					});
-					status.setRollbackOnly();
-				}
+			tt.executeWithoutResult(status -> {
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+					@Override
+					public void afterCompletion(int status) {
+						assertThat(status).as("Correct completion status")
+								.isEqualTo(TransactionSynchronization.STATUS_UNKNOWN);
+					}
+				});
+				status.setRollbackOnly();
 			});
-			fail("Should have thrown TransactionSystemException");
-		}
-		catch (TransactionSystemException ex) {
-			// expected
-		}
+		});
+
+		assertThat(tl.beforeBeginCalled).isTrue();
+		assertThat(tl.afterBeginCalled).isTrue();
+		assertThat(tl.beginFailure).isNull();
+		assertThat(tl.beforeCommitCalled).isFalse();
+		assertThat(tl.afterCommitCalled).isFalse();
+		assertThat(tl.commitFailure).isNull();
+		assertThat(tl.beforeRollbackCalled).isTrue();
+		assertThat(tl.afterRollbackCalled).isTrue();
+		assertThat(tl.rollbackFailure).isInstanceOf(TransactionSystemException.class);
 
 		verify(ut).begin();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithIllegalStateExceptionOnRollbackOnly() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithIllegalStateExceptionOnRollbackOnly() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 		willThrow(new IllegalStateException("no existing transaction")).given(ut).setRollbackOnly();
 
-		try {
+		assertThatExceptionOfType(TransactionSystemException.class).isThrownBy(() -> {
 			JtaTransactionManager ptm = newJtaTransactionManager(ut);
 			TransactionTemplate tt = new TransactionTemplate(ptm);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					status.setRollbackOnly();
-				}
-			});
-			fail("Should have thrown TransactionSystemException");
-		}
-		catch (TransactionSystemException ex) {
-			// expected
-		}
+			tt.executeWithoutResult(TransactionExecution::setRollbackOnly);
+		});
 	}
 
 	@Test
-	public void jtaTransactionManagerWithSystemExceptionOnRollbackOnly() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithSystemExceptionOnRollbackOnly() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_ACTIVE);
 		willThrow(new SystemException("system exception")).given(ut).setRollbackOnly();
 
-		try {
+		assertThatExceptionOfType(TransactionSystemException.class).isThrownBy(() -> {
 			JtaTransactionManager ptm = newJtaTransactionManager(ut);
 			TransactionTemplate tt = new TransactionTemplate(ptm);
-			tt.execute(new TransactionCallbackWithoutResult() {
-				@Override
-				protected void doInTransactionWithoutResult(TransactionStatus status) {
-					status.setRollbackOnly();
-					TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
-						@Override
-						public void afterCompletion(int status) {
-							assertTrue("Correct completion status", status == TransactionSynchronization.STATUS_UNKNOWN);
-						}
-					});
-				}
+			tt.executeWithoutResult(status -> {
+				status.setRollbackOnly();
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+					@Override
+					public void afterCompletion(int status) {
+						assertThat(status).as("Correct completion status")
+								.isEqualTo(TransactionSynchronization.STATUS_UNKNOWN);
+					}
+				});
 			});
-			fail("Should have thrown TransactionSystemException");
-		}
-		catch (TransactionSystemException ex) {
-			// expected
-		}
+		});
 	}
 
 	@Test
-	public void jtaTransactionManagerWithDoubleCommit() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithDoubleCommit() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION,
 				Status.STATUS_ACTIVE, Status.STATUS_ACTIVE);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 		TransactionStatus status = ptm.getTransaction(new DefaultTransactionDefinition());
-		assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
 		// first commit
 		ptm.commit(status);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		try {
-			// second commit attempt
-			ptm.commit(status);
-			fail("Should have thrown IllegalTransactionStateException");
-		}
-		catch (IllegalTransactionStateException ex) {
-			// expected
-		}
-
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		// second commit attempt
+		assertThatExceptionOfType(IllegalTransactionStateException.class).isThrownBy(() ->
+				ptm.commit(status));
 		verify(ut).begin();
 		verify(ut).commit();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithDoubleRollback() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithDoubleRollback() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION, Status.STATUS_ACTIVE);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 		TransactionStatus status = ptm.getTransaction(new DefaultTransactionDefinition());
-		assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
 		// first rollback
 		ptm.rollback(status);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		try {
-			// second rollback attempt
-			ptm.rollback(status);
-			fail("Should have thrown IllegalTransactionStateException");
-		}
-		catch (IllegalTransactionStateException ex) {
-			// expected
-		}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		// second rollback attempt
+		assertThatExceptionOfType(IllegalTransactionStateException.class).isThrownBy(() ->
+				ptm.rollback(status));
 
 		verify(ut).begin();
 		verify(ut).rollback();
 	}
 
 	@Test
-	public void jtaTransactionManagerWithRollbackAndCommit() throws Exception {
-		UserTransaction ut = mock(UserTransaction.class);
+	void jtaTransactionManagerWithRollbackAndCommit() throws Exception {
+		UserTransaction ut = mock();
 		given(ut.getStatus()).willReturn(Status.STATUS_NO_TRANSACTION, Status.STATUS_ACTIVE);
 
 		JtaTransactionManager ptm = newJtaTransactionManager(ut);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
 		TransactionStatus status = ptm.getTransaction(new DefaultTransactionDefinition());
-		assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isTrue();
 		// first: rollback
 		ptm.rollback(status);
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		try {
-			// second: commit attempt
-			ptm.commit(status);
-			fail("Should have thrown IllegalTransactionStateException");
-		}
-		catch (IllegalTransactionStateException ex) {
-			// expected
-		}
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		// second: commit attempt
+		assertThatExceptionOfType(IllegalTransactionStateException.class).isThrownBy(() ->
+				ptm.commit(status));
 
 		verify(ut).begin();
 		verify(ut).rollback();
@@ -1280,17 +1160,17 @@ public class JtaTransactionManagerTests {
 
 
 	/**
-	 * Prevent any side-effects due to this test modifying ThreadLocals that might
+	 * Prevent any side effects due to this test modifying ThreadLocals that might
 	 * affect subsequent tests when all tests are run in the same JVM, as with Eclipse.
 	 */
-	@After
-	public void tearDown() {
-		assertTrue(TransactionSynchronizationManager.getResourceMap().isEmpty());
-		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
-		assertNull(TransactionSynchronizationManager.getCurrentTransactionName());
-		assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
-		assertNull(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel());
-		assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+	@AfterEach
+	void tearDown() {
+		assertThat(TransactionSynchronizationManager.getResourceMap()).isEmpty();
+		assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+		assertThat(TransactionSynchronizationManager.getCurrentTransactionName()).isNull();
+		assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
+		assertThat(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel()).isNull();
+		assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
 	}
 
 }

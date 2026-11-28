@@ -1,20 +1,13 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.mvc.method.annotation;
+
+import java.util.Collection;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.MethodParameter;
 import org.springframework.util.PatternMatchUtils;
@@ -24,6 +17,7 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.SmartView;
 import org.springframework.web.servlet.View;
+import org.springframework.web.servlet.view.FragmentsRendering;
 
 /**
  * Handles return values of type {@link ModelAndView} copying view and model
@@ -43,41 +37,54 @@ import org.springframework.web.servlet.View;
  */
 public class ModelAndViewMethodReturnValueHandler implements HandlerMethodReturnValueHandler {
 
-	private String[] redirectPatterns;
+	private String @Nullable [] redirectPatterns;
 
 
 	/**
-	 * Configure one more simple patterns (as described in
-	 * {@link org.springframework.util.PatternMatchUtils#simpleMatch}) to use in order to recognize
-	 * custom redirect prefixes in addition to "redirect:".
-	 * <p>Note that simply configuring this property will not make a custom
-	 * redirect prefix work. There must be a custom View that recognizes the
-	 * prefix as well.
+	 * Configure one more simple patterns (as described in {@link PatternMatchUtils#simpleMatch})
+	 * to use in order to recognize custom redirect prefixes in addition to "redirect:".
+	 * <p>Note that simply configuring this property will not make a custom redirect prefix work.
+	 * There must be a custom {@link View} that recognizes the prefix as well.
 	 * @since 4.1
 	 */
-	public void setRedirectPatterns(String... redirectPatterns) {
+	public void setRedirectPatterns(String @Nullable ... redirectPatterns) {
 		this.redirectPatterns = redirectPatterns;
 	}
 
 	/**
-	 * The configured redirect patterns, if any.
+	 * Return the configured redirect patterns, if any.
+	 * @since 4.1
 	 */
-	public String[] getRedirectPatterns() {
+	public String @Nullable [] getRedirectPatterns() {
 		return this.redirectPatterns;
 	}
 
 
 	@Override
 	public boolean supportsReturnType(MethodParameter returnType) {
-		return ModelAndView.class.isAssignableFrom(returnType.getParameterType());
+		Class<?> type = returnType.getParameterType();
+		if (Collection.class.isAssignableFrom(type)) {
+			type = returnType.nested().getNestedParameterType();
+		}
+		return (ModelAndView.class.isAssignableFrom(type) || FragmentsRendering.class.isAssignableFrom(type));
 	}
 
+	@SuppressWarnings("unchecked")
 	@Override
-	public void handleReturnValue(Object returnValue, MethodParameter returnType,
+	public void handleReturnValue(@Nullable Object returnValue, MethodParameter returnType,
 			ModelAndViewContainer mavContainer, NativeWebRequest webRequest) throws Exception {
 
 		if (returnValue == null) {
 			mavContainer.setRequestHandled(true);
+			return;
+		}
+
+		if (returnValue instanceof Collection<?> mavs) {
+			returnValue = FragmentsRendering.fragments((Collection<ModelAndView>) mavs).build();
+		}
+
+		if (returnValue instanceof FragmentsRendering rendering) {
+			mavContainer.setView(rendering);
 			return;
 		}
 
@@ -92,10 +99,8 @@ public class ModelAndViewMethodReturnValueHandler implements HandlerMethodReturn
 		else {
 			View view = mav.getView();
 			mavContainer.setView(view);
-			if (view instanceof SmartView) {
-				if (((SmartView) view).isRedirectView()) {
-					mavContainer.setRedirectModelScenario(true);
-				}
+			if (view instanceof SmartView smartView && smartView.isRedirectView()) {
+				mavContainer.setRedirectModelScenario(true);
 			}
 		}
 		mavContainer.setStatus(mav.getStatus());
@@ -111,10 +116,7 @@ public class ModelAndViewMethodReturnValueHandler implements HandlerMethodReturn
 	 * reference; "false" otherwise.
 	 */
 	protected boolean isRedirectViewName(String viewName) {
-		if (PatternMatchUtils.simpleMatch(this.redirectPatterns, viewName)) {
-			return true;
-		}
-		return viewName.startsWith("redirect:");
+		return (PatternMatchUtils.simpleMatch(this.redirectPatterns, viewName) || viewName.startsWith("redirect:"));
 	}
 
 }

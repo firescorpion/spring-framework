@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.annotation;
@@ -34,12 +23,11 @@ import java.lang.annotation.Target;
  *
  * <p>When declared as a class-level annotation, {@code @Rollback} defines
  * the default rollback semantics for all test methods within the test class
- * hierarchy. When declared as a method-level annotation, {@code @Rollback}
- * defines rollback semantics for the specific test method, potentially
- * overriding class-level default commit or rollback semantics.
+ * hierarchy or nested class hierarchy. When declared as a method-level annotation,
+ * {@code @Rollback} defines rollback semantics for the specific test method,
+ * potentially overriding class-level default commit or rollback semantics.
  *
- * <p>As of Spring Framework 4.2, {@code @Commit} can be used as direct
- * replacement for {@code @Rollback(false)}.
+ * <p>{@code @Commit} can be used as direct replacement for {@code @Rollback(false)}.
  *
  * <p><strong>Warning</strong>: Declaring {@code @Commit} and {@code @Rollback}
  * on the same test method or on the same test class is unsupported and may
@@ -48,6 +36,10 @@ import java.lang.annotation.Target;
  * <p>This annotation may be used as a <em>meta-annotation</em> to create
  * custom <em>composed annotations</em>. Consult the source code for
  * {@link Commit @Commit} for a concrete example.
+ *
+ * <p>This annotation will be inherited from an enclosing test class by default. See
+ * {@link org.springframework.test.context.NestedTestConfiguration @NestedTestConfiguration}
+ * for details.
  *
  * @author Sam Brannen
  * @since 2.5

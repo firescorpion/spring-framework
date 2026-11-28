@@ -1,37 +1,26 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.mvc.condition;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Before;
-import org.junit.Test;
-
-import org.springframework.mock.web.test.MockHttpServletRequest;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /**
  * A test fixture for {@link CompositeRequestCondition} tests.
  *
  * @author Rossen Stoyanchev
  */
-public class CompositeRequestConditionTests {
+class CompositeRequestConditionTests {
 
 	private ParamsRequestCondition param1;
 	private ParamsRequestCondition param2;
@@ -41,8 +30,8 @@ public class CompositeRequestConditionTests {
 	private HeadersRequestCondition header2;
 	private HeadersRequestCondition header3;
 
-	@Before
-	public void setup() {
+	@BeforeEach
+	void setup() {
 		this.param1 = new ParamsRequestCondition("param1");
 		this.param2 = new ParamsRequestCondition("param2");
 		this.param3 = this.param1.combine(this.param2);
@@ -53,33 +42,34 @@ public class CompositeRequestConditionTests {
 	}
 
 	@Test
-	public void combine() {
+	void combine() {
 		CompositeRequestCondition cond1 = new CompositeRequestCondition(this.param1, this.header1);
 		CompositeRequestCondition cond2 = new CompositeRequestCondition(this.param2, this.header2);
 		CompositeRequestCondition cond3 = new CompositeRequestCondition(this.param3, this.header3);
 
-		assertEquals(cond3, cond1.combine(cond2));
+		assertThat(cond1.combine(cond2)).isEqualTo(cond3);
 	}
 
 	@Test
-	public void combineEmpty() {
+	void combineEmpty() {
 		CompositeRequestCondition empty = new CompositeRequestCondition();
 		CompositeRequestCondition notEmpty = new CompositeRequestCondition(this.param1);
 
-		assertSame(empty, empty.combine(empty));
-		assertSame(notEmpty, notEmpty.combine(empty));
-		assertSame(notEmpty, empty.combine(notEmpty));
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void combineDifferentLength() {
-		CompositeRequestCondition cond1 = new CompositeRequestCondition(this.param1);
-		CompositeRequestCondition cond2 = new CompositeRequestCondition(this.param1, this.header1);
-		cond1.combine(cond2);
+		assertThat(empty.combine(empty)).isSameAs(empty);
+		assertThat(notEmpty.combine(empty)).isSameAs(notEmpty);
+		assertThat(empty.combine(notEmpty)).isSameAs(notEmpty);
 	}
 
 	@Test
-	public void match() {
+	void combineDifferentLength() {
+		CompositeRequestCondition cond1 = new CompositeRequestCondition(this.param1);
+		CompositeRequestCondition cond2 = new CompositeRequestCondition(this.param1, this.header1);
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				cond1.combine(cond2));
+	}
+
+	@Test
+	void match() {
 		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/");
 		request.setParameter("param1", "paramValue1");
 		request.addHeader("header1", "headerValue1");
@@ -90,51 +80,52 @@ public class CompositeRequestConditionTests {
 		CompositeRequestCondition condition = new CompositeRequestCondition(this.param1, getPostCond);
 		CompositeRequestCondition matchingCondition = new CompositeRequestCondition(this.param1, getCond);
 
-		assertEquals(matchingCondition, condition.getMatchingCondition(request));
+		assertThat(condition.getMatchingCondition(request)).isEqualTo(matchingCondition);
 	}
 
 	@Test
-	public void noMatch() {
+	void noMatch() {
 		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/");
 		CompositeRequestCondition cond = new CompositeRequestCondition(this.param1);
 
-		assertNull(cond.getMatchingCondition(request));
+		assertThat(cond.getMatchingCondition(request)).isNull();
 	}
 
 	@Test
-	public void matchEmpty() {
+	void matchEmpty() {
 		CompositeRequestCondition empty = new CompositeRequestCondition();
-		assertSame(empty, empty.getMatchingCondition(new MockHttpServletRequest()));
+		assertThat(empty.getMatchingCondition(new MockHttpServletRequest())).isSameAs(empty);
 	}
 
 	@Test
-	public void compare() {
+	void compare() {
 		HttpServletRequest request = new MockHttpServletRequest();
 
 		CompositeRequestCondition cond1 = new CompositeRequestCondition(this.param1);
 		CompositeRequestCondition cond3 = new CompositeRequestCondition(this.param3);
 
-		assertEquals(1, cond1.compareTo(cond3, request));
-		assertEquals(-1, cond3.compareTo(cond1, request));
+		assertThat(cond1.compareTo(cond3, request)).isEqualTo(1);
+		assertThat(cond3.compareTo(cond1, request)).isEqualTo(-1);
 	}
 
 	@Test
-	public void compareEmpty() {
+	void compareEmpty() {
 		HttpServletRequest request = new MockHttpServletRequest();
 
 		CompositeRequestCondition empty = new CompositeRequestCondition();
 		CompositeRequestCondition notEmpty = new CompositeRequestCondition(this.param1);
 
-		assertEquals(0, empty.compareTo(empty, request));
-		assertEquals(-1, notEmpty.compareTo(empty, request));
-		assertEquals(1, empty.compareTo(notEmpty, request));
+		assertThat(empty.compareTo(empty, request)).isEqualTo(0);
+		assertThat(notEmpty.compareTo(empty, request)).isEqualTo(-1);
+		assertThat(empty.compareTo(notEmpty, request)).isEqualTo(1);
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	public void compareDifferentLength() {
+	@Test
+	void compareDifferentLength() {
 		CompositeRequestCondition cond1 = new CompositeRequestCondition(this.param1);
 		CompositeRequestCondition cond2 = new CompositeRequestCondition(this.param1, this.header1);
-		cond1.compareTo(cond2, new MockHttpServletRequest());
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				cond1.compareTo(cond2, new MockHttpServletRequest()));
 	}
 
 }

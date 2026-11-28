@@ -1,20 +1,11 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.factory.config;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.BeanMetadataElement;
 import org.springframework.beans.factory.BeanFactoryUtils;
@@ -42,7 +33,7 @@ public class BeanDefinitionHolder implements BeanMetadataElement {
 
 	private final String beanName;
 
-	private final String[] aliases;
+	private final String @Nullable [] aliases;
 
 
 	/**
@@ -60,7 +51,7 @@ public class BeanDefinitionHolder implements BeanMetadataElement {
 	 * @param beanName the name of the bean, as specified for the bean definition
 	 * @param aliases alias names for the bean, or {@code null} if none
 	 */
-	public BeanDefinitionHolder(BeanDefinition beanDefinition, String beanName, String[] aliases) {
+	public BeanDefinitionHolder(BeanDefinition beanDefinition, String beanName, String @Nullable [] aliases) {
 		Assert.notNull(beanDefinition, "BeanDefinition must not be null");
 		Assert.notNull(beanName, "Bean name must not be null");
 		this.beanDefinition = beanDefinition;
@@ -101,7 +92,7 @@ public class BeanDefinitionHolder implements BeanMetadataElement {
 	 * Return the alias names for the bean, as specified directly for the bean definition.
 	 * @return the array of alias names, or {@code null} if none
 	 */
-	public String[] getAliases() {
+	public String @Nullable [] getAliases() {
 		return this.aliases;
 	}
 
@@ -110,7 +101,7 @@ public class BeanDefinitionHolder implements BeanMetadataElement {
 	 * @see BeanDefinition#getSource()
 	 */
 	@Override
-	public Object getSource() {
+	public @Nullable Object getSource() {
 		return this.beanDefinition.getSource();
 	}
 
@@ -118,7 +109,7 @@ public class BeanDefinitionHolder implements BeanMetadataElement {
 	 * Determine whether the given candidate name matches the bean name
 	 * or the aliases stored in this bean definition.
 	 */
-	public boolean matchesName(String candidateName) {
+	public boolean matchesName(@Nullable String candidateName) {
 		return (candidateName != null && (candidateName.equals(this.beanName) ||
 				candidateName.equals(BeanFactoryUtils.transformedBeanName(this.beanName)) ||
 				ObjectUtils.containsElement(this.aliases, candidateName)));
@@ -131,12 +122,10 @@ public class BeanDefinitionHolder implements BeanMetadataElement {
 	 * @see #getAliases()
 	 */
 	public String getShortDescription() {
-		StringBuilder sb = new StringBuilder();
-		sb.append("Bean definition with name '").append(this.beanName).append("'");
-		if (this.aliases != null) {
-			sb.append(" and aliases [").append(StringUtils.arrayToCommaDelimitedString(this.aliases)).append("]");
+		if (this.aliases == null) {
+			return "Bean definition with name '" + this.beanName + "'";
 		}
-		return sb.toString();
+		return "Bean definition with name '" + this.beanName + "' and aliases [" + StringUtils.arrayToCommaDelimitedString(this.aliases) + ']';
 	}
 
 	/**
@@ -146,9 +135,7 @@ public class BeanDefinitionHolder implements BeanMetadataElement {
 	 * @see #getBeanDefinition()
 	 */
 	public String getLongDescription() {
-		StringBuilder sb = new StringBuilder(getShortDescription());
-		sb.append(": ").append(this.beanDefinition);
-		return sb.toString();
+		return getShortDescription() + ": " + this.beanDefinition;
 	}
 
 	/**
@@ -164,25 +151,16 @@ public class BeanDefinitionHolder implements BeanMetadataElement {
 
 
 	@Override
-	public boolean equals(Object other) {
-		if (this == other) {
-			return true;
-		}
-		if (!(other instanceof BeanDefinitionHolder)) {
-			return false;
-		}
-		BeanDefinitionHolder otherHolder = (BeanDefinitionHolder) other;
-		return this.beanDefinition.equals(otherHolder.beanDefinition) &&
-				this.beanName.equals(otherHolder.beanName) &&
-				ObjectUtils.nullSafeEquals(this.aliases, otherHolder.aliases);
+	public boolean equals(@Nullable Object other) {
+		return (this == other || (other instanceof BeanDefinitionHolder that &&
+				this.beanDefinition.equals(that.beanDefinition) &&
+				this.beanName.equals(that.beanName) &&
+				ObjectUtils.nullSafeEquals(this.aliases, that.aliases)));
 	}
 
 	@Override
 	public int hashCode() {
-		int hashCode = this.beanDefinition.hashCode();
-		hashCode = 29 * hashCode + this.beanName.hashCode();
-		hashCode = 29 * hashCode + ObjectUtils.nullSafeHashCode(this.aliases);
-		return hashCode;
+		return ObjectUtils.nullSafeHash(this.beanDefinition, this.beanName, this.aliases);
 	}
 
 }

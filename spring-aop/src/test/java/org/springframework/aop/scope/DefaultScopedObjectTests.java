@@ -1,60 +1,54 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.aop.scope;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.mockito.Mockito.mock;
 
 /**
- * Unit tests for the {@link DefaultScopedObject} class.
+ * Tests for {@link DefaultScopedObject}.
  *
  * @author Rick Evans
  * @author Chris Beams
  */
-public class DefaultScopedObjectTests {
+class DefaultScopedObjectTests {
 
 	private static final String GOOD_BEAN_NAME = "foo";
 
 
-	@Test(expected = IllegalArgumentException.class)
-	public void testCtorWithNullBeanFactory() throws Exception {
-		new DefaultScopedObject(null, GOOD_BEAN_NAME);
+	@Test
+	void ctorWithNullBeanFactory() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+			new DefaultScopedObject(null, GOOD_BEAN_NAME));
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	public void testCtorWithNullTargetBeanName() throws Exception {
-		testBadTargetBeanName(null);
+	@Test
+	void ctorWithNullTargetBeanName() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				testBadTargetBeanName(null));
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	public void testCtorWithEmptyTargetBeanName() throws Exception {
-		testBadTargetBeanName("");
+	@Test
+	void ctorWithEmptyTargetBeanName() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				testBadTargetBeanName(""));
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	public void testCtorWithJustWhitespacedTargetBeanName() throws Exception {
-		testBadTargetBeanName("   ");
+	@Test
+	void ctorWithJustWhitespacedTargetBeanName() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				testBadTargetBeanName("   "));
 	}
 
 	private static void testBadTargetBeanName(final String badTargetBeanName) {
-		ConfigurableBeanFactory factory = mock(ConfigurableBeanFactory.class);
+		ConfigurableBeanFactory factory = mock();
 		new DefaultScopedObject(factory, badTargetBeanName);
 	}
 

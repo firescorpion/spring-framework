@@ -1,26 +1,16 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.resource;
 
 import java.util.List;
-import javax.servlet.http.HttpServletRequest;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.io.Resource;
 
@@ -37,31 +27,24 @@ public abstract class AbstractResourceResolver implements ResourceResolver {
 
 
 	@Override
-	public Resource resolveResource(HttpServletRequest request, String requestPath,
+	public @Nullable Resource resolveResource(@Nullable HttpServletRequest request, String requestPath,
 			List<? extends Resource> locations, ResourceResolverChain chain) {
 
-		if (logger.isTraceEnabled()) {
-			logger.trace("Resolving resource for request path \"" + requestPath + "\"");
-		}
 		return resolveResourceInternal(request, requestPath, locations, chain);
 	}
 
 	@Override
-	public String resolveUrlPath(String resourceUrlPath, List<? extends Resource> locations,
+	public @Nullable String resolveUrlPath(String resourceUrlPath, List<? extends Resource> locations,
 			ResourceResolverChain chain) {
-
-		if (logger.isTraceEnabled()) {
-			logger.trace("Resolving public URL for resource path \"" + resourceUrlPath + "\"");
-		}
 
 		return resolveUrlPathInternal(resourceUrlPath, locations, chain);
 	}
 
 
-	protected abstract Resource resolveResourceInternal(HttpServletRequest request, String requestPath,
-			List<? extends Resource> locations, ResourceResolverChain chain);
+	protected abstract @Nullable Resource resolveResourceInternal(@Nullable HttpServletRequest request,
+			String requestPath, List<? extends Resource> locations, ResourceResolverChain chain);
 
-	protected abstract String resolveUrlPathInternal(String resourceUrlPath,
+	protected abstract @Nullable String resolveUrlPathInternal(String resourceUrlPath,
 			List<? extends Resource> locations, ResourceResolverChain chain);
 
 }

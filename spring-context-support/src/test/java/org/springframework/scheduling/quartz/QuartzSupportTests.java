@@ -1,48 +1,44 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.scheduling.quartz;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Properties;
+
 import javax.sql.DataSource;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.quartz.Job;
 import org.quartz.JobExecutionContext;
-import org.quartz.JobExecutionException;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerContext;
 import org.quartz.SchedulerFactory;
 import org.quartz.impl.JobDetailImpl;
 import org.quartz.impl.SchedulerRepository;
+import org.quartz.impl.jdbcjobstore.JobStoreTX;
 
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionBuilder;
 import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.context.support.ClassPathXmlApplicationContext;
 import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.core.task.TaskExecutor;
+import org.springframework.core.testfixture.EnabledForTestGroups;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.tests.Assume;
-import org.springframework.tests.TestGroup;
-import org.springframework.tests.sample.beans.TestBean;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.springframework.core.testfixture.TestGroup.LONG_RUNNING;
 
 /**
  * @author Juergen Hoeller
@@ -53,14 +49,14 @@ import static org.mockito.BDDMockito.*;
  * @author Sam Brannen
  * @since 20.02.2004
  */
-public class QuartzSupportTests {
+class QuartzSupportTests {
 
 	@Test
-	public void schedulerFactoryBeanWithApplicationContext() throws Exception {
+	void schedulerFactoryBeanWithApplicationContext() throws Exception {
 		TestBean tb = new TestBean("tb", 99);
 		StaticApplicationContext ac = new StaticApplicationContext();
 
-		final Scheduler scheduler = mock(Scheduler.class);
+		final Scheduler scheduler = mock();
 		SchedulerContext schedulerContext = new SchedulerContext();
 		given(scheduler.getContext()).willReturn(schedulerContext);
 
@@ -80,8 +76,8 @@ public class QuartzSupportTests {
 			schedulerFactoryBean.afterPropertiesSet();
 			schedulerFactoryBean.start();
 			Scheduler returnedScheduler = schedulerFactoryBean.getObject();
-			assertEquals(tb, returnedScheduler.getContext().get("testBean"));
-			assertEquals(ac, returnedScheduler.getContext().get("appCtx"));
+			assertThat(returnedScheduler.getContext().get("testBean")).isEqualTo(tb);
+			assertThat(returnedScheduler.getContext().get("appCtx")).isEqualTo(ac);
 		}
 		finally {
 			schedulerFactoryBean.destroy();
@@ -92,9 +88,8 @@ public class QuartzSupportTests {
 	}
 
 	@Test
-	public void schedulerWithTaskExecutor() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
-
+	@EnabledForTestGroups(LONG_RUNNING)
+	void schedulerWithTaskExecutor() throws Exception {
 		CountingTaskExecutor taskExecutor = new CountingTaskExecutor();
 		DummyJob.count = 0;
 
@@ -107,7 +102,7 @@ public class QuartzSupportTests {
 		trigger.setName("myTrigger");
 		trigger.setJobDetail(jobDetail);
 		trigger.setStartDelay(1);
-		trigger.setRepeatInterval(500);
+		trigger.setRepeatInterval(100);
 		trigger.setRepeatCount(1);
 		trigger.afterPropertiesSet();
 
@@ -119,23 +114,23 @@ public class QuartzSupportTests {
 		bean.start();
 
 		Thread.sleep(500);
-		assertTrue("DummyJob should have been executed at least once.", DummyJob.count > 0);
-		assertEquals(DummyJob.count, taskExecutor.count);
+		assertThat(DummyJob.count).as("DummyJob should have been executed at least once.").isGreaterThan(0);
+		assertThat(taskExecutor.count).isEqualTo(DummyJob.count);
 
 		bean.destroy();
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	@SuppressWarnings({ "unchecked", "rawtypes" })
-	public void jobDetailWithRunnableInsteadOfJob() {
+	@Test
+	@SuppressWarnings({"unchecked", "rawtypes"})
+	void jobDetailWithRunnableInsteadOfJob() {
 		JobDetailImpl jobDetail = new JobDetailImpl();
-		jobDetail.setJobClass((Class) DummyRunnable.class);
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				jobDetail.setJobClass((Class) DummyRunnable.class));
 	}
 
 	@Test
-	public void schedulerWithQuartzJobBean() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
-
+	@EnabledForTestGroups(LONG_RUNNING)
+	void schedulerWithQuartzJobBean() throws Exception {
 		DummyJob.param = 0;
 		DummyJob.count = 0;
 
@@ -149,7 +144,7 @@ public class QuartzSupportTests {
 		trigger.setName("myTrigger");
 		trigger.setJobDetail(jobDetail);
 		trigger.setStartDelay(1);
-		trigger.setRepeatInterval(500);
+		trigger.setRepeatInterval(100);
 		trigger.setRepeatCount(1);
 		trigger.afterPropertiesSet();
 
@@ -160,16 +155,15 @@ public class QuartzSupportTests {
 		bean.start();
 
 		Thread.sleep(500);
-		assertEquals(10, DummyJobBean.param);
-		assertTrue(DummyJobBean.count > 0);
+		assertThat(DummyJobBean.param).isEqualTo(10);
+		assertThat(DummyJobBean.count).isGreaterThan(0);
 
 		bean.destroy();
 	}
 
 	@Test
-	public void schedulerWithSpringBeanJobFactory() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
-
+	@EnabledForTestGroups(LONG_RUNNING)
+	void schedulerWithSpringBeanJobFactory() throws Exception {
 		DummyJob.param = 0;
 		DummyJob.count = 0;
 
@@ -184,7 +178,7 @@ public class QuartzSupportTests {
 		trigger.setName("myTrigger");
 		trigger.setJobDetail(jobDetail);
 		trigger.setStartDelay(1);
-		trigger.setRepeatInterval(500);
+		trigger.setRepeatInterval(100);
 		trigger.setRepeatCount(1);
 		trigger.afterPropertiesSet();
 
@@ -196,16 +190,15 @@ public class QuartzSupportTests {
 		bean.start();
 
 		Thread.sleep(500);
-		assertEquals(10, DummyJob.param);
-		assertTrue("DummyJob should have been executed at least once.", DummyJob.count > 0);
+		assertThat(DummyJob.param).isEqualTo(10);
+		assertThat(DummyJob.count).as("DummyJob should have been executed at least once.").isGreaterThan(0);
 
 		bean.destroy();
 	}
 
 	@Test
-	public void schedulerWithSpringBeanJobFactoryAndParamMismatchNotIgnored() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
-
+	@EnabledForTestGroups(LONG_RUNNING)
+	void schedulerWithSpringBeanJobFactoryAndParamMismatchNotIgnored() throws Exception {
 		DummyJob.param = 0;
 		DummyJob.count = 0;
 
@@ -220,7 +213,7 @@ public class QuartzSupportTests {
 		trigger.setName("myTrigger");
 		trigger.setJobDetail(jobDetail);
 		trigger.setStartDelay(1);
-		trigger.setRepeatInterval(500);
+		trigger.setRepeatInterval(100);
 		trigger.setRepeatCount(1);
 		trigger.afterPropertiesSet();
 
@@ -233,15 +226,15 @@ public class QuartzSupportTests {
 		bean.afterPropertiesSet();
 
 		Thread.sleep(500);
-		assertEquals(0, DummyJob.param);
-		assertTrue(DummyJob.count == 0);
+		assertThat(DummyJob.param).isEqualTo(0);
+		assertThat(DummyJob.count).isEqualTo(0);
 
 		bean.destroy();
 	}
 
 	@Test
-	public void schedulerWithSpringBeanJobFactoryAndQuartzJobBean() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
+	@EnabledForTestGroups(LONG_RUNNING)
+	void schedulerWithSpringBeanJobFactoryAndQuartzJobBean() throws Exception {
 		DummyJobBean.param = 0;
 		DummyJobBean.count = 0;
 
@@ -255,7 +248,7 @@ public class QuartzSupportTests {
 		trigger.setName("myTrigger");
 		trigger.setJobDetail(jobDetail);
 		trigger.setStartDelay(1);
-		trigger.setRepeatInterval(500);
+		trigger.setRepeatInterval(100);
 		trigger.setRepeatCount(1);
 		trigger.afterPropertiesSet();
 
@@ -267,15 +260,15 @@ public class QuartzSupportTests {
 		bean.start();
 
 		Thread.sleep(500);
-		assertEquals(10, DummyJobBean.param);
-		assertTrue(DummyJobBean.count > 0);
+		assertThat(DummyJobBean.param).isEqualTo(10);
+		assertThat(DummyJobBean.count).isGreaterThan(0);
 
 		bean.destroy();
 	}
 
 	@Test
-	public void schedulerWithSpringBeanJobFactoryAndJobSchedulingData() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
+	@EnabledForTestGroups(LONG_RUNNING)
+	void schedulerWithSpringBeanJobFactoryAndJobSchedulingData() throws Exception {
 		DummyJob.param = 0;
 		DummyJob.count = 0;
 
@@ -286,97 +279,93 @@ public class QuartzSupportTests {
 		bean.start();
 
 		Thread.sleep(500);
-		assertEquals(10, DummyJob.param);
-		assertTrue("DummyJob should have been executed at least once.", DummyJob.count > 0);
+		assertThat(DummyJob.param).isEqualTo(10);
+		assertThat(DummyJob.count).as("DummyJob should have been executed at least once.").isGreaterThan(0);
 
 		bean.destroy();
 	}
 
-	/**
-	 * Tests the creation of multiple schedulers (SPR-772)
-	 */
-	@Test
-	public void multipleSchedulers() throws Exception {
-		ClassPathXmlApplicationContext ctx = context("multipleSchedulers.xml");
-		try {
+	@Test  // SPR-772
+	void multipleSchedulers() throws Exception {
+		try (ClassPathXmlApplicationContext ctx = context("multipleSchedulers.xml")) {
 			Scheduler scheduler1 = (Scheduler) ctx.getBean("scheduler1");
 			Scheduler scheduler2 = (Scheduler) ctx.getBean("scheduler2");
-			assertNotSame(scheduler1, scheduler2);
-			assertEquals("quartz1", scheduler1.getSchedulerName());
-			assertEquals("quartz2", scheduler2.getSchedulerName());
+			assertThat(scheduler2).isNotSameAs(scheduler1);
+			assertThat(scheduler1.getSchedulerName()).isEqualTo("quartz1");
+			assertThat(scheduler2.getSchedulerName()).isEqualTo("quartz2");
 		}
-		finally {
-			ctx.close();
+	}
+
+	@Test  // SPR-16884
+	void multipleSchedulersWithQuartzProperties() throws Exception {
+		try (ClassPathXmlApplicationContext ctx = context("multipleSchedulersWithQuartzProperties.xml")) {
+			Scheduler scheduler1 = (Scheduler) ctx.getBean("scheduler1");
+			Scheduler scheduler2 = (Scheduler) ctx.getBean("scheduler2");
+			assertThat(scheduler2).isNotSameAs(scheduler1);
+			assertThat(scheduler1.getSchedulerName()).isEqualTo("quartz1");
+			assertThat(scheduler2.getSchedulerName()).isEqualTo("quartz2");
 		}
 	}
 
 	@Test
-	public void twoAnonymousMethodInvokingJobDetailFactoryBeans() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
-		ClassPathXmlApplicationContext ctx = context("multipleAnonymousMethodInvokingJobDetailFB.xml");
-		Thread.sleep(3000);
-		try {
+	@EnabledForTestGroups(LONG_RUNNING)
+	void twoAnonymousMethodInvokingJobDetailFactoryBeans() throws Exception {
+		try (ClassPathXmlApplicationContext ctx = context("multipleAnonymousMethodInvokingJobDetailFB.xml")) {
 			QuartzTestBean exportService = (QuartzTestBean) ctx.getBean("exportService");
 			QuartzTestBean importService = (QuartzTestBean) ctx.getBean("importService");
 
-			assertEquals("doImport called exportService", 0, exportService.getImportCount());
-			assertEquals("doExport not called on exportService", 2, exportService.getExportCount());
-			assertEquals("doImport not called on importService", 2, importService.getImportCount());
-			assertEquals("doExport called on importService", 0, importService.getExportCount());
-		}
-		finally {
-			ctx.close();
+			Thread.sleep(400);
+
+			assertThat(exportService.getImportCount()).as("doImport called exportService").isEqualTo(0);
+			assertThat(exportService.getExportCount()).as("doExport not called on exportService").isEqualTo(2);
+			assertThat(importService.getImportCount()).as("doImport not called on importService").isEqualTo(2);
+			assertThat(importService.getExportCount()).as("doExport called on importService").isEqualTo(0);
 		}
 	}
 
 	@Test
-	public void schedulerAccessorBean() throws Exception {
-		Assume.group(TestGroup.PERFORMANCE);
-		ClassPathXmlApplicationContext ctx = context("schedulerAccessorBean.xml");
-		Thread.sleep(3000);
-		try {
+	@EnabledForTestGroups(LONG_RUNNING)
+	void schedulerAccessorBean() throws Exception {
+		try (ClassPathXmlApplicationContext ctx = context("schedulerAccessorBean.xml")) {
 			QuartzTestBean exportService = (QuartzTestBean) ctx.getBean("exportService");
 			QuartzTestBean importService = (QuartzTestBean) ctx.getBean("importService");
 
-			assertEquals("doImport called exportService", 0, exportService.getImportCount());
-			assertEquals("doExport not called on exportService", 2, exportService.getExportCount());
-			assertEquals("doImport not called on importService", 2, importService.getImportCount());
-			assertEquals("doExport called on importService", 0, importService.getExportCount());
-		}
-		finally {
-			ctx.close();
+			Thread.sleep(400);
+
+			assertThat(exportService.getImportCount()).as("doImport called exportService").isEqualTo(0);
+			assertThat(exportService.getExportCount()).as("doExport not called on exportService").isEqualTo(2);
+			assertThat(importService.getImportCount()).as("doImport not called on importService").isEqualTo(2);
+			assertThat(importService.getExportCount()).as("doExport called on importService").isEqualTo(0);
 		}
 	}
 
 	@Test
-	@SuppressWarnings("resource")
-	public void schedulerAutoStartsOnContextRefreshedEventByDefault() throws Exception {
+	void schedulerAutoStartsOnContextRefreshedEventByDefault() throws Exception {
 		StaticApplicationContext context = new StaticApplicationContext();
 		context.registerBeanDefinition("scheduler", new RootBeanDefinition(SchedulerFactoryBean.class));
 		Scheduler bean = context.getBean("scheduler", Scheduler.class);
-		assertFalse(bean.isStarted());
+		assertThat(bean.isStarted()).isFalse();
 		context.refresh();
-		assertTrue(bean.isStarted());
+		assertThat(bean.isStarted()).isTrue();
 	}
 
 	@Test
-	@SuppressWarnings("resource")
-	public void schedulerAutoStartupFalse() throws Exception {
+	void schedulerAutoStartupFalse() throws Exception {
 		StaticApplicationContext context = new StaticApplicationContext();
-		BeanDefinition beanDefinition = BeanDefinitionBuilder.genericBeanDefinition(
-				SchedulerFactoryBean.class).addPropertyValue("autoStartup", false).getBeanDefinition();
+		BeanDefinition beanDefinition = BeanDefinitionBuilder.genericBeanDefinition(SchedulerFactoryBean.class)
+				.addPropertyValue("autoStartup", false).getBeanDefinition();
 		context.registerBeanDefinition("scheduler", beanDefinition);
 		Scheduler bean = context.getBean("scheduler", Scheduler.class);
-		assertFalse(bean.isStarted());
+		assertThat(bean.isStarted()).isFalse();
 		context.refresh();
-		assertFalse(bean.isStarted());
+		assertThat(bean.isStarted()).isFalse();
 	}
 
 	@Test
-	public void schedulerRepositoryExposure() throws Exception {
-		ClassPathXmlApplicationContext ctx = context("schedulerRepositoryExposure.xml");
-		assertSame(SchedulerRepository.getInstance().lookup("myScheduler"), ctx.getBean("scheduler"));
-		ctx.close();
+	void schedulerRepositoryExposure() {
+		try (ClassPathXmlApplicationContext ctx = context("schedulerRepositoryExposure.xml")) {
+			assertThat(ctx.getBean("scheduler")).isSameAs(SchedulerRepository.getInstance().lookup("myScheduler"));
+		}
 	}
 
 	/**
@@ -384,25 +373,38 @@ public class QuartzSupportTests {
 	 * TODO: Against Quartz 2.2, this test's job doesn't actually execute anymore...
 	 */
 	@Test
-	public void schedulerWithHsqlDataSource() throws Exception {
-		// Assume.group(TestGroup.PERFORMANCE);
-
+	void schedulerWithHsqlDataSource() {
 		DummyJob.param = 0;
 		DummyJob.count = 0;
 
-		ClassPathXmlApplicationContext ctx = context("databasePersistence.xml");
-		JdbcTemplate jdbcTemplate = new JdbcTemplate(ctx.getBean(DataSource.class));
-		assertFalse("No triggers were persisted", jdbcTemplate.queryForList("SELECT * FROM qrtz_triggers").isEmpty());
+		try (ClassPathXmlApplicationContext ctx = context("databasePersistence.xml")) {
+			JdbcTemplate jdbcTemplate = new JdbcTemplate(ctx.getBean(DataSource.class));
+			assertThat(jdbcTemplate.queryForList("SELECT * FROM qrtz_triggers").isEmpty()).as("No triggers were persisted").isFalse();
+			ctx.restart();
+		}
+	}
 
-		/*
-		Thread.sleep(3000);
-		try {
-			assertTrue("DummyJob should have been executed at least once.", DummyJob.count > 0);
-		}
-		finally {
-			ctx.close();
-		}
-		*/
+	@Test
+	void schedulerFactoryBeanWithCustomJobStore() throws Exception {
+		StaticApplicationContext context = new StaticApplicationContext();
+
+		String dbName = "mydb";
+		EmbeddedDatabase database = new EmbeddedDatabaseBuilder().setName(dbName).build();
+
+		Properties properties = new Properties();
+		properties.setProperty("org.quartz.jobStore.class", JobStoreTX.class.getName());
+		properties.setProperty("org.quartz.jobStore.dataSource", dbName);
+
+		BeanDefinition beanDefinition = BeanDefinitionBuilder.genericBeanDefinition(SchedulerFactoryBean.class)
+				.addPropertyValue("autoStartup", false)
+				.addPropertyValue("dataSource", database)
+				.addPropertyValue("quartzProperties", properties)
+				.getBeanDefinition();
+		context.registerBeanDefinition("scheduler", beanDefinition);
+
+		Scheduler scheduler = context.getBean(Scheduler.class);
+
+		assertThat(scheduler.getMetaData().getJobStoreClass()).isEqualTo(JobStoreTX.class);
 	}
 
 	private ClassPathXmlApplicationContext context(String path) {
@@ -410,7 +412,7 @@ public class QuartzSupportTests {
 	}
 
 
-	public static class CountingTaskExecutor implements TaskExecutor {
+	private static class CountingTaskExecutor implements TaskExecutor {
 
 		private int count;
 
@@ -422,12 +424,14 @@ public class QuartzSupportTests {
 	}
 
 
-	public static class DummyJob implements Job {
+	private static class DummyJob implements Job {
 
 		private static int param;
 
 		private static int count;
 
+		@SuppressWarnings("unused")
+		// Must be public
 		public void setParam(int value) {
 			if (param > 0) {
 				throw new IllegalStateException("Param already set");
@@ -436,18 +440,19 @@ public class QuartzSupportTests {
 		}
 
 		@Override
-		public synchronized void execute(JobExecutionContext jobExecutionContext) throws JobExecutionException {
+		public synchronized void execute(JobExecutionContext jobExecutionContext) {
 			count++;
 		}
 	}
 
 
-	public static class DummyJobBean extends QuartzJobBean {
+	private static class DummyJobBean extends QuartzJobBean {
 
 		private static int param;
 
 		private static int count;
 
+		@SuppressWarnings("unused")
 		public void setParam(int value) {
 			if (param > 0) {
 				throw new IllegalStateException("Param already set");
@@ -456,13 +461,13 @@ public class QuartzSupportTests {
 		}
 
 		@Override
-		protected synchronized void executeInternal(JobExecutionContext jobExecutionContext) throws JobExecutionException {
+		protected synchronized void executeInternal(JobExecutionContext jobExecutionContext) {
 			count++;
 		}
 	}
 
 
-	public static class DummyRunnable implements Runnable {
+	private static class DummyRunnable implements Runnable {
 
 		@Override
 		public void run() {

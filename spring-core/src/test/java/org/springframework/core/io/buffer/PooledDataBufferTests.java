@@ -1,73 +1,103 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.io.buffer;
 
 import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.buffer.UnpooledByteBufAllocator;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 /**
  * @author Arjen Poutsma
+ * @author Sam Brannen
  */
-@RunWith(Parameterized.class)
-public class PooledDataBufferTests {
+class PooledDataBufferTests {
 
-	@Parameterized.Parameter
-	public DataBufferFactory dataBufferFactory;
+	@Nested
+	class UnpooledByteBufAllocatorWithPreferDirectTrueTests implements PooledDataBufferTestingTrait {
 
-	@Parameterized.Parameters(name = "{0}")
-	public static Object[][] buffers() {
-
-		return new Object[][]{
-				{new NettyDataBufferFactory(new UnpooledByteBufAllocator(true))},
-				{new NettyDataBufferFactory(new UnpooledByteBufAllocator(false))},
-				{new NettyDataBufferFactory(new PooledByteBufAllocator(true))},
-				{new NettyDataBufferFactory(new PooledByteBufAllocator(false))}};
+		@Override
+		public DataBufferFactory createDataBufferFactory() {
+			return new NettyDataBufferFactory(new UnpooledByteBufAllocator(true));
+		}
 	}
 
-	private PooledDataBuffer createDataBuffer(int capacity) {
-		return (PooledDataBuffer) dataBufferFactory.allocateBuffer(capacity);
+
+	@Nested
+	class UnpooledByteBufAllocatorWithPreferDirectFalseTests implements PooledDataBufferTestingTrait {
+
+		@Override
+		public DataBufferFactory createDataBufferFactory() {
+			return new NettyDataBufferFactory(new UnpooledByteBufAllocator(true));
+		}
 	}
 
-	@Test
-	public void retainAndRelease() {
-		PooledDataBuffer buffer = createDataBuffer(1);
-		buffer.write((byte) 'a');
 
-		buffer.retain();
-		boolean result = buffer.release();
-		assertFalse(result);
-		result = buffer.release();
-		assertTrue(result);
+	@Nested
+	class PooledByteBufAllocatorWithPreferDirectTrueTests implements PooledDataBufferTestingTrait {
+
+		@Override
+		public DataBufferFactory createDataBufferFactory() {
+			return new NettyDataBufferFactory(new PooledByteBufAllocator(true));
+		}
 	}
 
-	@Test(expected = IllegalStateException.class)
-	public void tooManyReleases() {
-		PooledDataBuffer buffer = createDataBuffer(1);
-		buffer.write((byte) 'a');
 
-		buffer.release();
-		buffer.release();
+	@Nested
+	class PooledByteBufAllocatorWithPreferDirectFalseTests implements PooledDataBufferTestingTrait {
+
+		@Override
+		public DataBufferFactory createDataBufferFactory() {
+			return new NettyDataBufferFactory(new PooledByteBufAllocator(true));
+		}
 	}
 
+	@Nested
+	class Jetty implements PooledDataBufferTestingTrait {
+
+		@Override
+		public DataBufferFactory createDataBufferFactory() {
+			return new JettyDataBufferFactory();
+		}
+	}
+
+
+	interface PooledDataBufferTestingTrait {
+
+		DataBufferFactory createDataBufferFactory();
+
+		default PooledDataBuffer createDataBuffer(int capacity) {
+			return (PooledDataBuffer) createDataBufferFactory().allocateBuffer(capacity);
+		}
+
+		@Test
+		default void retainAndRelease() {
+			PooledDataBuffer buffer = createDataBuffer(1);
+			buffer.write((byte) 'a');
+			assertThat(buffer.isAllocated()).isTrue();
+
+			buffer.retain();
+			assertThat(buffer.isAllocated()).isTrue();
+			assertThat(buffer.release()).isFalse();
+			assertThat(buffer.isAllocated()).isTrue();
+			assertThat(buffer.release()).isTrue();
+			assertThat(buffer.isAllocated()).isFalse();
+		}
+
+		@Test
+		default void tooManyReleases() {
+			PooledDataBuffer buffer = createDataBuffer(1);
+			buffer.write((byte) 'a');
+
+			buffer.release();
+			assertThatIllegalStateException().isThrownBy(buffer::release);
+		}
+	}
 
 }

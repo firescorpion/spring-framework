@@ -1,128 +1,126 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.context.request.async;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.web.context.request.async.DeferredResult.DeferredResultHandler;
 
-import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
  * DeferredResult tests.
  *
  * @author Rossen Stoyanchev
  */
-public class DeferredResultTests {
+class DeferredResultTests {
 
 	@Test
-	public void setResult() {
-		DeferredResultHandler handler = mock(DeferredResultHandler.class);
+	void setResult() {
+		DeferredResultHandler handler = mock();
 
 		DeferredResult<String> result = new DeferredResult<>();
 		result.setResultHandler(handler);
 
-		assertTrue(result.setResult("hello"));
+		assertThat(result.setResult("hello")).isTrue();
 		verify(handler).handleResult("hello");
 	}
 
 	@Test
-	public void setResultTwice() {
-		DeferredResultHandler handler = mock(DeferredResultHandler.class);
+	void setResultTwice() {
+		DeferredResultHandler handler = mock();
 
 		DeferredResult<String> result = new DeferredResult<>();
 		result.setResultHandler(handler);
 
-		assertTrue(result.setResult("hello"));
-		assertFalse(result.setResult("hi"));
+		assertThat(result.setResult("hello")).isTrue();
+		assertThat(result.setResult("hi")).isFalse();
 
 		verify(handler).handleResult("hello");
 	}
 
 	@Test
-	public void isSetOrExpired() {
-		DeferredResultHandler handler = mock(DeferredResultHandler.class);
+	void isSetOrExpired() {
+		DeferredResultHandler handler = mock();
 
 		DeferredResult<String> result = new DeferredResult<>();
 		result.setResultHandler(handler);
 
-		assertFalse(result.isSetOrExpired());
+		assertThat(result.isSetOrExpired()).isFalse();
 
 		result.setResult("hello");
 
-		assertTrue(result.isSetOrExpired());
+		assertThat(result.isSetOrExpired()).isTrue();
 
 		verify(handler).handleResult("hello");
 	}
 
 	@Test
-	public void hasResult() {
-		DeferredResultHandler handler = mock(DeferredResultHandler.class);
+	void hasResult() {
+		DeferredResultHandler handler = mock();
 
 		DeferredResult<String> result = new DeferredResult<>();
 		result.setResultHandler(handler);
 
-		assertFalse(result.hasResult());
-		assertNull(result.getResult());
+		assertThat(result.hasResult()).isFalse();
+		assertThat(result.getResult()).isNull();
 
 		result.setResult("hello");
 
-		assertEquals("hello", result.getResult());
+		assertThat(result.getResult()).isEqualTo("hello");
 	}
 
 	@Test
-	public void onCompletion() throws Exception {
+	void onCompletion() throws Exception {
 		final StringBuilder sb = new StringBuilder();
 
 		DeferredResult<String> result = new DeferredResult<>();
-		result.onCompletion(new Runnable() {
-			@Override
-			public void run() {
-				sb.append("completion event");
-			}
-		});
+		result.onCompletion(() -> sb.append("completion event"));
 
-		result.getInterceptor().afterCompletion(null, null);
+		result.getLifecycleInterceptor().afterCompletion(null, null);
 
-		assertTrue(result.isSetOrExpired());
-		assertEquals("completion event", sb.toString());
+		assertThat(result.isSetOrExpired()).isTrue();
+		assertThat(sb.toString()).isEqualTo("completion event");
 	}
 
 	@Test
-	public void onTimeout() throws Exception {
+	void onTimeout() throws Exception {
 		final StringBuilder sb = new StringBuilder();
 
-		DeferredResultHandler handler = mock(DeferredResultHandler.class);
+		DeferredResultHandler handler = mock();
 
 		DeferredResult<String> result = new DeferredResult<>(null, "timeout result");
 		result.setResultHandler(handler);
-		result.onTimeout(new Runnable() {
-			@Override
-			public void run() {
-				sb.append("timeout event");
-			}
-		});
+		result.onTimeout(() -> sb.append("timeout event"));
 
-		result.getInterceptor().handleTimeout(null, null);
+		result.getLifecycleInterceptor().handleTimeout(null, null);
 
-		assertEquals("timeout event", sb.toString());
-		assertFalse("Should not be able to set result a second time", result.setResult("hello"));
+		assertThat(sb.toString()).isEqualTo("timeout event");
+		assertThat(result.setResult("hello")).as("Should not be able to set result a second time").isFalse();
 		verify(handler).handleResult("timeout result");
+	}
+
+	@Test
+	void onError() throws Exception {
+		final StringBuilder sb = new StringBuilder();
+
+		DeferredResultHandler handler = mock();
+
+		DeferredResult<String> result = new DeferredResult<>(null, "error result");
+		result.setResultHandler(handler);
+		Exception e = new Exception();
+		result.onError(t -> sb.append("error event"));
+
+		result.getLifecycleInterceptor().handleError(null, null, e);
+
+		assertThat(sb.toString()).isEqualTo("error event");
+		assertThat(result.setResult("hello")).as("Should not be able to set result a second time").isFalse();
+		verify(handler).handleResult(e);
 	}
 
 }

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.bind;
@@ -19,6 +8,9 @@ package org.springframework.web.bind;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.util.Assert;
 import org.springframework.validation.Errors;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
@@ -47,9 +39,7 @@ public class EscapedErrors implements Errors {
 	 * Create a new EscapedErrors instance for the given source instance.
 	 */
 	public EscapedErrors(Errors source) {
-		if (source == null) {
-			throw new IllegalArgumentException("Cannot wrap a null instance");
-		}
+		Assert.notNull(source, "Errors source must not be null");
 		this.source = source;
 	}
 
@@ -95,22 +85,24 @@ public class EscapedErrors implements Errors {
 	}
 
 	@Override
-	public void reject(String errorCode, Object[] errorArgs, String defaultMessage) {
+	public void reject(String errorCode, Object @Nullable [] errorArgs, @Nullable String defaultMessage) {
 		this.source.reject(errorCode, errorArgs, defaultMessage);
 	}
 
 	@Override
-	public void rejectValue(String field, String errorCode) {
+	public void rejectValue(@Nullable String field, String errorCode) {
 		this.source.rejectValue(field, errorCode);
 	}
 
 	@Override
-	public void rejectValue(String field, String errorCode, String defaultMessage) {
+	public void rejectValue(@Nullable String field, String errorCode, String defaultMessage) {
 		this.source.rejectValue(field, errorCode, defaultMessage);
 	}
 
 	@Override
-	public void rejectValue(String field, String errorCode, Object[] errorArgs, String defaultMessage) {
+	public void rejectValue(@Nullable String field, String errorCode,
+			Object @Nullable [] errorArgs, @Nullable String defaultMessage) {
+
 		this.source.rejectValue(field, errorCode, errorArgs, defaultMessage);
 	}
 
@@ -151,7 +143,7 @@ public class EscapedErrors implements Errors {
 	}
 
 	@Override
-	public ObjectError getGlobalError() {
+	public @Nullable ObjectError getGlobalError() {
 		return escapeObjectError(this.source.getGlobalError());
 	}
 
@@ -167,12 +159,12 @@ public class EscapedErrors implements Errors {
 
 	@Override
 	public List<FieldError> getFieldErrors() {
-		return this.source.getFieldErrors();
+		return escapeObjectErrors(this.source.getFieldErrors());
 	}
 
 	@Override
-	public FieldError getFieldError() {
-		return this.source.getFieldError();
+	public @Nullable FieldError getFieldError() {
+		return escapeObjectError(this.source.getFieldError());
 	}
 
 	@Override
@@ -191,41 +183,42 @@ public class EscapedErrors implements Errors {
 	}
 
 	@Override
-	public FieldError getFieldError(String field) {
+	public @Nullable FieldError getFieldError(String field) {
 		return escapeObjectError(this.source.getFieldError(field));
 	}
 
 	@Override
-	public Object getFieldValue(String field) {
+	public @Nullable Object getFieldValue(String field) {
 		Object value = this.source.getFieldValue(field);
-		return (value instanceof String ? HtmlUtils.htmlEscape((String) value) : value);
+		return (value instanceof String text ? HtmlUtils.htmlEscape(text) : value);
 	}
 
 	@Override
-	public Class<?> getFieldType(String field) {
+	public @Nullable Class<?> getFieldType(String field) {
 		return this.source.getFieldType(field);
 	}
 
 	@SuppressWarnings("unchecked")
-	private <T extends ObjectError> T escapeObjectError(T source) {
+	private <T extends ObjectError> @Nullable T escapeObjectError(@Nullable T source) {
 		if (source == null) {
 			return null;
 		}
-		if (source instanceof FieldError) {
-			FieldError fieldError = (FieldError) source;
+		String defaultMessage = source.getDefaultMessage();
+		if (defaultMessage != null) {
+			defaultMessage = HtmlUtils.htmlEscape(defaultMessage);
+		}
+		if (source instanceof FieldError fieldError) {
 			Object value = fieldError.getRejectedValue();
-			if (value instanceof String) {
-				value = HtmlUtils.htmlEscape((String) value);
+			if (value instanceof String text) {
+				value = HtmlUtils.htmlEscape(text);
 			}
 			return (T) new FieldError(
-					fieldError.getObjectName(), fieldError.getField(), value,
-					fieldError.isBindingFailure(), fieldError.getCodes(),
-					fieldError.getArguments(), HtmlUtils.htmlEscape(fieldError.getDefaultMessage()));
+					fieldError.getObjectName(), fieldError.getField(), value, fieldError.isBindingFailure(),
+					fieldError.getCodes(), fieldError.getArguments(), defaultMessage);
 		}
 		else {
 			return (T) new ObjectError(
-					source.getObjectName(), source.getCodes(), source.getArguments(),
-					HtmlUtils.htmlEscape(source.getDefaultMessage()));
+					source.getObjectName(), source.getCodes(), source.getArguments(), defaultMessage);
 		}
 	}
 

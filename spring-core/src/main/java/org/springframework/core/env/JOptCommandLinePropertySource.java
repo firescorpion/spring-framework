@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.env;
@@ -22,29 +11,37 @@ import java.util.List;
 
 import joptsimple.OptionSet;
 import joptsimple.OptionSpec;
+import org.jspecify.annotations.Nullable;
 
-import org.springframework.util.Assert;
+import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 /**
  * {@link CommandLinePropertySource} implementation backed by a JOpt {@link OptionSet}.
  *
  * <h2>Typical usage</h2>
+ *
  * Configure and execute an {@code OptionParser} against the {@code String[]} of arguments
  * supplied to the {@code main} method, and create a {@link JOptCommandLinePropertySource}
  * using the resulting {@code OptionSet} object:
+ *
  * <pre class="code">
  * public static void main(String[] args) {
  *     OptionParser parser = new OptionParser();
  *     parser.accepts("option1");
  *     parser.accepts("option2").withRequiredArg();
  *     OptionSet options = parser.parse(args);
- *     PropertySource<?> ps = new JOptCommandLinePropertySource(options);
+ *     PropertySource&lt;?&gt; ps = new JOptCommandLinePropertySource(options);
  *     // ...
  * }</pre>
  *
- * See {@link CommandLinePropertySource} for complete general usage examples.
+ * <p>If an option has several representations, the most descriptive is expected
+ * to be set last, and is used as the property name of the associated
+ * {@link EnumerablePropertySource#getPropertyNames()}.
  *
- * <p>Requires JOpt version 4.3 or higher. Tested against JOpt up until 4.6.
+ * <p>See {@link CommandLinePropertySource} for complete general usage examples.
+ *
+ * <p>Requires JOpt Simple version 4.3 or higher. Tested against JOpt up until 5.0.
  *
  * @author Chris Beams
  * @author Juergen Hoeller
@@ -53,7 +50,9 @@ import org.springframework.util.Assert;
  * @see CommandLinePropertySource
  * @see joptsimple.OptionParser
  * @see joptsimple.OptionSet
+ * @deprecated since 6.1 with no plans for a replacement
  */
+@Deprecated(since = "6.1")
 public class JOptCommandLinePropertySource extends CommandLinePropertySource<OptionSet> {
 
 	/**
@@ -84,24 +83,24 @@ public class JOptCommandLinePropertySource extends CommandLinePropertySource<Opt
 	public String[] getPropertyNames() {
 		List<String> names = new ArrayList<>();
 		for (OptionSpec<?> spec : this.source.specs()) {
-			List<String> aliases = new ArrayList<>(spec.options());
-			if (!aliases.isEmpty()) {
-				// Only the longest name is used for enumerating
-				names.add(aliases.get(aliases.size() - 1));
+			// Last option is expected to be the most descriptive.
+			String lastOption = CollectionUtils.lastElement(spec.options());
+			if (lastOption != null) {
+				names.add(lastOption);
 			}
 		}
-		return names.toArray(new String[names.size()]);
+		return StringUtils.toStringArray(names);
 	}
 
 	@Override
-	public List<String> getOptionValues(String name) {
+	public @Nullable List<String> getOptionValues(String name) {
 		List<?> argValues = this.source.valuesOf(name);
 		List<String> stringArgValues = new ArrayList<>();
 		for (Object argValue : argValues) {
-			stringArgValues.add(argValue instanceof String ? (String) argValue : argValue.toString());
+			stringArgValues.add(argValue.toString());
 		}
 		if (stringArgValues.isEmpty()) {
-			return (this.source.has(name) ? Collections.<String>emptyList() : null);
+			return (this.source.has(name) ? Collections.emptyList() : null);
 		}
 		return Collections.unmodifiableList(stringArgValues);
 	}
@@ -111,10 +110,9 @@ public class JOptCommandLinePropertySource extends CommandLinePropertySource<Opt
 		List<?> argValues = this.source.nonOptionArguments();
 		List<String> stringArgValues = new ArrayList<>();
 		for (Object argValue : argValues) {
-			Assert.isInstanceOf(String.class, argValue, "Argument values must be of type String");
-			stringArgValues.add((String) argValue);
+			stringArgValues.add(argValue.toString());
 		}
-		return (stringArgValues.isEmpty() ? Collections.<String>emptyList() :
+		return (stringArgValues.isEmpty() ? Collections.emptyList() :
 				Collections.unmodifiableList(stringArgValues));
 	}
 

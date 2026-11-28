@@ -1,23 +1,14 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.mvc.support;
 
 import java.util.Collection;
 import java.util.Map;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.ui.ModelMap;
 import org.springframework.validation.DataBinder;
@@ -34,17 +25,10 @@ import org.springframework.validation.DataBinder;
 @SuppressWarnings("serial")
 public class RedirectAttributesModelMap extends ModelMap implements RedirectAttributes {
 
-	private final DataBinder dataBinder;
+	private final @Nullable DataBinder dataBinder;
 
 	private final ModelMap flashAttributes = new ModelMap();
 
-	/**
-	 * Class constructor.
-	 * @param dataBinder used to format attribute values as Strings.
-	 */
-	public RedirectAttributesModelMap(DataBinder dataBinder) {
-		this.dataBinder = dataBinder;
-	}
 
 	/**
 	 * Default constructor without a DataBinder.
@@ -53,6 +37,15 @@ public class RedirectAttributesModelMap extends ModelMap implements RedirectAttr
 	public RedirectAttributesModelMap() {
 		this(null);
 	}
+
+	/**
+	 * Constructor with a DataBinder.
+	 * @param dataBinder used to format attribute values as Strings
+	 */
+	public RedirectAttributesModelMap(@Nullable DataBinder dataBinder) {
+		this.dataBinder = dataBinder;
+	}
+
 
 	/**
 	 * Return the attributes candidate for flash storage or an empty Map.
@@ -67,16 +60,16 @@ public class RedirectAttributesModelMap extends ModelMap implements RedirectAttr
 	 * <p>Formats the attribute value as a String before adding it.
 	 */
 	@Override
-	public RedirectAttributesModelMap addAttribute(String attributeName, Object attributeValue) {
+	public RedirectAttributesModelMap addAttribute(String attributeName, @Nullable Object attributeValue) {
 		super.addAttribute(attributeName, formatValue(attributeValue));
 		return this;
 	}
 
-	private String formatValue(Object value) {
+	private @Nullable String formatValue(@Nullable Object value) {
 		if (value == null) {
 			return null;
 		}
-		return (dataBinder != null) ? dataBinder.convertIfNecessary(value, String.class) : value.toString();
+		return (this.dataBinder != null ? this.dataBinder.convertIfNecessary(value, String.class) : value.toString());
 	}
 
 	/**
@@ -94,7 +87,7 @@ public class RedirectAttributesModelMap extends ModelMap implements RedirectAttr
 	 * <p>Each attribute value is formatted as a String before being added.
 	 */
 	@Override
-	public RedirectAttributesModelMap addAllAttributes(Collection<?> attributeValues) {
+	public RedirectAttributesModelMap addAllAttributes(@Nullable Collection<?> attributeValues) {
 		super.addAllAttributes(attributeValues);
 		return this;
 	}
@@ -104,11 +97,9 @@ public class RedirectAttributesModelMap extends ModelMap implements RedirectAttr
 	 * <p>Each attribute value is formatted as a String before being added.
 	 */
 	@Override
-	public RedirectAttributesModelMap addAllAttributes(Map<String, ?> attributes) {
+	public RedirectAttributesModelMap addAllAttributes(@Nullable Map<String, ?> attributes) {
 		if (attributes != null) {
-			for (String key : attributes.keySet()) {
-				addAttribute(key, attributes.get(key));
-			}
+			attributes.forEach(this::addAttribute);
 		}
 		return this;
 	}
@@ -118,13 +109,13 @@ public class RedirectAttributesModelMap extends ModelMap implements RedirectAttr
 	 * <p>Each attribute value is formatted as a String before being merged.
 	 */
 	@Override
-	public RedirectAttributesModelMap mergeAttributes(Map<String, ?> attributes) {
+	public RedirectAttributesModelMap mergeAttributes(@Nullable Map<String, ?> attributes) {
 		if (attributes != null) {
-			for (String key : attributes.keySet()) {
+			attributes.forEach((key, attribute) -> {
 				if (!containsKey(key)) {
-					addAttribute(key, attributes.get(key));
+					addAttribute(key, attribute);
 				}
-			}
+			});
 		}
 		return this;
 	}
@@ -139,7 +130,7 @@ public class RedirectAttributesModelMap extends ModelMap implements RedirectAttr
 	 * <p>The value is formatted as a String before being added.
 	 */
 	@Override
-	public Object put(String key, Object value) {
+	public Object put(String key, @Nullable Object value) {
 		return super.put(key, formatValue(value));
 	}
 
@@ -148,16 +139,14 @@ public class RedirectAttributesModelMap extends ModelMap implements RedirectAttr
 	 * <p>Each value is formatted as a String before being added.
 	 */
 	@Override
-	public void putAll(Map<? extends String, ? extends Object> map) {
+	public void putAll(@Nullable Map<? extends String, ? extends Object> map) {
 		if (map != null) {
-			for (String key : map.keySet()) {
-				put(key, formatValue(map.get(key)));
-			}
+			map.forEach((key, value) -> put(key, formatValue(value)));
 		}
 	}
 
 	@Override
-	public RedirectAttributes addFlashAttribute(String attributeName, Object attributeValue) {
+	public RedirectAttributes addFlashAttribute(String attributeName, @Nullable Object attributeValue) {
 		this.flashAttributes.addAttribute(attributeName, attributeValue);
 		return this;
 	}

@@ -1,170 +1,176 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.filter;
 
-import javax.servlet.FilterChain;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 
-import org.junit.Test;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.Test;
 
-import org.springframework.mock.web.test.MockFilterConfig;
-import org.springframework.mock.web.test.MockHttpServletResponse;
-import org.springframework.mock.web.test.MockServletContext;
+import org.springframework.web.testfixture.servlet.MockFilterConfig;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
+import org.springframework.web.testfixture.servlet.MockServletContext;
 import org.springframework.web.util.WebUtils;
 
-import static org.mockito.BDDMockito.*;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * @author Rick Evans
  * @author Juergen Hoeller
  * @author Vedran Pavic
  */
-public class CharacterEncodingFilterTests {
+class CharacterEncodingFilterTests {
 
 	private static final String FILTER_NAME = "boot";
 
-	private static final String ENCODING = "UTF-8";
+	private static final Charset CHARSET = StandardCharsets.UTF_8;
 
 
 	@Test
-	public void forceEncodingAlwaysSetsEncoding() throws Exception {
-		HttpServletRequest request = mock(HttpServletRequest.class);
-		request.setCharacterEncoding(ENCODING);
+	void forceEncodingAlwaysSetsEncoding() throws Exception {
+		HttpServletRequest request = mock();
+		request.setCharacterEncoding(CHARSET);
 		given(request.getAttribute(WebUtils.ERROR_REQUEST_URI_ATTRIBUTE)).willReturn(null);
-		given(request.getAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX)).willReturn(null);
+		given(request.getAttribute(filteredName(FILTER_NAME))).willReturn(null);
+		given(request.getDispatcherType()).willReturn(DispatcherType.REQUEST);
 
-		HttpServletResponse response = mock(HttpServletResponse.class);
-		FilterChain filterChain = mock(FilterChain.class);
+		HttpServletResponse response = mock();
+		FilterChain filterChain = mock();
 
-		CharacterEncodingFilter filter = new CharacterEncodingFilter(ENCODING, true);
+		CharacterEncodingFilter filter = new CharacterEncodingFilter(CHARSET);
+		filter.setForceEncoding(true);
 		filter.init(new MockFilterConfig(FILTER_NAME));
 		filter.doFilter(request, response, filterChain);
 
-		verify(request).setAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX, Boolean.TRUE);
-		verify(request).removeAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX);
-		verify(response).setCharacterEncoding(ENCODING);
+		verify(request).setAttribute(filteredName(FILTER_NAME), Boolean.TRUE);
+		verify(request).removeAttribute(filteredName(FILTER_NAME));
+		verify(response).setCharacterEncoding(CHARSET);
 		verify(filterChain).doFilter(request, response);
 	}
 
 	@Test
-	public void encodingIfEmptyAndNotForced() throws Exception {
-		HttpServletRequest request = mock(HttpServletRequest.class);
+	void encodingIfEmptyAndNotForced() throws Exception {
+		HttpServletRequest request = mock();
 		given(request.getCharacterEncoding()).willReturn(null);
 		given(request.getAttribute(WebUtils.ERROR_REQUEST_URI_ATTRIBUTE)).willReturn(null);
-		given(request.getAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX)).willReturn(null);
+		given(request.getAttribute(filteredName(FILTER_NAME))).willReturn(null);
+		given(request.getDispatcherType()).willReturn(DispatcherType.REQUEST);
 
 		MockHttpServletResponse response = new MockHttpServletResponse();
 
-		FilterChain filterChain = mock(FilterChain.class);
+		FilterChain filterChain = mock();
 
-		CharacterEncodingFilter filter = new CharacterEncodingFilter(ENCODING);
+		CharacterEncodingFilter filter = new CharacterEncodingFilter(CHARSET);
 		filter.init(new MockFilterConfig(FILTER_NAME));
 		filter.doFilter(request, response, filterChain);
 
-		verify(request).setCharacterEncoding(ENCODING);
-		verify(request).setAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX, Boolean.TRUE);
-		verify(request).removeAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX);
+		verify(request).setCharacterEncoding(CHARSET);
+		verify(request).setAttribute(filteredName(FILTER_NAME), Boolean.TRUE);
+		verify(request).removeAttribute(filteredName(FILTER_NAME));
 		verify(filterChain).doFilter(request, response);
 	}
 
 	@Test
-	public void doesNotIfEncodingIsNotEmptyAndNotForced() throws Exception {
-		HttpServletRequest request = mock(HttpServletRequest.class);
-		given(request.getCharacterEncoding()).willReturn(ENCODING);
+	void doesNotIfEncodingIsNotEmptyAndNotForced() throws Exception {
+		HttpServletRequest request = mock();
+		given(request.getCharacterEncoding()).willReturn(CHARSET.name());
 		given(request.getAttribute(WebUtils.ERROR_REQUEST_URI_ATTRIBUTE)).willReturn(null);
-		given(request.getAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX)).willReturn(null);
+		given(request.getAttribute(filteredName(FILTER_NAME))).willReturn(null);
+		given(request.getDispatcherType()).willReturn(DispatcherType.REQUEST);
 
 		MockHttpServletResponse response = new MockHttpServletResponse();
 
-		FilterChain filterChain = mock(FilterChain.class);
+		FilterChain filterChain = mock();
 
-		CharacterEncodingFilter filter = new CharacterEncodingFilter(ENCODING);
+		CharacterEncodingFilter filter = new CharacterEncodingFilter(CHARSET);
 		filter.init(new MockFilterConfig(FILTER_NAME));
 		filter.doFilter(request, response, filterChain);
 
-		verify(request).setAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX, Boolean.TRUE);
-		verify(request).removeAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX);
+		verify(request).setAttribute(filteredName(FILTER_NAME), Boolean.TRUE);
+		verify(request).removeAttribute(filteredName(FILTER_NAME));
 		verify(filterChain).doFilter(request, response);
 	}
 
 	@Test
-	public void withBeanInitialization() throws Exception {
-		HttpServletRequest request = mock(HttpServletRequest.class);
+	void withBeanInitialization() throws Exception {
+		HttpServletRequest request = mock();
 		given(request.getCharacterEncoding()).willReturn(null);
 		given(request.getAttribute(WebUtils.ERROR_REQUEST_URI_ATTRIBUTE)).willReturn(null);
-		given(request.getAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX)).willReturn(null);
+		given(request.getAttribute(filteredName(FILTER_NAME))).willReturn(null);
+		given(request.getDispatcherType()).willReturn(DispatcherType.REQUEST);
 
 		MockHttpServletResponse response = new MockHttpServletResponse();
 
-		FilterChain filterChain = mock(FilterChain.class);
+		FilterChain filterChain = mock();
 
 		CharacterEncodingFilter filter = new CharacterEncodingFilter();
-		filter.setEncoding(ENCODING);
+		filter.setCharset(CHARSET);
 		filter.setBeanName(FILTER_NAME);
 		filter.setServletContext(new MockServletContext());
 		filter.doFilter(request, response, filterChain);
 
-		verify(request).setCharacterEncoding(ENCODING);
-		verify(request).setAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX, Boolean.TRUE);
-		verify(request).removeAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX);
+		verify(request).setCharacterEncoding(CHARSET);
+		verify(request).setAttribute(filteredName(FILTER_NAME), Boolean.TRUE);
+		verify(request).removeAttribute(filteredName(FILTER_NAME));
 		verify(filterChain).doFilter(request, response);
 	}
 
 	@Test
-	public void withIncompleteInitialization() throws Exception {
-		HttpServletRequest request = mock(HttpServletRequest.class);
+	void withIncompleteInitialization() throws Exception {
+		HttpServletRequest request = mock();
 		given(request.getCharacterEncoding()).willReturn(null);
 		given(request.getAttribute(WebUtils.ERROR_REQUEST_URI_ATTRIBUTE)).willReturn(null);
-		given(request.getAttribute(CharacterEncodingFilter.class.getName() + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX)).willReturn(null);
+		given(request.getAttribute(filteredName(CharacterEncodingFilter.class.getName()))).willReturn(null);
+		given(request.getDispatcherType()).willReturn(DispatcherType.REQUEST);
 
 		MockHttpServletResponse response = new MockHttpServletResponse();
 
-		FilterChain filterChain = mock(FilterChain.class);
+		FilterChain filterChain = mock();
 
-		CharacterEncodingFilter filter = new CharacterEncodingFilter(ENCODING);
+		CharacterEncodingFilter filter = new CharacterEncodingFilter(CHARSET);
 		filter.doFilter(request, response, filterChain);
 
-		verify(request).setCharacterEncoding(ENCODING);
-		verify(request).setAttribute(CharacterEncodingFilter.class.getName() + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX, Boolean.TRUE);
-		verify(request).removeAttribute(CharacterEncodingFilter.class.getName() + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX);
+		verify(request).setCharacterEncoding(CHARSET);
+		verify(request).setAttribute(filteredName(CharacterEncodingFilter.class.getName()), Boolean.TRUE);
+		verify(request).removeAttribute(filteredName(CharacterEncodingFilter.class.getName()));
 		verify(filterChain).doFilter(request, response);
 	}
 
-	// SPR-14240
-	@Test
-	public void setForceEncodingOnRequestOnly() throws Exception {
-		HttpServletRequest request = mock(HttpServletRequest.class);
-		request.setCharacterEncoding(ENCODING);
+	@Test  // SPR-14240
+	void setForceEncodingOnRequestOnly() throws Exception {
+		HttpServletRequest request = mock();
+		request.setCharacterEncoding(CHARSET);
 		given(request.getAttribute(WebUtils.ERROR_REQUEST_URI_ATTRIBUTE)).willReturn(null);
-		given(request.getAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX)).willReturn(null);
+		given(request.getAttribute(filteredName(FILTER_NAME))).willReturn(null);
+		given(request.getDispatcherType()).willReturn(DispatcherType.REQUEST);
 
-		HttpServletResponse response = mock(HttpServletResponse.class);
-		FilterChain filterChain = mock(FilterChain.class);
+		HttpServletResponse response = mock();
+		FilterChain filterChain = mock();
 
-		CharacterEncodingFilter filter = new CharacterEncodingFilter(ENCODING, true, false);
+		CharacterEncodingFilter filter = new CharacterEncodingFilter(CHARSET.name(), true, false);
 		filter.init(new MockFilterConfig(FILTER_NAME));
 		filter.doFilter(request, response, filterChain);
 
-		verify(request).setAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX, Boolean.TRUE);
-		verify(request).removeAttribute(FILTER_NAME + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX);
-		verify(request, times(2)).setCharacterEncoding(ENCODING);
-		verify(response, never()).setCharacterEncoding(ENCODING);
+		verify(request).setAttribute(filteredName(FILTER_NAME), Boolean.TRUE);
+		verify(request).removeAttribute(filteredName(FILTER_NAME));
+		verify(request, times(2)).setCharacterEncoding(CHARSET);
+		verify(response, never()).setCharacterEncoding(CHARSET);
 		verify(filterChain).doFilter(request, response);
+	}
+
+	private String filteredName(String prefix) {
+		return prefix + OncePerRequestFilter.ALREADY_FILTERED_SUFFIX;
 	}
 
 }

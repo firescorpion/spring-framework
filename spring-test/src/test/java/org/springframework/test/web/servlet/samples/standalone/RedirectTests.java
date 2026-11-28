@@ -1,39 +1,32 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.web.servlet.samples.standalone;
 
-import javax.validation.Valid;
-
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.validation.Valid;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.test.web.Person;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.ui.Model;
 import org.springframework.validation.Errors;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-import static org.springframework.test.web.servlet.setup.MockMvcBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
 
 /**
  * Redirect scenarios including saving and retrieving flash attributes.
@@ -41,19 +34,19 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.*;
  * @author Rossen Stoyanchev
  * @author Juergen Hoeller
  */
-public class RedirectTests {
+class RedirectTests {
 
 	private MockMvc mockMvc;
 
 
-	@Before
-	public void setup() {
+	@BeforeEach
+	void setup() {
 		this.mockMvc = standaloneSetup(new PersonController()).build();
 	}
 
 
 	@Test
-	public void save() throws Exception {
+	void save() throws Exception {
 		this.mockMvc.perform(post("/persons").param("name", "Andy"))
 			.andExpect(status().isFound())
 			.andExpect(redirectedUrl("/persons/Joe"))
@@ -64,7 +57,7 @@ public class RedirectTests {
 	}
 
 	@Test
-	public void saveSpecial() throws Exception {
+	void saveSpecial() throws Exception {
 		this.mockMvc.perform(post("/people").param("name", "Andy"))
 				.andExpect(status().isFound())
 				.andExpect(redirectedUrl("/persons/Joe"))
@@ -75,7 +68,7 @@ public class RedirectTests {
 	}
 
 	@Test
-	public void saveWithErrors() throws Exception {
+	void saveWithErrors() throws Exception {
 		this.mockMvc.perform(post("/persons"))
 			.andExpect(status().isOk())
 			.andExpect(forwardedUrl("persons/add"))
@@ -85,7 +78,7 @@ public class RedirectTests {
 	}
 
 	@Test
-	public void saveSpecialWithErrors() throws Exception {
+	void saveSpecialWithErrors() throws Exception {
 		this.mockMvc.perform(post("/people"))
 				.andExpect(status().isOk())
 				.andExpect(forwardedUrl("persons/add"))
@@ -95,7 +88,7 @@ public class RedirectTests {
 	}
 
 	@Test
-	public void getPerson() throws Exception {
+	void getPerson() throws Exception {
 		this.mockMvc.perform(get("/persons/Joe").flashAttr("message", "success!"))
 			.andExpect(status().isOk())
 			.andExpect(forwardedUrl("persons/index"))
@@ -109,13 +102,13 @@ public class RedirectTests {
 	@Controller
 	private static class PersonController {
 
-		@RequestMapping(value="/persons/{name}", method=RequestMethod.GET)
+		@GetMapping("/persons/{name}")
 		public String getPerson(@PathVariable String name, Model model) {
 			model.addAttribute(new Person(name));
 			return "persons/index";
 		}
 
-		@RequestMapping(value="/persons", method=RequestMethod.POST)
+		@PostMapping("/persons")
 		public String save(@Valid Person person, Errors errors, RedirectAttributes redirectAttrs) {
 			if (errors.hasErrors()) {
 				return "persons/add";
@@ -125,7 +118,7 @@ public class RedirectTests {
 			return "redirect:/persons/{name}";
 		}
 
-		@RequestMapping(value="/people", method=RequestMethod.POST)
+		@PostMapping("/people")
 		public Object saveSpecial(@Valid Person person, Errors errors, RedirectAttributes redirectAttrs) {
 			if (errors.hasErrors()) {
 				return "persons/add";

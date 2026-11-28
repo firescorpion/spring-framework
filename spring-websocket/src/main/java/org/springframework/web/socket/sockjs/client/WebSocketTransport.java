@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.sockjs.client;
@@ -19,16 +8,14 @@ package org.springframework.web.socket.sockjs.client;
 import java.net.URI;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
 import org.springframework.context.Lifecycle;
 import org.springframework.util.Assert;
-import org.springframework.util.concurrent.ListenableFuture;
-import org.springframework.util.concurrent.ListenableFutureCallback;
-import org.springframework.util.concurrent.SettableListenableFuture;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHandler;
@@ -51,7 +38,7 @@ public class WebSocketTransport implements Transport, Lifecycle {
 
 	private final WebSocketClient webSocketClient;
 
-	private volatile boolean running = false;
+	private volatile boolean running;
 
 
 	public WebSocketTransport(WebSocketClient webSocketClient) {
@@ -72,9 +59,11 @@ public class WebSocketTransport implements Transport, Lifecycle {
 		return Collections.singletonList(TransportType.WEBSOCKET);
 	}
 
+
 	@Override
-	public ListenableFuture<WebSocketSession> connect(TransportRequest request, WebSocketHandler handler) {
-		final SettableListenableFuture<WebSocketSession> future = new SettableListenableFuture<>();
+	public CompletableFuture<WebSocketSession> connectAsync(TransportRequest request,
+			WebSocketHandler handler) {
+		CompletableFuture<WebSocketSession> future = new CompletableFuture<>();
 		WebSocketClientSockJsSession session = new WebSocketClientSockJsSession(request, handler, future);
 		handler = new ClientSockJsWebSocketHandler(session);
 		request.addTimeoutTask(session.getTimeoutTask());
@@ -82,28 +71,21 @@ public class WebSocketTransport implements Transport, Lifecycle {
 		URI url = request.getTransportUrl();
 		WebSocketHttpHeaders headers = new WebSocketHttpHeaders(request.getHandshakeHeaders());
 		if (logger.isDebugEnabled()) {
-			logger.debug("Starting WebSocket session url=" + url);
+			logger.debug("Starting WebSocket session on " + url);
 		}
-		this.webSocketClient.doHandshake(handler, headers, url).addCallback(
-				new ListenableFutureCallback<WebSocketSession>() {
-					@Override
-					public void onSuccess(WebSocketSession webSocketSession) {
-						// WebSocket session ready, SockJS Session not yet
-					}
-					@Override
-					public void onFailure(Throwable ex) {
-						future.setException(ex);
-					}
-				});
+		this.webSocketClient.execute(handler, headers, url).whenComplete((webSocketSession, throwable) -> {
+			if (throwable != null) {
+				future.completeExceptionally(throwable);
+			}
+		});
 		return future;
 	}
-
 
 	@Override
 	public void start() {
 		if (!isRunning()) {
-			if (this.webSocketClient instanceof Lifecycle) {
-				((Lifecycle) this.webSocketClient).start();
+			if (this.webSocketClient instanceof Lifecycle lifecycle) {
+				lifecycle.start();
 			}
 			else {
 				this.running = true;
@@ -114,8 +96,8 @@ public class WebSocketTransport implements Transport, Lifecycle {
 	@Override
 	public void stop() {
 		if (isRunning()) {
-			if (this.webSocketClient instanceof Lifecycle) {
-				((Lifecycle) this.webSocketClient).stop();
+			if (this.webSocketClient instanceof Lifecycle lifecycle) {
+				lifecycle.stop();
 			}
 			else {
 				this.running = false;
@@ -125,8 +107,8 @@ public class WebSocketTransport implements Transport, Lifecycle {
 
 	@Override
 	public boolean isRunning() {
-		if (this.webSocketClient instanceof Lifecycle) {
-			return ((Lifecycle) this.webSocketClient).isRunning();
+		if (this.webSocketClient instanceof Lifecycle lifecycle) {
+			return lifecycle.isRunning();
 		}
 		else {
 			return this.running;
@@ -144,16 +126,16 @@ public class WebSocketTransport implements Transport, Lifecycle {
 
 		private final WebSocketClientSockJsSession sockJsSession;
 
-		private final AtomicInteger connectCount = new AtomicInteger(0);
+		private final AtomicBoolean connected = new AtomicBoolean();
 
 		public ClientSockJsWebSocketHandler(WebSocketClientSockJsSession session) {
-			Assert.notNull(session);
+			Assert.notNull(session, "Session must not be null");
 			this.sockJsSession = session;
 		}
 
 		@Override
 		public void afterConnectionEstablished(WebSocketSession webSocketSession) throws Exception {
-			Assert.isTrue(this.connectCount.compareAndSet(0, 1));
+			Assert.state(this.connected.compareAndSet(false, true), "Already connected");
 			this.sockJsSession.initializeDelegateSession(webSocketSession);
 		}
 

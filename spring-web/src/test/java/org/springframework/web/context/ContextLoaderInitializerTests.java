@@ -1,40 +1,29 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.context;
 
 import java.util.EventListener;
-import javax.servlet.ServletContextEvent;
-import javax.servlet.ServletException;
 
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.servlet.ServletContextEvent;
+import jakarta.servlet.ServletException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.springframework.mock.web.test.MockServletContext;
 import org.springframework.web.context.support.StaticWebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
+import org.springframework.web.testfixture.servlet.MockServletContext;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Test case for {@link AbstractContextLoaderInitializer}.
  *
  * @author Arjen Poutsma
  */
-public class ContextLoaderInitializerTests {
+class ContextLoaderInitializerTests {
 
 	private static final String BEAN_NAME = "myBean";
 
@@ -44,26 +33,26 @@ public class ContextLoaderInitializerTests {
 
 	private EventListener eventListener;
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setUp() {
 		servletContext = new MyMockServletContext();
 		initializer = new MyContextLoaderInitializer();
 		eventListener = null;
 	}
 
 	@Test
-	public void register() throws ServletException {
+	void register() throws ServletException {
 		initializer.onStartup(servletContext);
 
-		assertTrue(eventListener instanceof ContextLoaderListener);
+		assertThat(eventListener).isInstanceOf(ContextLoaderListener.class);
 		ContextLoaderListener cll = (ContextLoaderListener) eventListener;
 		cll.contextInitialized(new ServletContextEvent(servletContext));
 
 		WebApplicationContext applicationContext = WebApplicationContextUtils
 				.getRequiredWebApplicationContext(servletContext);
 
-		assertTrue(applicationContext.containsBean(BEAN_NAME));
-		assertTrue(applicationContext.getBean(BEAN_NAME) instanceof MyBean);
+		assertThat(applicationContext.containsBean(BEAN_NAME)).isTrue();
+		assertThat(applicationContext.getBean(BEAN_NAME)).isInstanceOf(MyBean.class);
 	}
 
 	private class MyMockServletContext extends MockServletContext {

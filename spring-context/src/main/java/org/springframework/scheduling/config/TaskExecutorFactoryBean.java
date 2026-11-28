@@ -1,22 +1,13 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.scheduling.config;
 
 import java.util.concurrent.RejectedExecutionHandler;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.BeanNameAware;
 import org.springframework.beans.factory.DisposableBean;
@@ -37,17 +28,17 @@ import org.springframework.util.StringUtils;
 public class TaskExecutorFactoryBean implements
 		FactoryBean<TaskExecutor>, BeanNameAware, InitializingBean, DisposableBean {
 
-	private String poolSize;
+	private @Nullable String poolSize;
 
-	private Integer queueCapacity;
+	private @Nullable Integer queueCapacity;
 
-	private RejectedExecutionHandler rejectedExecutionHandler;
+	private @Nullable RejectedExecutionHandler rejectedExecutionHandler;
 
-	private Integer keepAliveSeconds;
+	private @Nullable Integer keepAliveSeconds;
 
-	private String beanName;
+	private @Nullable String beanName;
 
-	private ThreadPoolTaskExecutor target;
+	private @Nullable ThreadPoolTaskExecutor target;
 
 
 	public void setPoolSize(String poolSize) {
@@ -74,32 +65,33 @@ public class TaskExecutorFactoryBean implements
 
 	@Override
 	public void afterPropertiesSet() {
-		this.target = new ThreadPoolTaskExecutor();
-		determinePoolSizeRange();
+		ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+		determinePoolSizeRange(executor);
 		if (this.queueCapacity != null) {
-			this.target.setQueueCapacity(this.queueCapacity);
+			executor.setQueueCapacity(this.queueCapacity);
 		}
 		if (this.keepAliveSeconds != null) {
-			this.target.setKeepAliveSeconds(this.keepAliveSeconds);
+			executor.setKeepAliveSeconds(this.keepAliveSeconds);
 		}
 		if (this.rejectedExecutionHandler != null) {
-			this.target.setRejectedExecutionHandler(this.rejectedExecutionHandler);
+			executor.setRejectedExecutionHandler(this.rejectedExecutionHandler);
 		}
 		if (this.beanName != null) {
-			this.target.setThreadNamePrefix(this.beanName + "-");
+			executor.setThreadNamePrefix(this.beanName + "-");
 		}
-		this.target.afterPropertiesSet();
+		executor.afterPropertiesSet();
+		this.target = executor;
 	}
 
-	private void determinePoolSizeRange() {
+	private void determinePoolSizeRange(ThreadPoolTaskExecutor executor) {
 		if (StringUtils.hasText(this.poolSize)) {
 			try {
 				int corePoolSize;
 				int maxPoolSize;
 				int separatorIndex = this.poolSize.indexOf('-');
 				if (separatorIndex != -1) {
-					corePoolSize = Integer.valueOf(this.poolSize.substring(0, separatorIndex));
-					maxPoolSize = Integer.valueOf(this.poolSize.substring(separatorIndex + 1, this.poolSize.length()));
+					corePoolSize = Integer.parseInt(this.poolSize, 0, separatorIndex, 10);
+					maxPoolSize = Integer.parseInt(this.poolSize, separatorIndex + 1, this.poolSize.length(), 10);
 					if (corePoolSize > maxPoolSize) {
 						throw new IllegalArgumentException(
 								"Lower bound of pool-size range must not exceed the upper bound");
@@ -109,7 +101,7 @@ public class TaskExecutorFactoryBean implements
 						if (corePoolSize == 0) {
 							// Actually set 'corePoolSize' to the upper bound of the range
 							// but allow core threads to timeout...
-							this.target.setAllowCoreThreadTimeOut(true);
+							executor.setAllowCoreThreadTimeOut(true);
 							corePoolSize = maxPoolSize;
 						}
 						else {
@@ -120,23 +112,23 @@ public class TaskExecutorFactoryBean implements
 					}
 				}
 				else {
-					Integer value = Integer.valueOf(this.poolSize);
+					int value = Integer.parseInt(this.poolSize);
 					corePoolSize = value;
 					maxPoolSize = value;
 				}
-				this.target.setCorePoolSize(corePoolSize);
-				this.target.setMaxPoolSize(maxPoolSize);
+				executor.setCorePoolSize(corePoolSize);
+				executor.setMaxPoolSize(maxPoolSize);
 			}
 			catch (NumberFormatException ex) {
 				throw new IllegalArgumentException("Invalid pool-size value [" + this.poolSize + "]: only single " +
-						"maximum integer (e.g. \"5\") and minimum-maximum range (e.g. \"3-5\") are supported", ex);
+						"maximum integer (for example, \"5\") and minimum-maximum range (for example, \"3-5\") are supported", ex);
 			}
 		}
 	}
 
 
 	@Override
-	public TaskExecutor getObject() {
+	public @Nullable TaskExecutor getObject() {
 		return this.target;
 	}
 
@@ -153,7 +145,9 @@ public class TaskExecutorFactoryBean implements
 
 	@Override
 	public void destroy() {
-		this.target.destroy();
+		if (this.target != null) {
+			this.target.destroy();
+		}
 	}
 
 }

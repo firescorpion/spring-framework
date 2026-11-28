@@ -1,24 +1,13 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.factory.config;
 
-import org.junit.Before;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.FatalBeanException;
 import org.springframework.beans.factory.BeanFactory;
@@ -27,28 +16,30 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.core.NestedCheckedException;
 import org.springframework.core.NestedRuntimeException;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
-import static org.springframework.beans.factory.support.BeanDefinitionBuilder.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.mockito.Mockito.mock;
+import static org.springframework.beans.factory.support.BeanDefinitionBuilder.genericBeanDefinition;
 
 /**
- * Unit tests for {@link ServiceLocatorFactoryBean}.
+ * Tests for {@link ServiceLocatorFactoryBean}.
  *
  * @author Colin Sampaleanu
  * @author Rick Evans
  * @author Chris Beams
  */
-public class ServiceLocatorFactoryBeanTests {
+class ServiceLocatorFactoryBeanTests {
 
 	private DefaultListableBeanFactory bf;
 
-	@Before
-	public void setUp() {
+	@BeforeEach
+	void setUp() {
 		bf = new DefaultListableBeanFactory();
 	}
 
 	@Test
-	public void testNoArgGetter() {
+	void noArgGetter() {
 		bf.registerBeanDefinition("testService", genericBeanDefinition(TestService.class).getBeanDefinition());
 		bf.registerBeanDefinition("factory",
 				genericBeanDefinition(ServiceLocatorFactoryBean.class)
@@ -57,11 +48,11 @@ public class ServiceLocatorFactoryBeanTests {
 
 		TestServiceLocator factory = (TestServiceLocator) bf.getBean("factory");
 		TestService testService = factory.getTestService();
-		assertNotNull(testService);
+		assertThat(testService).isNotNull();
 	}
 
 	@Test
-	public void testErrorOnTooManyOrTooFew() throws Exception {
+	void errorOnTooManyOrTooFew() {
 		bf.registerBeanDefinition("testService", genericBeanDefinition(TestService.class).getBeanDefinition());
 		bf.registerBeanDefinition("testServiceInstance2", genericBeanDefinition(TestService.class).getBeanDefinition());
 		bf.registerBeanDefinition("factory",
@@ -76,31 +67,16 @@ public class ServiceLocatorFactoryBeanTests {
 				genericBeanDefinition(ServiceLocatorFactoryBean.class)
 				.addPropertyValue("serviceLocatorInterface", TestService2Locator.class)
 				.getBeanDefinition());
-
-		try {
-			TestServiceLocator factory = (TestServiceLocator) bf.getBean("factory");
-			factory.getTestService();
-			fail("Must fail on more than one matching type");
-		}
-		catch (NoSuchBeanDefinitionException ex) { /* expected */ }
-
-		try {
-			TestServiceLocator2 factory = (TestServiceLocator2) bf.getBean("factory2");
-			factory.getTestService(null);
-			fail("Must fail on more than one matching type");
-		}
-		catch (NoSuchBeanDefinitionException ex) { /* expected */ }
-
-		try {
-			TestService2Locator factory = (TestService2Locator) bf.getBean("factory3");
-			factory.getTestService();
-			fail("Must fail on no matching types");
-		}
-		catch (NoSuchBeanDefinitionException ex) { /* expected */ }
+		assertThatExceptionOfType(NoSuchBeanDefinitionException.class).as("more than one matching type").isThrownBy(() ->
+			((TestServiceLocator) bf.getBean("factory")).getTestService());
+		assertThatExceptionOfType(NoSuchBeanDefinitionException.class).as("more than one matching type").isThrownBy(() ->
+			((TestServiceLocator2) bf.getBean("factory2")).getTestService(null));
+		assertThatExceptionOfType(NoSuchBeanDefinitionException.class).as("no matching types").isThrownBy(() ->
+			((TestService2Locator) bf.getBean("factory3")).getTestService());
 	}
 
 	@Test
-	public void testErrorOnTooManyOrTooFewWithCustomServiceLocatorException() {
+	void errorOnTooManyOrTooFewWithCustomServiceLocatorException() {
 		bf.registerBeanDefinition("testService", genericBeanDefinition(TestService.class).getBeanDefinition());
 		bf.registerBeanDefinition("testServiceInstance2", genericBeanDefinition(TestService.class).getBeanDefinition());
 		bf.registerBeanDefinition("factory",
@@ -118,35 +94,18 @@ public class ServiceLocatorFactoryBeanTests {
 				.addPropertyValue("serviceLocatorInterface", TestService2Locator.class)
 				.addPropertyValue("serviceLocatorExceptionClass", CustomServiceLocatorException3.class)
 				.getBeanDefinition());
-
-		try {
-			TestServiceLocator factory = (TestServiceLocator) bf.getBean("factory");
-			factory.getTestService();
-			fail("Must fail on more than one matching type");
-		}
-		catch (CustomServiceLocatorException1 expected) {
-			assertTrue(expected.getCause() instanceof NoSuchBeanDefinitionException);
-		}
-
-		try {
-			TestServiceLocator2 factory2 = (TestServiceLocator2) bf.getBean("factory2");
-			factory2.getTestService(null);
-			fail("Must fail on more than one matching type");
-		}
-		catch (CustomServiceLocatorException2 expected) {
-			assertTrue(expected.getCause() instanceof NoSuchBeanDefinitionException);
-		}
-
-		try {
-			TestService2Locator factory3 = (TestService2Locator) bf.getBean("factory3");
-			factory3.getTestService();
-			fail("Must fail on no matching type");
-		}
-		catch (CustomServiceLocatorException3 ex) { /* expected */ }
+		assertThatExceptionOfType(CustomServiceLocatorException1.class).as("more than one matching type").isThrownBy(() ->
+				((TestServiceLocator) bf.getBean("factory")).getTestService())
+			.withCauseInstanceOf(NoSuchBeanDefinitionException.class);
+		assertThatExceptionOfType(CustomServiceLocatorException2.class).as("more than one matching type").isThrownBy(() ->
+				((TestServiceLocator2) bf.getBean("factory2")).getTestService(null))
+			.withCauseInstanceOf(NoSuchBeanDefinitionException.class);
+		assertThatExceptionOfType(CustomServiceLocatorException3.class).as("no matching type").isThrownBy(() ->
+				((TestService2Locator) bf.getBean("factory3")).getTestService());
 	}
 
 	@Test
-	public void testStringArgGetter() throws Exception {
+	void stringArgGetter() throws Exception {
 		bf.registerBeanDefinition("testService", genericBeanDefinition(TestService.class).getBeanDefinition());
 		bf.registerBeanDefinition("factory",
 				genericBeanDefinition(ServiceLocatorFactoryBean.class)
@@ -161,15 +120,12 @@ public class ServiceLocatorFactoryBeanTests {
 		// now test with explicit id
 		testBean = factory.getTestService("testService");
 		// now verify failure on bad id
-		try {
-			factory.getTestService("bogusTestService");
-			fail("Illegal operation allowed");
-		}
-		catch (NoSuchBeanDefinitionException ex) { /* expected */ }
+		assertThatExceptionOfType(NoSuchBeanDefinitionException.class).isThrownBy(() ->
+				factory.getTestService("bogusTestService"));
 	}
 
-	@Ignore @Test // worked when using an ApplicationContext (see commented), fails when using BeanFactory
-	public void testCombinedLocatorInterface() {
+	@Disabled @Test // worked when using an ApplicationContext (see commented), fails when using BeanFactory
+	void combinedLocatorInterface() {
 		bf.registerBeanDefinition("testService", genericBeanDefinition(TestService.class).getBeanDefinition());
 		bf.registerAlias("testService", "1");
 
@@ -191,18 +147,18 @@ public class ServiceLocatorFactoryBeanTests {
 		TestService testBean2 = factory.getTestService("testService");
 		TestService testBean3 = factory.getTestService(1);
 		TestService testBean4 = factory.someFactoryMethod();
-		assertNotSame(testBean1, testBean2);
-		assertNotSame(testBean1, testBean3);
-		assertNotSame(testBean1, testBean4);
-		assertNotSame(testBean2, testBean3);
-		assertNotSame(testBean2, testBean4);
-		assertNotSame(testBean3, testBean4);
+		assertThat(testBean2).isNotSameAs(testBean1);
+		assertThat(testBean3).isNotSameAs(testBean1);
+		assertThat(testBean4).isNotSameAs(testBean1);
+		assertThat(testBean3).isNotSameAs(testBean2);
+		assertThat(testBean4).isNotSameAs(testBean2);
+		assertThat(testBean4).isNotSameAs(testBean3);
 
-		assertTrue(factory.toString().indexOf("TestServiceLocator3") != -1);
+		assertThat(factory.toString()).contains("TestServiceLocator3");
 	}
 
-	@Ignore @Test // worked when using an ApplicationContext (see commented), fails when using BeanFactory
-	public void testServiceMappings() {
+	@Disabled @Test // worked when using an ApplicationContext (see commented), fails when using BeanFactory
+	void serviceMappings() {
 		bf.registerBeanDefinition("testService1", genericBeanDefinition(TestService.class).getBeanDefinition());
 		bf.registerBeanDefinition("testService2", genericBeanDefinition(ExtendedTestService.class).getBeanDefinition());
 		bf.registerBeanDefinition("factory",
@@ -225,58 +181,63 @@ public class ServiceLocatorFactoryBeanTests {
 		TestService testBean2 = factory.getTestService("testService1");
 		TestService testBean3 = factory.getTestService(1);
 		TestService testBean4 = factory.getTestService(2);
-		assertNotSame(testBean1, testBean2);
-		assertNotSame(testBean1, testBean3);
-		assertNotSame(testBean1, testBean4);
-		assertNotSame(testBean2, testBean3);
-		assertNotSame(testBean2, testBean4);
-		assertNotSame(testBean3, testBean4);
-		assertFalse(testBean1 instanceof ExtendedTestService);
-		assertFalse(testBean2 instanceof ExtendedTestService);
-		assertFalse(testBean3 instanceof ExtendedTestService);
-		assertTrue(testBean4 instanceof ExtendedTestService);
+		assertThat(testBean2).isNotSameAs(testBean1);
+		assertThat(testBean3).isNotSameAs(testBean1);
+		assertThat(testBean4).isNotSameAs(testBean1);
+		assertThat(testBean3).isNotSameAs(testBean2);
+		assertThat(testBean4).isNotSameAs(testBean2);
+		assertThat(testBean4).isNotSameAs(testBean3);
+		assertThat(testBean1).isNotInstanceOf(ExtendedTestService.class);
+		assertThat(testBean2).isNotInstanceOf(ExtendedTestService.class);
+		assertThat(testBean3).isNotInstanceOf(ExtendedTestService.class);
+		assertThat(testBean4).isInstanceOf(ExtendedTestService.class);
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	public void testNoServiceLocatorInterfaceSupplied() throws Exception {
-		new ServiceLocatorFactoryBean().afterPropertiesSet();
+	@Test
+	void noServiceLocatorInterfaceSupplied() {
+		assertThatIllegalArgumentException().isThrownBy(
+				new ServiceLocatorFactoryBean()::afterPropertiesSet);
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	public void testWhenServiceLocatorInterfaceIsNotAnInterfaceType() throws Exception {
+	@Test
+	void whenServiceLocatorInterfaceIsNotAnInterfaceType() {
 		ServiceLocatorFactoryBean factory = new ServiceLocatorFactoryBean();
 		factory.setServiceLocatorInterface(getClass());
-		factory.afterPropertiesSet();
+		assertThatIllegalArgumentException().isThrownBy(
+					factory::afterPropertiesSet);
 		// should throw, bad (non-interface-type) serviceLocator interface supplied
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	public void testWhenServiceLocatorExceptionClassToExceptionTypeWithOnlyNoArgCtor() throws Exception {
+	@Test
+	void whenServiceLocatorExceptionClassToExceptionTypeWithOnlyNoArgCtor() {
 		ServiceLocatorFactoryBean factory = new ServiceLocatorFactoryBean();
-		factory.setServiceLocatorExceptionClass(ExceptionClassWithOnlyZeroArgCtor.class);
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				factory.setServiceLocatorExceptionClass(ExceptionClassWithOnlyZeroArgCtor.class));
 		// should throw, bad (invalid-Exception-type) serviceLocatorException class supplied
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	@SuppressWarnings("unchecked")
-	public void testWhenServiceLocatorExceptionClassIsNotAnExceptionSubclass() throws Exception {
+	@Test
+	@SuppressWarnings({ "unchecked", "rawtypes" })
+	void whenServiceLocatorExceptionClassIsNotAnExceptionSubclass() {
 		ServiceLocatorFactoryBean factory = new ServiceLocatorFactoryBean();
-		factory.setServiceLocatorExceptionClass((Class) getClass());
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				factory.setServiceLocatorExceptionClass((Class) getClass()));
 		// should throw, bad (non-Exception-type) serviceLocatorException class supplied
 	}
 
-	@Test(expected = UnsupportedOperationException.class)
-	public void testWhenServiceLocatorMethodCalledWithTooManyParameters() throws Exception {
+	@Test
+	void whenServiceLocatorMethodCalledWithTooManyParameters() {
 		ServiceLocatorFactoryBean factory = new ServiceLocatorFactoryBean();
 		factory.setServiceLocatorInterface(ServiceLocatorInterfaceWithExtraNonCompliantMethod.class);
 		factory.afterPropertiesSet();
 		ServiceLocatorInterfaceWithExtraNonCompliantMethod locator = (ServiceLocatorInterfaceWithExtraNonCompliantMethod) factory.getObject();
-		locator.getTestService("not", "allowed"); //bad method (too many args, doesn't obey class contract)
+		assertThatExceptionOfType(UnsupportedOperationException.class).isThrownBy(() ->
+				locator.getTestService("not", "allowed")); //bad method (too many args, doesn't obey class contract)
 	}
 
 	@Test
-	public void testRequiresListableBeanFactoryAndChokesOnAnythingElse() throws Exception {
-		BeanFactory beanFactory = mock(BeanFactory.class);
+	void requiresListableBeanFactoryAndChokesOnAnythingElse() {
+		BeanFactory beanFactory = mock();
 		try {
 			ServiceLocatorFactoryBean factory = new ServiceLocatorFactoryBean();
 			factory.setBeanFactory(beanFactory);
@@ -288,33 +249,30 @@ public class ServiceLocatorFactoryBeanTests {
 
 
 	public static class TestService {
-
 	}
 
 
 	public static class ExtendedTestService extends TestService {
-
 	}
 
 
 	public static class TestService2 {
-
 	}
 
 
-	public static interface TestServiceLocator {
+	public interface TestServiceLocator {
 
 		TestService getTestService();
 	}
 
 
-	public static interface TestServiceLocator2 {
+	public interface TestServiceLocator2 {
 
 		TestService getTestService(String id) throws CustomServiceLocatorException2;
 	}
 
 
-	public static interface TestServiceLocator3 {
+	public interface TestServiceLocator3 {
 
 		TestService getTestService();
 
@@ -326,13 +284,13 @@ public class ServiceLocatorFactoryBeanTests {
 	}
 
 
-	public static interface TestService2Locator {
+	public interface TestService2Locator {
 
 		TestService2 getTestService() throws CustomServiceLocatorException3;
 	}
 
 
-	public static interface ServiceLocatorInterfaceWithExtraNonCompliantMethod {
+	public interface ServiceLocatorInterfaceWithExtraNonCompliantMethod {
 
 		TestService2 getTestService();
 
@@ -369,7 +327,6 @@ public class ServiceLocatorFactoryBeanTests {
 
 	@SuppressWarnings("serial")
 	public static class ExceptionClassWithOnlyZeroArgCtor extends Exception {
-
 	}
 
 }

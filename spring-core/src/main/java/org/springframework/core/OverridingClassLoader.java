@@ -1,23 +1,14 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core;
 
 import java.io.IOException;
 import java.io.InputStream;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.FileCopyUtils;
 
@@ -35,7 +26,7 @@ import org.springframework.util.FileCopyUtils;
  */
 public class OverridingClassLoader extends DecoratingClassLoader {
 
-	/** Packages that are excluded by default */
+	/** Packages that are excluded by default. */
 	public static final String[] DEFAULT_EXCLUDED_PACKAGES = new String[]
 			{"java.", "javax.", "sun.", "oracle.", "javassist.", "org.aspectj.", "net.sf.cglib."};
 
@@ -46,14 +37,14 @@ public class OverridingClassLoader extends DecoratingClassLoader {
 	}
 
 
-	private final ClassLoader overrideDelegate;
+	private final @Nullable ClassLoader overrideDelegate;
 
 
 	/**
 	 * Create a new OverridingClassLoader for the given ClassLoader.
 	 * @param parent the ClassLoader to build an overriding ClassLoader for
 	 */
-	public OverridingClassLoader(ClassLoader parent) {
+	public OverridingClassLoader(@Nullable ClassLoader parent) {
 		this(parent, null);
 	}
 
@@ -63,7 +54,7 @@ public class OverridingClassLoader extends DecoratingClassLoader {
 	 * @param overrideDelegate the ClassLoader to delegate to for overriding
 	 * @since 4.3
 	 */
-	public OverridingClassLoader(ClassLoader parent, ClassLoader overrideDelegate) {
+	public OverridingClassLoader(@Nullable ClassLoader parent, @Nullable ClassLoader overrideDelegate) {
 		super(parent);
 		this.overrideDelegate = overrideDelegate;
 		for (String packageName : DEFAULT_EXCLUDED_PACKAGES) {
@@ -113,7 +104,7 @@ public class OverridingClassLoader extends DecoratingClassLoader {
 	 * @return the Class object, or {@code null} if no class defined for that name
 	 * @throws ClassNotFoundException if the class for the given name couldn't be loaded
 	 */
-	protected Class<?> loadClassForOverriding(String name) throws ClassNotFoundException {
+	protected @Nullable Class<?> loadClassForOverriding(String name) throws ClassNotFoundException {
 		Class<?> result = findLoadedClass(name);
 		if (result == null) {
 			byte[] bytes = loadBytesForClass(name);
@@ -134,7 +125,7 @@ public class OverridingClassLoader extends DecoratingClassLoader {
 	 * or {@code null} if no class defined for that name
 	 * @throws ClassNotFoundException if the class for the given name couldn't be loaded
 	 */
-	protected byte[] loadBytesForClass(String name) throws ClassNotFoundException {
+	protected byte @Nullable [] loadBytesForClass(String name) throws ClassNotFoundException {
 		InputStream is = openStreamForClass(name);
 		if (is == null) {
 			return null;
@@ -157,7 +148,7 @@ public class OverridingClassLoader extends DecoratingClassLoader {
 	 * @param name the name of the class
 	 * @return the InputStream containing the byte code for the specified class
 	 */
-	protected InputStream openStreamForClass(String name) {
+	protected @Nullable InputStream openStreamForClass(String name) {
 		String internalName = name.replace('.', '/') + CLASS_FILE_SUFFIX;
 		return getParent().getResourceAsStream(internalName);
 	}

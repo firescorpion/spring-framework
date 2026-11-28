@@ -1,43 +1,37 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.mvc.method.annotation;
 
 import java.lang.reflect.Method;
+import java.util.Collection;
+import java.util.List;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.core.MethodParameter;
-import org.springframework.mock.web.test.MockHttpServletRequest;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.SmartView;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
+import org.springframework.web.servlet.view.FragmentsRendering;
 import org.springframework.web.servlet.view.RedirectView;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Test fixture with {@link ModelAndViewMethodReturnValueHandler}.
  *
  * @author Rossen Stoyanchev
  */
-public class ModelAndViewMethodReturnValueHandlerTests {
+class ModelAndViewMethodReturnValueHandlerTests {
 
 	private ModelAndViewMethodReturnValueHandler handler;
 
@@ -48,77 +42,95 @@ public class ModelAndViewMethodReturnValueHandlerTests {
 	private MethodParameter returnParamModelAndView;
 
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setup() throws Exception {
 		this.handler = new ModelAndViewMethodReturnValueHandler();
 		this.mavContainer = new ModelAndViewContainer();
-		this.webRequest = new ServletWebRequest(new MockHttpServletRequest());
+		this.webRequest = new ServletWebRequest(new MockHttpServletRequest(), new MockHttpServletResponse());
 		this.returnParamModelAndView = getReturnValueParam("modelAndView");
 	}
 
 
 	@Test
-	public void supportsReturnType() throws Exception {
-		assertTrue(handler.supportsReturnType(returnParamModelAndView));
-		assertFalse(handler.supportsReturnType(getReturnValueParam("viewName")));
+	void supportsReturnType() throws Exception {
+		assertThat(handler.supportsReturnType(returnParamModelAndView)).isTrue();
+		assertThat(handler.supportsReturnType(getReturnValueParam("fragmentsRendering"))).isTrue();
+		assertThat(handler.supportsReturnType(getReturnValueParam("fragmentsCollection"))).isTrue();
+
+		assertThat(handler.supportsReturnType(getReturnValueParam("viewName"))).isFalse();
 	}
 
 	@Test
-	public void handleViewReference() throws Exception {
+	void handleViewReference() throws Exception {
 		ModelAndView mav = new ModelAndView("viewName", "attrName", "attrValue");
 		handler.handleReturnValue(mav, returnParamModelAndView, mavContainer, webRequest);
 
-		assertEquals("viewName", mavContainer.getView());
-		assertEquals("attrValue", mavContainer.getModel().get("attrName"));
+		assertThat(mavContainer.getView()).isEqualTo("viewName");
+		assertThat(mavContainer.getModel().get("attrName")).isEqualTo("attrValue");
 	}
 
 	@Test
-	public void handleViewInstance() throws Exception {
+	void handleViewInstance() throws Exception {
 		ModelAndView mav = new ModelAndView(new RedirectView(), "attrName", "attrValue");
 		handler.handleReturnValue(mav, returnParamModelAndView, mavContainer, webRequest);
 
-		assertEquals(RedirectView.class, mavContainer.getView().getClass());
-		assertEquals("attrValue", mavContainer.getModel().get("attrName"));
+		assertThat(mavContainer.getView().getClass()).isEqualTo(RedirectView.class);
+		assertThat(mavContainer.getModel().get("attrName")).isEqualTo("attrValue");
 	}
 
 	@Test
-	public void handleNull() throws Exception {
+	void handleFragmentsRendering() throws Exception {
+		FragmentsRendering rendering = FragmentsRendering.fragment("viewName").build();
+
+		handler.handleReturnValue(rendering, returnParamModelAndView, mavContainer, webRequest);
+		assertThat(mavContainer.getView()).isInstanceOf(SmartView.class);
+	}
+
+	@Test
+	void handleFragmentsCollection() throws Exception {
+		Collection<ModelAndView> fragments = List.of(new ModelAndView("viewName"));
+
+		handler.handleReturnValue(fragments, returnParamModelAndView, mavContainer, webRequest);
+		assertThat(mavContainer.getView()).isInstanceOf(SmartView.class);
+	}
+
+	@Test
+	void handleNull() throws Exception {
 		handler.handleReturnValue(null, returnParamModelAndView, mavContainer, webRequest);
 
-		assertTrue(mavContainer.isRequestHandled());
+		assertThat(mavContainer.isRequestHandled()).isTrue();
 	}
 
 	@Test
-	public void handleRedirectAttributesWithViewReference() throws Exception {
-		RedirectAttributesModelMap redirectAttributes  = new RedirectAttributesModelMap();
+	void handleRedirectAttributesWithViewReference() throws Exception {
+		RedirectAttributesModelMap redirectAttributes = new RedirectAttributesModelMap();
 		mavContainer.setRedirectModel(redirectAttributes);
 
 		ModelAndView mav = new ModelAndView(new RedirectView(), "attrName", "attrValue");
 		handler.handleReturnValue(mav, returnParamModelAndView, mavContainer, webRequest);
 
-		assertEquals(RedirectView.class, mavContainer.getView().getClass());
-		assertEquals("attrValue", mavContainer.getModel().get("attrName"));
-		assertSame("RedirectAttributes should be used if controller redirects", redirectAttributes,
-				mavContainer.getModel());
+		assertThat(mavContainer.getView().getClass()).isEqualTo(RedirectView.class);
+		assertThat(mavContainer.getModel().get("attrName")).isEqualTo("attrValue");
+		assertThat(mavContainer.getModel()).as("RedirectAttributes should be used if controller redirects").isSameAs(redirectAttributes);
 	}
 
 	@Test
-	public void handleRedirectAttributesWithViewName() throws Exception {
-		RedirectAttributesModelMap redirectAttributes  = new RedirectAttributesModelMap();
+	void handleRedirectAttributesWithViewName() throws Exception {
+		RedirectAttributesModelMap redirectAttributes = new RedirectAttributesModelMap();
 		mavContainer.setRedirectModel(redirectAttributes);
 
 		ModelAndView mav = new ModelAndView("redirect:viewName", "attrName", "attrValue");
 		handler.handleReturnValue(mav, returnParamModelAndView, mavContainer, webRequest);
 
 		ModelMap model = mavContainer.getModel();
-		assertEquals("redirect:viewName", mavContainer.getViewName());
-		assertEquals("attrValue", model.get("attrName"));
-		assertSame(redirectAttributes, model);
+		assertThat(mavContainer.getViewName()).isEqualTo("redirect:viewName");
+		assertThat(model.get("attrName")).isEqualTo("attrValue");
+		assertThat(model).isSameAs(redirectAttributes);
 	}
 
 	@Test
-	public void handleRedirectAttributesWithCustomPrefix() throws Exception {
-		RedirectAttributesModelMap redirectAttributes  = new RedirectAttributesModelMap();
+	void handleRedirectAttributesWithCustomPrefix() throws Exception {
+		RedirectAttributesModelMap redirectAttributes = new RedirectAttributesModelMap();
 		mavContainer.setRedirectModel(redirectAttributes);
 
 		ModelAndView mav = new ModelAndView("myRedirect:viewName", "attrName", "attrValue");
@@ -126,37 +138,35 @@ public class ModelAndViewMethodReturnValueHandlerTests {
 		handler.handleReturnValue(mav, returnParamModelAndView, mavContainer, webRequest);
 
 		ModelMap model = mavContainer.getModel();
-		assertEquals("myRedirect:viewName", mavContainer.getViewName());
-		assertEquals("attrValue", model.get("attrName"));
-		assertSame(redirectAttributes, model);
+		assertThat(mavContainer.getViewName()).isEqualTo("myRedirect:viewName");
+		assertThat(model.get("attrName")).isEqualTo("attrValue");
+		assertThat(model).isSameAs(redirectAttributes);
 	}
 
 	@Test
-	public void handleRedirectAttributesWithoutRedirect() throws Exception {
-		RedirectAttributesModelMap redirectAttributes  = new RedirectAttributesModelMap();
+	void handleRedirectAttributesWithoutRedirect() throws Exception {
+		RedirectAttributesModelMap redirectAttributes = new RedirectAttributesModelMap();
 		mavContainer.setRedirectModel(redirectAttributes);
 
 		ModelAndView mav = new ModelAndView();
 		handler.handleReturnValue(mav, returnParamModelAndView, mavContainer, webRequest);
 
 		ModelMap model = mavContainer.getModel();
-		assertEquals(null, mavContainer.getView());
-		assertTrue(mavContainer.getModel().isEmpty());
-		assertNotSame("RedirectAttributes should not be used if controller doesn't redirect", redirectAttributes, model);
+		assertThat(mavContainer.getView()).isNull();
+		assertThat(mavContainer.getModel()).isEmpty();
+		assertThat(model).as("RedirectAttributes should not be used if controller doesn't redirect").isNotSameAs(redirectAttributes);
 	}
 
 	@Test  // SPR-14045
-	public void handleRedirectWithIgnoreDefaultModel() throws Exception {
-		mavContainer.setIgnoreDefaultModelOnRedirect(true);
-
+	void handleRedirectWithIgnoreDefaultModel() throws Exception {
 		RedirectView redirectView = new RedirectView();
 		ModelAndView mav = new ModelAndView(redirectView, "name", "value");
 		handler.handleReturnValue(mav, returnParamModelAndView, mavContainer, webRequest);
 
 		ModelMap model = mavContainer.getModel();
-		assertSame(redirectView, mavContainer.getView());
-		assertEquals(1, model.size());
-		assertEquals("value", model.get("name"));
+		assertThat(mavContainer.getView()).isSameAs(redirectView);
+		assertThat(model).hasSize(1);
+		assertThat(model.get("name")).isEqualTo("value");
 	}
 
 
@@ -173,6 +183,16 @@ public class ModelAndViewMethodReturnValueHandlerTests {
 
 	@SuppressWarnings("unused")
 	String viewName() {
+		return null;
+	}
+
+	@SuppressWarnings("unused")
+	FragmentsRendering fragmentsRendering() {
+		return null;
+	}
+
+	@SuppressWarnings("unused")
+	Collection<ModelAndView> fragmentsCollection() {
 		return null;
 	}
 

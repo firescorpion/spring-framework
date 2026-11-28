@@ -1,27 +1,19 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.mvc;
 
-import javax.servlet.RequestDispatcher;
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.BeanNameAware;
+import org.springframework.util.Assert;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.util.WebUtils;
 
@@ -56,7 +48,7 @@ import org.springframework.web.util.WebUtils;
  *
  * <b>Example:</b> myDispatcher-servlet.xml, in turn forwarding "/myservlet" to your
  * servlet (identified by servlet name). All such requests will go through the
- * configured HandlerInterceptor chain (e.g. an OpenSessionInViewInterceptor).
+ * configured HandlerInterceptor chain (for example, an OpenSessionInViewInterceptor).
  * From the servlet point of view, everything will work as usual.
  *
  * <pre class="code">
@@ -85,9 +77,9 @@ import org.springframework.web.util.WebUtils;
  */
 public class ServletForwardingController extends AbstractController implements BeanNameAware {
 
-	private String servletName;
+	private @Nullable String servletName;
 
-	private String beanName;
+	private @Nullable String beanName;
 
 
 	public ServletForwardingController() {
@@ -114,28 +106,32 @@ public class ServletForwardingController extends AbstractController implements B
 
 
 	@Override
-	protected ModelAndView handleRequestInternal(HttpServletRequest request, HttpServletResponse response)
+	protected @Nullable ModelAndView handleRequestInternal(HttpServletRequest request, HttpServletResponse response)
 			throws Exception {
 
-		RequestDispatcher rd = getServletContext().getNamedDispatcher(this.servletName);
+		ServletContext servletContext = getServletContext();
+		Assert.state(servletContext != null, "No ServletContext");
+		RequestDispatcher rd = servletContext.getNamedDispatcher(this.servletName);
 		if (rd == null) {
 			throw new ServletException("No servlet with name '" + this.servletName + "' defined in web.xml");
 		}
+
 		// If already included, include again, else forward.
 		if (useInclude(request, response)) {
 			rd.include(request, response);
-			if (logger.isDebugEnabled()) {
-				logger.debug("Included servlet [" + this.servletName +
+			if (logger.isTraceEnabled()) {
+				logger.trace("Included servlet [" + this.servletName +
 						"] in ServletForwardingController '" + this.beanName + "'");
 			}
 		}
 		else {
 			rd.forward(request, response);
-			if (logger.isDebugEnabled()) {
-				logger.debug("Forwarded to servlet [" + this.servletName +
+			if (logger.isTraceEnabled()) {
+				logger.trace("Forwarded to servlet [" + this.servletName +
 						"] in ServletForwardingController '" + this.beanName + "'");
 			}
 		}
+
 		return null;
 	}
 
@@ -148,9 +144,9 @@ public class ServletForwardingController extends AbstractController implements B
 	 * @param request current HTTP request
 	 * @param response current HTTP response
 	 * @return {@code true} for include, {@code false} for forward
-	 * @see javax.servlet.RequestDispatcher#forward
-	 * @see javax.servlet.RequestDispatcher#include
-	 * @see javax.servlet.ServletResponse#isCommitted
+	 * @see jakarta.servlet.RequestDispatcher#forward
+	 * @see jakarta.servlet.RequestDispatcher#include
+	 * @see jakarta.servlet.ServletResponse#isCommitted
 	 * @see org.springframework.web.util.WebUtils#isIncludeRequest
 	 */
 	protected boolean useInclude(HttpServletRequest request, HttpServletResponse response) {

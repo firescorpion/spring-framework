@@ -1,0 +1,116 @@
+/*
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
+ */
+
+package org.springframework.beans.factory.xml;
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.xml.sax.InputSource;
+
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.Mockito.mock;
+
+/**
+ * Tests for {@link ResourceEntityResolver}.
+ *
+ * @author Simon Baslé
+ * @author Sam Brannen
+ * @since 6.0.4
+ */
+class ResourceEntityResolverTests {
+
+	@ParameterizedTest
+	@ValueSource(strings = { "https://example.org/schema/", "https://example.org/schema.xml" })
+	void resolveEntityDoesNotCallFallbackIfNotSchema(String systemId) throws Exception {
+		ConfigurableFallbackEntityResolver resolver = new ConfigurableFallbackEntityResolver(true);
+
+		assertThat(resolver.resolveEntity("testPublicId", systemId)).isNull();
+		assertThat(resolver.fallbackInvoked).isFalse();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "https://example.org/schema.dtd", "https://example.org/schema.xsd" })
+	void resolveEntityCallsFallbackThatReturnsNull(String systemId) throws Exception {
+		ConfigurableFallbackEntityResolver resolver = new ConfigurableFallbackEntityResolver(null);
+
+		assertThat(resolver.resolveEntity("testPublicId", systemId)).isNull();
+		assertThat(resolver.fallbackInvoked).isTrue();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "https://example.org/schema.dtd", "https://example.org/schema.xsd" })
+	void resolveEntityCallsFallbackThatThrowsException(String systemId) {
+		ConfigurableFallbackEntityResolver resolver = new ConfigurableFallbackEntityResolver(true);
+
+		assertThatExceptionOfType(ResolutionRejectedException.class)
+				.isThrownBy(() -> resolver.resolveEntity("testPublicId", systemId));
+		assertThat(resolver.fallbackInvoked).isTrue();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "https://example.org/schema.dtd", "https://example.org/schema.xsd" })
+	void resolveEntityCallsFallbackThatReturnsInputSource(String systemId) throws Exception {
+		InputSource expected = mock();
+		ConfigurableFallbackEntityResolver resolver = new ConfigurableFallbackEntityResolver(expected);
+
+		assertThat(resolver.resolveEntity("testPublicId", systemId)).isSameAs(expected);
+		assertThat(resolver.fallbackInvoked).isTrue();
+	}
+
+
+	private static final class NoOpResourceLoader implements ResourceLoader {
+
+		@Override
+		public Resource getResource(String location) {
+			return null;
+		}
+
+		@Override
+		public ClassLoader getClassLoader() {
+			return ResourceEntityResolverTests.class.getClassLoader();
+		}
+	}
+
+
+	private static class ConfigurableFallbackEntityResolver extends ResourceEntityResolver {
+
+		private final boolean shouldThrow;
+
+		private final @Nullable InputSource returnValue;
+
+		boolean fallbackInvoked = false;
+
+		private ConfigurableFallbackEntityResolver(boolean shouldThrow) {
+			super(new NoOpResourceLoader());
+			this.shouldThrow = shouldThrow;
+			this.returnValue = null;
+		}
+
+		private ConfigurableFallbackEntityResolver(@Nullable InputSource returnValue) {
+			super(new NoOpResourceLoader());
+			this.shouldThrow = false;
+			this.returnValue = returnValue;
+		}
+
+		@Override
+		protected @Nullable InputSource resolveSchemaEntity(String publicId, String systemId) {
+			this.fallbackInvoked = true;
+			if (this.shouldThrow) {
+				throw new ResolutionRejectedException();
+			}
+			return this.returnValue;
+		}
+	}
+
+
+	@SuppressWarnings("serial")
+	static class ResolutionRejectedException extends RuntimeException {}
+
+}

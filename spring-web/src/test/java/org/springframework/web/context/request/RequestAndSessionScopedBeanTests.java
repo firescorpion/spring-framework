@@ -1,43 +1,31 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.context.request;
 
-import javax.servlet.http.HttpServletRequest;
-
-import org.junit.Test;
+import jakarta.servlet.http.HttpServletRequest;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.support.RootBeanDefinition;
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.tests.sample.beans.TestBean;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.StaticWebApplicationContext;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * @author Rod Johnson
  * @author Juergen Hoeller
  */
-public class RequestAndSessionScopedBeanTests {
+class RequestAndSessionScopedBeanTests {
 
 	@Test
-	@SuppressWarnings("resource")
-	public void testPutBeanInRequest() throws Exception {
+	void putBeanInRequest() {
 		String targetBeanName = "target";
 
 		StaticWebApplicationContext wac = new StaticWebApplicationContext();
@@ -50,34 +38,28 @@ public class RequestAndSessionScopedBeanTests {
 		HttpServletRequest request = new MockHttpServletRequest();
 		RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
 		TestBean target = (TestBean) wac.getBean(targetBeanName);
-		assertEquals("abc", target.getName());
-		assertSame(target, request.getAttribute(targetBeanName));
+		assertThat(target.getName()).isEqualTo("abc");
+		assertThat(request.getAttribute(targetBeanName)).isSameAs(target);
 
 		TestBean target2 = (TestBean) wac.getBean(targetBeanName);
-		assertEquals("abc", target2.getName());
-		assertSame(target2, target);
-		assertSame(target2, request.getAttribute(targetBeanName));
+		assertThat(target2.getName()).isEqualTo("abc");
+		assertThat(target).isSameAs(target2);
+		assertThat(request.getAttribute(targetBeanName)).isSameAs(target2);
 
 		request = new MockHttpServletRequest();
 		RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
 		TestBean target3 = (TestBean) wac.getBean(targetBeanName);
-		assertEquals("abc", target3.getName());
-		assertSame(target3, request.getAttribute(targetBeanName));
-		assertNotSame(target3, target);
+		assertThat(target3.getName()).isEqualTo("abc");
+		assertThat(request.getAttribute(targetBeanName)).isSameAs(target3);
+		assertThat(target).isNotSameAs(target3);
 
 		RequestContextHolder.setRequestAttributes(null);
-		try {
-			wac.getBean(targetBeanName);
-			fail("Should have thrown BeanCreationException");
-		}
-		catch (BeanCreationException ex) {
-			// expected
-		}
+		assertThatExceptionOfType(BeanCreationException.class).isThrownBy(() ->
+				wac.getBean(targetBeanName));
 	}
 
 	@Test
-	@SuppressWarnings("resource")
-	public void testPutBeanInSession() throws Exception {
+	void putBeanInSession() {
 		String targetBeanName = "target";
 		HttpServletRequest request = new MockHttpServletRequest();
 		RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
@@ -90,19 +72,12 @@ public class RequestAndSessionScopedBeanTests {
 		wac.refresh();
 
 		TestBean target = (TestBean) wac.getBean(targetBeanName);
-		assertEquals("abc", target.getName());
-		assertSame(target, request.getSession().getAttribute(targetBeanName));
+		assertThat(target.getName()).isEqualTo("abc");
+		assertThat(request.getSession().getAttribute(targetBeanName)).isSameAs(target);
 
 		RequestContextHolder.setRequestAttributes(null);
-		try {
-			wac.getBean(targetBeanName);
-			fail("Should have thrown BeanCreationException");
-		}
-		catch (BeanCreationException ex) {
-			// expected
-		}
-
-
+		assertThatExceptionOfType(BeanCreationException.class).isThrownBy(() ->
+				wac.getBean(targetBeanName));
 	}
 
 }

@@ -1,23 +1,11 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.converter.json;
 
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,14 +15,6 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
-
-import com.fasterxml.jackson.dataformat.smile.SmileFactory;
-import org.joda.time.DateTime;
-import org.joda.time.DateTimeZone;
-
-import org.junit.Test;
-
-import org.springframework.beans.FatalBeanException;
 
 import com.fasterxml.jackson.annotation.JsonFilter;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
@@ -48,6 +28,7 @@ import com.fasterxml.jackson.databind.JsonSerializer;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.Module;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.PropertyNamingStrategy;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.SerializerProvider;
@@ -64,10 +45,14 @@ import com.fasterxml.jackson.databind.ser.impl.SimpleFilterProvider;
 import com.fasterxml.jackson.databind.ser.std.ClassSerializer;
 import com.fasterxml.jackson.databind.ser.std.NumberSerializer;
 import com.fasterxml.jackson.databind.type.SimpleType;
+import com.fasterxml.jackson.dataformat.smile.SmileFactory;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
+import org.junit.jupiter.api.Test;
 
-import static org.hamcrest.Matchers.*;
-import static org.junit.Assert.*;
+import org.springframework.http.ProblemDetail;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /**
  * Test cases for {@link Jackson2ObjectMapperFactoryBean}.
@@ -77,8 +62,8 @@ import static org.junit.Assert.*;
  * @author Sebastien Deleuze
  * @author Sam Brannen
  */
-@SuppressWarnings("deprecation")
-public class Jackson2ObjectMapperFactoryBeanTests {
+@SuppressWarnings({"deprecation", "removal" })
+class Jackson2ObjectMapperFactoryBeanTests {
 
 	private static final String DATE_FORMAT = "yyyy-MM-dd";
 
@@ -88,22 +73,13 @@ public class Jackson2ObjectMapperFactoryBeanTests {
 
 
 	@Test
-	public void settingNullValuesShouldNotThrowExceptions() {
-		this.factory.setSerializers((JsonSerializer<?>[]) null);
-		this.factory.setSerializersByType(null);
-		this.factory.setDeserializersByType(null);
-		this.factory.setFeaturesToEnable((Object[]) null);
-		this.factory.setFeaturesToDisable((Object[]) null);
-	}
-
-	@Test(expected = FatalBeanException.class)
-	public void unknownFeature() {
+	void unknownFeature() {
 		this.factory.setFeaturesToEnable(Boolean.TRUE);
-		this.factory.afterPropertiesSet();
+		assertThatIllegalArgumentException().isThrownBy(this.factory::afterPropertiesSet);
 	}
 
 	@Test
-	public void booleanSetters() {
+	void booleanSetters() {
 		this.factory.setAutoDetectFields(false);
 		this.factory.setAutoDetectGettersSetters(false);
 		this.factory.setDefaultViewInclusion(false);
@@ -113,93 +89,93 @@ public class Jackson2ObjectMapperFactoryBeanTests {
 
 		ObjectMapper objectMapper = this.factory.getObject();
 
-		assertFalse(objectMapper.getSerializationConfig().isEnabled(MapperFeature.AUTO_DETECT_FIELDS));
-		assertFalse(objectMapper.getDeserializationConfig().isEnabled(MapperFeature.AUTO_DETECT_FIELDS));
-		assertFalse(objectMapper.getSerializationConfig().isEnabled(MapperFeature.AUTO_DETECT_GETTERS));
-		assertFalse(objectMapper.getDeserializationConfig().isEnabled(MapperFeature.AUTO_DETECT_SETTERS));
-		assertFalse(objectMapper.getDeserializationConfig().isEnabled(MapperFeature.DEFAULT_VIEW_INCLUSION));
-		assertFalse(objectMapper.getSerializationConfig().isEnabled(SerializationFeature.FAIL_ON_EMPTY_BEANS));
-		assertTrue(objectMapper.getSerializationConfig().isEnabled(SerializationFeature.INDENT_OUTPUT));
-		assertSame(Include.ALWAYS, objectMapper.getSerializationConfig().getSerializationInclusion());
+		assertThat(objectMapper.getSerializationConfig().isEnabled(MapperFeature.AUTO_DETECT_FIELDS)).isFalse();
+		assertThat(objectMapper.getDeserializationConfig().isEnabled(MapperFeature.AUTO_DETECT_FIELDS)).isFalse();
+		assertThat(objectMapper.getSerializationConfig().isEnabled(MapperFeature.AUTO_DETECT_GETTERS)).isFalse();
+		assertThat(objectMapper.getDeserializationConfig().isEnabled(MapperFeature.AUTO_DETECT_SETTERS)).isFalse();
+		assertThat(objectMapper.getDeserializationConfig().isEnabled(MapperFeature.DEFAULT_VIEW_INCLUSION)).isFalse();
+		assertThat(objectMapper.getSerializationConfig().isEnabled(SerializationFeature.FAIL_ON_EMPTY_BEANS)).isFalse();
+		assertThat(objectMapper.getSerializationConfig().isEnabled(SerializationFeature.INDENT_OUTPUT)).isTrue();
+		assertThat(objectMapper.getSerializationConfig().getSerializationInclusion()).isSameAs(Include.ALWAYS);
 	}
 
 	@Test
-	public void defaultSerializationInclusion() {
+	void defaultSerializationInclusion() {
 		this.factory.afterPropertiesSet();
-		assertSame(Include.ALWAYS, this.factory.getObject().getSerializationConfig().getSerializationInclusion());
+		assertThat(this.factory.getObject().getSerializationConfig().getSerializationInclusion()).isSameAs(Include.ALWAYS);
 	}
 
 	@Test
-	public void nonNullSerializationInclusion() {
+	void nonNullSerializationInclusion() {
 		this.factory.setSerializationInclusion(Include.NON_NULL);
 		this.factory.afterPropertiesSet();
-		assertSame(Include.NON_NULL, this.factory.getObject().getSerializationConfig().getSerializationInclusion());
+		assertThat(this.factory.getObject().getSerializationConfig().getSerializationInclusion()).isSameAs(Include.NON_NULL);
 	}
 
 	@Test
-	public void nonDefaultSerializationInclusion() {
+	void nonDefaultSerializationInclusion() {
 		this.factory.setSerializationInclusion(Include.NON_DEFAULT);
 		this.factory.afterPropertiesSet();
-		assertSame(Include.NON_DEFAULT, this.factory.getObject().getSerializationConfig().getSerializationInclusion());
+		assertThat(this.factory.getObject().getSerializationConfig().getSerializationInclusion()).isSameAs(Include.NON_DEFAULT);
 	}
 
 	@Test
-	public void nonEmptySerializationInclusion() {
+	void nonEmptySerializationInclusion() {
 		this.factory.setSerializationInclusion(Include.NON_EMPTY);
 		this.factory.afterPropertiesSet();
-		assertSame(Include.NON_EMPTY, this.factory.getObject().getSerializationConfig().getSerializationInclusion());
+		assertThat(this.factory.getObject().getSerializationConfig().getSerializationInclusion()).isSameAs(Include.NON_EMPTY);
 	}
 
 	@Test
-	public void setDateFormat() {
+	void setDateFormat() {
 		this.factory.setDateFormat(this.dateFormat);
 		this.factory.afterPropertiesSet();
 
-		assertEquals(this.dateFormat, this.factory.getObject().getSerializationConfig().getDateFormat());
-		assertEquals(this.dateFormat, this.factory.getObject().getDeserializationConfig().getDateFormat());
+		assertThat(this.factory.getObject().getSerializationConfig().getDateFormat()).isEqualTo(this.dateFormat);
+		assertThat(this.factory.getObject().getDeserializationConfig().getDateFormat()).isEqualTo(this.dateFormat);
 	}
 
 	@Test
-	public void setSimpleDateFormat() {
+	void setSimpleDateFormat() {
 		this.factory.setSimpleDateFormat(DATE_FORMAT);
 		this.factory.afterPropertiesSet();
 
-		assertEquals(this.dateFormat, this.factory.getObject().getSerializationConfig().getDateFormat());
-		assertEquals(this.dateFormat, this.factory.getObject().getDeserializationConfig().getDateFormat());
+		assertThat(this.factory.getObject().getSerializationConfig().getDateFormat()).isEqualTo(this.dateFormat);
+		assertThat(this.factory.getObject().getDeserializationConfig().getDateFormat()).isEqualTo(this.dateFormat);
 	}
 
 	@Test
-	public void setLocale() {
+	void setLocale() {
 		this.factory.setLocale(Locale.FRENCH);
 		this.factory.afterPropertiesSet();
 
-		assertEquals(Locale.FRENCH, this.factory.getObject().getSerializationConfig().getLocale());
-		assertEquals(Locale.FRENCH, this.factory.getObject().getDeserializationConfig().getLocale());
+		assertThat(this.factory.getObject().getSerializationConfig().getLocale()).isEqualTo(Locale.FRENCH);
+		assertThat(this.factory.getObject().getDeserializationConfig().getLocale()).isEqualTo(Locale.FRENCH);
 	}
 
 	@Test
-	public void setTimeZone() {
+	void setTimeZone() {
 		TimeZone timeZone = TimeZone.getTimeZone("Europe/Paris");
 
 		this.factory.setTimeZone(timeZone);
 		this.factory.afterPropertiesSet();
 
-		assertEquals(timeZone, this.factory.getObject().getSerializationConfig().getTimeZone());
-		assertEquals(timeZone, this.factory.getObject().getDeserializationConfig().getTimeZone());
+		assertThat(this.factory.getObject().getSerializationConfig().getTimeZone()).isEqualTo(timeZone);
+		assertThat(this.factory.getObject().getDeserializationConfig().getTimeZone()).isEqualTo(timeZone);
 	}
 
 	@Test
-	public void setTimeZoneWithInvalidZoneId() {
+	void setTimeZoneWithInvalidZoneId() {
 		this.factory.setTimeZone(TimeZone.getTimeZone("bogusZoneId"));
 		this.factory.afterPropertiesSet();
 
 		TimeZone timeZone = TimeZone.getTimeZone("GMT");
-		assertEquals(timeZone, this.factory.getObject().getSerializationConfig().getTimeZone());
-		assertEquals(timeZone, this.factory.getObject().getDeserializationConfig().getTimeZone());
+		assertThat(this.factory.getObject().getSerializationConfig().getTimeZone()).isEqualTo(timeZone);
+		assertThat(this.factory.getObject().getDeserializationConfig().getTimeZone()).isEqualTo(timeZone);
 	}
 
 	@Test
-	public void setModules() {
+	void setModules() {
 		NumberSerializer serializer = new NumberSerializer(Integer.class);
 		SimpleModule module = new SimpleModule();
 		module.addSerializer(Integer.class, serializer);
@@ -209,57 +185,21 @@ public class Jackson2ObjectMapperFactoryBeanTests {
 		ObjectMapper objectMapper = this.factory.getObject();
 
 		Serializers serializers = getSerializerFactoryConfig(objectMapper).serializers().iterator().next();
-		assertSame(serializer, serializers.findSerializer(null, SimpleType.construct(Integer.class), null));
+		assertThat(serializers.findSerializer(null, SimpleType.construct(Integer.class), null)).isSameAs(serializer);
 	}
 
 	@Test
-	public void defaultModules() throws JsonProcessingException, UnsupportedEncodingException {
+	void simpleSetup() {
 		this.factory.afterPropertiesSet();
-		ObjectMapper objectMapper = this.factory.getObject();
 
-		Long timestamp = 1322903730000L;
-		DateTime dateTime = new DateTime(timestamp, DateTimeZone.UTC);
-		assertEquals(timestamp.toString(), new String(objectMapper.writeValueAsBytes(dateTime), "UTF-8"));
-	}
-
-	@Test // SPR-12634
-	@SuppressWarnings("unchecked")
-	public void customizeDefaultModulesWithModuleClass() throws JsonProcessingException, UnsupportedEncodingException {
-		this.factory.setModulesToInstall(CustomIntegerModule.class);
-		this.factory.afterPropertiesSet();
-		ObjectMapper objectMapper = this.factory.getObject();
-
-		DateTime dateTime = new DateTime(1322903730000L, DateTimeZone.UTC);
-		assertEquals("1322903730000", new String(objectMapper.writeValueAsBytes(dateTime), "UTF-8"));
-		assertThat(new String(objectMapper.writeValueAsBytes(new Integer(4)), "UTF-8"), containsString("customid"));
-	}
-
-	@Test // SPR-12634
-	public void customizeDefaultModulesWithSerializer() throws JsonProcessingException, UnsupportedEncodingException {
-		Map<Class<?>, JsonSerializer<?>> serializers = new HashMap<>();
-		serializers.put(Integer.class, new CustomIntegerSerializer());
-
-		this.factory.setSerializersByType(serializers);
-		this.factory.afterPropertiesSet();
-		ObjectMapper objectMapper = this.factory.getObject();
-
-		DateTime dateTime = new DateTime(1322903730000L, DateTimeZone.UTC);
-		assertEquals("1322903730000", new String(objectMapper.writeValueAsBytes(dateTime), "UTF-8"));
-		assertThat(new String(objectMapper.writeValueAsBytes(new Integer(4)), "UTF-8"), containsString("customid"));
+		assertThat(this.factory.getObject()).isNotNull();
+		assertThat(this.factory.isSingleton()).isTrue();
+		assertThat(this.factory.getObjectType()).isEqualTo(ObjectMapper.class);
 	}
 
 	@Test
-	public void simpleSetup() {
-		this.factory.afterPropertiesSet();
-
-		assertNotNull(this.factory.getObject());
-		assertTrue(this.factory.isSingleton());
-		assertEquals(ObjectMapper.class, this.factory.getObjectType());
-	}
-
-	@Test
-	public void undefinedObjectType() {
-		assertNull(this.factory.getObjectType());
+	void undefinedObjectType() {
+		assertThat(this.factory.getObjectType()).isNull();
 	}
 
 	private static SerializerFactoryConfig getSerializerFactoryConfig(ObjectMapper objectMapper) {
@@ -271,17 +211,17 @@ public class Jackson2ObjectMapperFactoryBeanTests {
 	}
 
 	@Test
-	public void propertyNamingStrategy() {
-		PropertyNamingStrategy strategy = new PropertyNamingStrategy.LowerCaseWithUnderscoresStrategy();
+	void propertyNamingStrategy() {
+		PropertyNamingStrategy strategy = new PropertyNamingStrategies.SnakeCaseStrategy();
 		this.factory.setPropertyNamingStrategy(strategy);
 		this.factory.afterPropertiesSet();
 
-		assertSame(strategy, this.factory.getObject().getSerializationConfig().getPropertyNamingStrategy());
-		assertSame(strategy, this.factory.getObject().getDeserializationConfig().getPropertyNamingStrategy());
+		assertThat(this.factory.getObject().getSerializationConfig().getPropertyNamingStrategy()).isSameAs(strategy);
+		assertThat(this.factory.getObject().getDeserializationConfig().getPropertyNamingStrategy()).isSameAs(strategy);
 	}
 
 	@Test
-	public void setMixIns() {
+	void setMixIns() {
 		Class<?> target = String.class;
 		Class<?> mixinSource = Object.class;
 		Map<Class<?>, Class<?>> mixIns = new HashMap<>();
@@ -290,32 +230,33 @@ public class Jackson2ObjectMapperFactoryBeanTests {
 		this.factory.setModules(Collections.emptyList());
 		this.factory.setMixIns(mixIns);
 		this.factory.afterPropertiesSet();
-		ObjectMapper objectMapper = this.factory.getObject();
+		ObjectMapper mapper = this.factory.getObject();
 
-		assertEquals(1, objectMapper.mixInCount());
-		assertSame(mixinSource, objectMapper.findMixInClassFor(target));
+		assertThat(mapper.mixInCount()).isEqualTo(2);
+		assertThat(mapper.findMixInClassFor(ProblemDetail.class)).isAssignableFrom(ProblemDetailJacksonXmlMixin.class);
+		assertThat(mapper.findMixInClassFor(target)).isSameAs(mixinSource);
 	}
 
 	@Test
-	public void setFilters() throws JsonProcessingException {
+	void setFilters() throws JsonProcessingException {
 		this.factory.setFilters(new SimpleFilterProvider().setFailOnUnknownId(false));
 		this.factory.afterPropertiesSet();
 		ObjectMapper objectMapper = this.factory.getObject();
 
 		JacksonFilteredBean bean = new JacksonFilteredBean("value1", "value2");
 		String output = objectMapper.writeValueAsString(bean);
-		assertThat(output, containsString("value1"));
-		assertThat(output, containsString("value2"));
+		assertThat(output).contains("value1");
+		assertThat(output).contains("value2");
 	}
 
 	@Test
-	public void completeSetup() {
+	void completeSetup() {
 		NopAnnotationIntrospector annotationIntrospector = NopAnnotationIntrospector.instance;
 		ObjectMapper objectMapper = new ObjectMapper();
 
 		this.factory.setObjectMapper(objectMapper);
-		assertTrue(this.factory.isSingleton());
-		assertEquals(ObjectMapper.class, this.factory.getObjectType());
+		assertThat(this.factory.isSingleton()).isTrue();
+		assertThat(this.factory.getObjectType()).isEqualTo(ObjectMapper.class);
 
 		Map<Class<?>, JsonDeserializer<?>> deserializers = new HashMap<>();
 		deserializers.put(Date.class, new DateDeserializer());
@@ -340,66 +281,66 @@ public class Jackson2ObjectMapperFactoryBeanTests {
 				JsonParser.Feature.AUTO_CLOSE_SOURCE,
 				JsonGenerator.Feature.QUOTE_FIELD_NAMES);
 
-		assertFalse(getSerializerFactoryConfig(objectMapper).hasSerializers());
-		assertFalse(getDeserializerFactoryConfig(objectMapper).hasDeserializers());
+		assertThat(getSerializerFactoryConfig(objectMapper).hasSerializers()).isFalse();
+		assertThat(getDeserializerFactoryConfig(objectMapper).hasDeserializers()).isFalse();
 
 		this.factory.setSerializationInclusion(Include.NON_NULL);
 		this.factory.afterPropertiesSet();
 
-		assertSame(objectMapper, this.factory.getObject());
-		assertTrue(getSerializerFactoryConfig(objectMapper).hasSerializers());
-		assertTrue(getDeserializerFactoryConfig(objectMapper).hasDeserializers());
+		assertThat(this.factory.getObject()).isSameAs(objectMapper);
+		assertThat(getSerializerFactoryConfig(objectMapper).hasSerializers()).isTrue();
+		assertThat(getDeserializerFactoryConfig(objectMapper).hasDeserializers()).isTrue();
 
 		Serializers serializers = getSerializerFactoryConfig(objectMapper).serializers().iterator().next();
-		assertSame(serializer1, serializers.findSerializer(null, SimpleType.construct(Class.class), null));
-		assertSame(serializer2, serializers.findSerializer(null, SimpleType.construct(Boolean.class), null));
-		assertNull(serializers.findSerializer(null, SimpleType.construct(Number.class), null));
+		assertThat(serializers.findSerializer(null, SimpleType.construct(Class.class), null)).isSameAs(serializer1);
+		assertThat(serializers.findSerializer(null, SimpleType.construct(Boolean.class), null)).isSameAs(serializer2);
+		assertThat(serializers.findSerializer(null, SimpleType.construct(Number.class), null)).isNull();
 
-		assertSame(annotationIntrospector, objectMapper.getSerializationConfig().getAnnotationIntrospector());
-		assertSame(annotationIntrospector, objectMapper.getDeserializationConfig().getAnnotationIntrospector());
+		assertThat(objectMapper.getSerializationConfig().getAnnotationIntrospector()).isSameAs(annotationIntrospector);
+		assertThat(objectMapper.getDeserializationConfig().getAnnotationIntrospector()).isSameAs(annotationIntrospector);
 
-		assertTrue(objectMapper.getSerializationConfig().isEnabled(SerializationFeature.FAIL_ON_EMPTY_BEANS));
-		assertTrue(objectMapper.getDeserializationConfig().isEnabled(DeserializationFeature.UNWRAP_ROOT_VALUE));
-		assertTrue(objectMapper.getFactory().isEnabled(JsonParser.Feature.ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER));
-		assertTrue(objectMapper.getFactory().isEnabled(JsonGenerator.Feature.WRITE_NUMBERS_AS_STRINGS));
+		assertThat(objectMapper.getSerializationConfig().isEnabled(SerializationFeature.FAIL_ON_EMPTY_BEANS)).isTrue();
+		assertThat(objectMapper.getDeserializationConfig().isEnabled(DeserializationFeature.UNWRAP_ROOT_VALUE)).isTrue();
+		assertThat(objectMapper.getFactory().isEnabled(JsonParser.Feature.ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER)).isTrue();
+		assertThat(objectMapper.getFactory().isEnabled(JsonGenerator.Feature.WRITE_NUMBERS_AS_STRINGS)).isTrue();
 
-		assertFalse(objectMapper.getSerializationConfig().isEnabled(MapperFeature.AUTO_DETECT_GETTERS));
-		assertFalse(objectMapper.getDeserializationConfig().isEnabled(MapperFeature.DEFAULT_VIEW_INCLUSION));
-		assertFalse(objectMapper.getDeserializationConfig().isEnabled(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES));
-		assertFalse(objectMapper.getDeserializationConfig().isEnabled(MapperFeature.AUTO_DETECT_FIELDS));
-		assertFalse(objectMapper.getFactory().isEnabled(JsonParser.Feature.AUTO_CLOSE_SOURCE));
-		assertFalse(objectMapper.getFactory().isEnabled(JsonGenerator.Feature.QUOTE_FIELD_NAMES));
-		assertSame(Include.NON_NULL, objectMapper.getSerializationConfig().getSerializationInclusion());
+		assertThat(objectMapper.getSerializationConfig().isEnabled(MapperFeature.AUTO_DETECT_GETTERS)).isFalse();
+		assertThat(objectMapper.getDeserializationConfig().isEnabled(MapperFeature.DEFAULT_VIEW_INCLUSION)).isFalse();
+		assertThat(objectMapper.getDeserializationConfig().isEnabled(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)).isFalse();
+		assertThat(objectMapper.getDeserializationConfig().isEnabled(MapperFeature.AUTO_DETECT_FIELDS)).isFalse();
+		assertThat(objectMapper.getFactory().isEnabled(JsonParser.Feature.AUTO_CLOSE_SOURCE)).isFalse();
+		assertThat(objectMapper.getFactory().isEnabled(JsonGenerator.Feature.QUOTE_FIELD_NAMES)).isFalse();
+		assertThat(objectMapper.getSerializationConfig().getSerializationInclusion()).isSameAs(Include.NON_NULL);
 	}
 
 	@Test
-	public void setObjectMapper() {
+	void setObjectMapper() {
 		this.factory.setObjectMapper(new XmlMapper());
 		this.factory.afterPropertiesSet();
 
-		assertNotNull(this.factory.getObject());
-		assertTrue(this.factory.isSingleton());
-		assertEquals(XmlMapper.class, this.factory.getObjectType());
+		assertThat(this.factory.getObject()).isNotNull();
+		assertThat(this.factory.isSingleton()).isTrue();
+		assertThat(this.factory.getObjectType()).isEqualTo(XmlMapper.class);
 	}
 
 	@Test
-	public void setCreateXmlMapper() {
+	void setCreateXmlMapper() {
 		this.factory.setCreateXmlMapper(true);
 		this.factory.afterPropertiesSet();
 
-		assertNotNull(this.factory.getObject());
-		assertTrue(this.factory.isSingleton());
-		assertEquals(XmlMapper.class, this.factory.getObjectType());
+		assertThat(this.factory.getObject()).isNotNull();
+		assertThat(this.factory.isSingleton()).isTrue();
+		assertThat(this.factory.getObjectType()).isEqualTo(XmlMapper.class);
 	}
 
 	@Test  // SPR-14435
-	public void setFactory() {
+	void setFactory() {
 		this.factory.setFactory(new SmileFactory());
 		this.factory.afterPropertiesSet();
 
-		assertNotNull(this.factory.getObject());
-		assertTrue(this.factory.isSingleton());
-		assertEquals(SmileFactory.class, this.factory.getObject().getFactory().getClass());
+		assertThat(this.factory.getObject()).isNotNull();
+		assertThat(this.factory.isSingleton()).isTrue();
+		assertThat(this.factory.getObject().getFactory().getClass()).isEqualTo(SmileFactory.class);
 	}
 
 
@@ -407,7 +348,7 @@ public class Jackson2ObjectMapperFactoryBeanTests {
 
 		@Override
 		public String getModuleName() {
-			return this.getClass().getSimpleName();
+			return getClass().getSimpleName();
 		}
 
 		@Override

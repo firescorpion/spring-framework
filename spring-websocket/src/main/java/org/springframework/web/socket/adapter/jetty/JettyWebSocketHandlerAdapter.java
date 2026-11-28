@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.adapter.jetty;
@@ -20,15 +9,10 @@ import java.nio.ByteBuffer;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.eclipse.jetty.util.BufferUtil;
+import org.eclipse.jetty.websocket.api.Callback;
 import org.eclipse.jetty.websocket.api.Session;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketClose;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketConnect;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketError;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketFrame;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketMessage;
-import org.eclipse.jetty.websocket.api.annotations.WebSocket;
-import org.eclipse.jetty.websocket.api.extensions.Frame;
-import org.eclipse.jetty.websocket.common.OpCode;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
 import org.springframework.web.socket.BinaryMessage;
@@ -39,22 +23,20 @@ import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.handler.ExceptionWebSocketHandlerDecorator;
 
 /**
- * Adapts {@link WebSocketHandler} to the Jetty 9 WebSocket API.
+ * Adapts {@link WebSocketHandler} to the Jetty WebSocket API {@link org.eclipse.jetty.websocket.api.Session.Listener}.
  *
  * @author Rossen Stoyanchev
  * @since 4.0
  */
-@WebSocket
-public class JettyWebSocketHandlerAdapter {
-
-	private static final ByteBuffer EMPTY_PAYLOAD = ByteBuffer.wrap(new byte[0]);
+public class JettyWebSocketHandlerAdapter implements Session.Listener {
 
 	private static final Log logger = LogFactory.getLog(JettyWebSocketHandlerAdapter.class);
-
 
 	private final WebSocketHandler webSocketHandler;
 
 	private final JettyWebSocketSession wsSession;
+
+	private @Nullable Session nativeSession;
 
 
 	public JettyWebSocketHandlerAdapter(WebSocketHandler webSocketHandler, JettyWebSocketSession wsSession) {
@@ -65,73 +47,94 @@ public class JettyWebSocketHandlerAdapter {
 	}
 
 
-	@OnWebSocketConnect
-	public void onWebSocketConnect(Session session) {
+	@Override
+	public void onWebSocketOpen(Session session) {
 		try {
+			this.nativeSession = session;
 			this.wsSession.initializeNativeSession(session);
 			this.webSocketHandler.afterConnectionEstablished(this.wsSession);
+			this.nativeSession.demand();
 		}
 		catch (Throwable ex) {
-			ExceptionWebSocketHandlerDecorator.tryCloseWithError(this.wsSession, ex, logger);
+			tryCloseWithError(ex);
 		}
 	}
 
-	@OnWebSocketMessage
+	@Override
 	public void onWebSocketText(String payload) {
+		Assert.state(this.nativeSession != null, "No native session available");
 		TextMessage message = new TextMessage(payload);
 		try {
 			this.webSocketHandler.handleMessage(this.wsSession, message);
+			this.nativeSession.demand();
 		}
 		catch (Throwable ex) {
-			ExceptionWebSocketHandlerDecorator.tryCloseWithError(this.wsSession, ex, logger);
+			tryCloseWithError(ex);
 		}
 	}
 
-	@OnWebSocketMessage
-	public void onWebSocketBinary(byte[] payload, int offset, int length) {
-		BinaryMessage message = new BinaryMessage(payload, offset, length, true);
+	@Override
+	public void onWebSocketBinary(ByteBuffer payload, Callback callback) {
+		Assert.state(this.nativeSession != null, "No native session available");
+		BinaryMessage message = new BinaryMessage(BufferUtil.copy(payload), true);
+		callback.succeed();
 		try {
 			this.webSocketHandler.handleMessage(this.wsSession, message);
+			this.nativeSession.demand();
 		}
 		catch (Throwable ex) {
-			ExceptionWebSocketHandlerDecorator.tryCloseWithError(this.wsSession, ex, logger);
+			tryCloseWithError(ex);
 		}
 	}
 
-	@OnWebSocketFrame
-	public void onWebSocketFrame(Frame frame) {
-		if (OpCode.PONG == frame.getOpCode()) {
-			ByteBuffer payload = frame.getPayload() != null ? frame.getPayload() : EMPTY_PAYLOAD;
-			PongMessage message = new PongMessage(payload);
-			try {
-				this.webSocketHandler.handleMessage(this.wsSession, message);
-			}
-			catch (Throwable ex) {
-				ExceptionWebSocketHandlerDecorator.tryCloseWithError(this.wsSession, ex, logger);
-			}
+	@Override
+	public void onWebSocketPong(ByteBuffer payload) {
+		Assert.state(this.nativeSession != null, "No native session available");
+		PongMessage message = new PongMessage(BufferUtil.copy(payload));
+		try {
+			this.webSocketHandler.handleMessage(this.wsSession, message);
+			this.nativeSession.demand();
+		}
+		catch (Throwable ex) {
+			tryCloseWithError(ex);
 		}
 	}
 
-	@OnWebSocketClose
-	public void onWebSocketClose(int statusCode, String reason) {
+	@Override
+	public void onWebSocketClose(int statusCode, String reason, Callback callback) {
 		CloseStatus closeStatus = new CloseStatus(statusCode, reason);
+		callback.succeed();
 		try {
 			this.webSocketHandler.afterConnectionClosed(this.wsSession, closeStatus);
 		}
 		catch (Throwable ex) {
-			if (logger.isErrorEnabled()) {
-				logger.error("Unhandled error for " + this.wsSession, ex);
+			if (logger.isWarnEnabled()) {
+				logger.warn("Unhandled exception from afterConnectionClosed for " + this, ex);
 			}
 		}
 	}
 
-	@OnWebSocketError
+	@Override
 	public void onWebSocketError(Throwable cause) {
 		try {
 			this.webSocketHandler.handleTransportError(this.wsSession, cause);
 		}
 		catch (Throwable ex) {
-			ExceptionWebSocketHandlerDecorator.tryCloseWithError(this.wsSession, ex, logger);
+			if (logger.isWarnEnabled()) {
+				logger.warn("Unhandled exception from handleTransportError for " + this, ex);
+			}
+		}
+	}
+
+	private void tryCloseWithError(Throwable t) {
+		if (this.nativeSession != null) {
+			if (this.nativeSession.isOpen()) {
+				ExceptionWebSocketHandlerDecorator.tryCloseWithError(this.wsSession, t, logger);
+			}
+			else {
+				// Session might be O-SHUT waiting for response close frame, so abort to close the connection.
+				this.nativeSession.disconnect();
+			}
 		}
 	}
 

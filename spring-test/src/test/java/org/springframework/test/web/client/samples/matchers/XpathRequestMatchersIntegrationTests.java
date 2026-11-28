@@ -1,45 +1,37 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.web.client.samples.matchers;
 
-import java.net.URI;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import javax.xml.bind.annotation.XmlAccessType;
-import javax.xml.bind.annotation.XmlAccessorType;
-import javax.xml.bind.annotation.XmlElement;
-import javax.xml.bind.annotation.XmlElementWrapper;
-import javax.xml.bind.annotation.XmlRootElement;
 
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.xml.bind.annotation.XmlAccessType;
+import jakarta.xml.bind.annotation.XmlAccessorType;
+import jakarta.xml.bind.annotation.XmlElement;
+import jakarta.xml.bind.annotation.XmlElementWrapper;
+import jakarta.xml.bind.annotation.XmlRootElement;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.MediaType;
 import org.springframework.http.converter.xml.Jaxb2RootElementHttpMessageConverter;
 import org.springframework.test.web.Person;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
-import static org.hamcrest.Matchers.*;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
+import static org.hamcrest.Matchers.closeTo;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.xpath;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 /**
  * Examples of defining expectations on XML request content with XPath expressions.
@@ -48,21 +40,21 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
  * @see ContentRequestMatchersIntegrationTests
  * @see XmlContentRequestMatchersIntegrationTests
  */
-public class XpathRequestMatchersIntegrationTests {
+class XpathRequestMatchersIntegrationTests {
 
 	private static final Map<String, String> NS =
-			Collections.singletonMap("ns", "http://example.org/music/people");
+			Collections.singletonMap("ns", "https://example.org/music/people");
 
 
 	private MockRestServiceServer mockServer;
 
-	private RestTemplate restTemplate;
+	private RestClient restClient;
 
 	private PeopleWrapper people;
 
 
-	@Before
-	public void setup() {
+	@BeforeEach
+	void setup() {
 		List<Person> composers = Arrays.asList(
 				new Person("Johann Sebastian Bach").setSomeDouble(21),
 				new Person("Johannes Brahms").setSomeDouble(.0025),
@@ -75,18 +67,16 @@ public class XpathRequestMatchersIntegrationTests {
 
 		this.people = new PeopleWrapper(composers, performers);
 
-		List<HttpMessageConverter<?>> converters = new ArrayList<>();
-		converters.add(new Jaxb2RootElementHttpMessageConverter());
+		RestClient.Builder clientBuilder = RestClient.builder().configureMessageConverters(converters ->
+				converters.registerDefaults().withXmlConverter(new Jaxb2RootElementHttpMessageConverter()));
 
-		this.restTemplate = new RestTemplate();
-		this.restTemplate.setMessageConverters(converters);
-
-		this.mockServer = MockRestServiceServer.createServer(this.restTemplate);
+		this.mockServer = MockRestServiceServer.createServer(clientBuilder);
+		this.restClient = clientBuilder.build();
 	}
 
 
 	@Test
-	public void testExists() throws Exception {
+	void exists() throws Exception {
 		String composer = "/ns:people/composers/composer[%s]";
 		String performer = "/ns:people/performers/performer[%s]";
 
@@ -100,12 +90,11 @@ public class XpathRequestMatchersIntegrationTests {
 			.andExpect(xpath(performer, NS, 2).exists())
 			.andRespond(withSuccess());
 
-		this.restTemplate.put(new URI("/composers"), this.people);
-		this.mockServer.verify();
+		executeAndVerify();
 	}
 
 	@Test
-	public void testDoesNotExist() throws Exception {
+	void doesNotExist() throws Exception {
 		String composer = "/ns:people/composers/composer[%s]";
 		String performer = "/ns:people/performers/performer[%s]";
 
@@ -117,12 +106,11 @@ public class XpathRequestMatchersIntegrationTests {
 			.andExpect(xpath(performer, NS, 3).doesNotExist())
 			.andRespond(withSuccess());
 
-		this.restTemplate.put(new URI("/composers"), this.people);
-		this.mockServer.verify();
+		executeAndVerify();
 	}
 
 	@Test
-	public void testString() throws Exception {
+	void string() throws Exception {
 		String composerName = "/ns:people/composers/composer[%s]/name";
 		String performerName = "/ns:people/performers/performer[%s]/name";
 
@@ -139,12 +127,11 @@ public class XpathRequestMatchersIntegrationTests {
 			.andExpect(xpath(composerName, NS, 1).string(notNullValue())) // Hamcrest..
 			.andRespond(withSuccess());
 
-		this.restTemplate.put(new URI("/composers"), this.people);
-		this.mockServer.verify();
+		executeAndVerify();
 	}
 
 	@Test
-	public void testNumber() throws Exception {
+	void number() throws Exception {
 		String composerDouble = "/ns:people/composers/composer[%s]/someDouble";
 
 		this.mockServer.expect(requestTo("/composers"))
@@ -157,12 +144,11 @@ public class XpathRequestMatchersIntegrationTests {
 			.andExpect(xpath(composerDouble, NS, 3).number(closeTo(1.6, .01))) // Hamcrest..
 			.andRespond(withSuccess());
 
-		this.restTemplate.put(new URI("/composers"), this.people);
-		this.mockServer.verify();
+		executeAndVerify();
 	}
 
 	@Test
-	public void testBoolean() throws Exception {
+	void booleanCase() throws Exception {
 
 		String performerBooleanValue = "/ns:people/performers/performer[%s]/someBoolean";
 
@@ -172,12 +158,11 @@ public class XpathRequestMatchersIntegrationTests {
 			.andExpect(xpath(performerBooleanValue, NS, 2).booleanValue(true))
 			.andRespond(withSuccess());
 
-		this.restTemplate.put(new URI("/composers"), this.people);
-		this.mockServer.verify();
+		executeAndVerify();
 	}
 
 	@Test
-	public void testNodeCount() throws Exception {
+	void nodeCount() throws Exception {
 		this.mockServer.expect(requestTo("/composers"))
 			.andExpect(content().contentType("application/xml"))
 			.andExpect(xpath("/ns:people/composers/composer", NS).nodeCount(4))
@@ -186,13 +171,18 @@ public class XpathRequestMatchersIntegrationTests {
 			.andExpect(xpath("/ns:people/performers/performer", NS).nodeCount(equalTo(2))) // Hamcrest..
 			.andRespond(withSuccess());
 
-		this.restTemplate.put(new URI("/composers"), this.people);
+		executeAndVerify();
+	}
+
+	private void executeAndVerify() {
+		this.restClient.put().uri("/composers").contentType(MediaType.APPLICATION_XML)
+				.body(this.people).retrieve().toBodilessEntity();
 		this.mockServer.verify();
 	}
 
 
 	@SuppressWarnings("unused")
-	@XmlRootElement(name="people", namespace="http://example.org/music/people")
+	@XmlRootElement(name="people", namespace="https://example.org/music/people")
 	@XmlAccessorType(XmlAccessType.FIELD)
 	private static class PeopleWrapper {
 

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.bind.annotation;
@@ -27,7 +16,7 @@ import org.springframework.core.annotation.AliasFor;
 /**
  * Annotation which indicates that a method parameter should be bound to a
  * name-value pair within a path segment. Supported for {@link RequestMapping}
- * annotated handler methods in Servlet environments.
+ * annotated handler methods.
  *
  * <p>If the method parameter type is {@link java.util.Map} and a matrix variable
  * name is specified, then the matrix variable value is converted to a
@@ -63,7 +52,7 @@ public @interface MatrixVariable {
 
 	/**
 	 * The name of the URI path variable where the matrix variable is located,
-	 * if necessary for disambiguation (e.g. a matrix variable with the same
+	 * if necessary for disambiguation (for example, a matrix variable with the same
 	 * name present in more than one path segment).
 	 */
 	String pathVar() default ValueConstants.DEFAULT_NONE;

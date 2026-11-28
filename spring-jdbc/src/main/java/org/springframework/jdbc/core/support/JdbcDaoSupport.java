@@ -1,32 +1,25 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.core.support;
 
 import java.sql.Connection;
+
 import javax.sql.DataSource;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.dao.support.DaoSupport;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.jdbc.support.SQLExceptionTranslator;
+import org.springframework.util.Assert;
 
 /**
- * Convenient super class for JDBC-based data access objects.
+ * Convenient superclass for JDBC-based data access objects.
  *
  * <p>Requires a {@link javax.sql.DataSource} to be set, providing a
  * {@link org.springframework.jdbc.core.JdbcTemplate} based on it to
@@ -41,10 +34,14 @@ import org.springframework.jdbc.support.SQLExceptionTranslator;
  * @see #setDataSource
  * @see #getJdbcTemplate
  * @see org.springframework.jdbc.core.JdbcTemplate
+ * @deprecated as of 7.0, in favor of direct injection of {@link JdbcTemplate}
+ * or {@link org.springframework.jdbc.core.simple.JdbcClient}
  */
+@Deprecated(since = "7.0", forRemoval = true)
+@SuppressWarnings("removal")
 public abstract class JdbcDaoSupport extends DaoSupport {
 
-	private JdbcTemplate jdbcTemplate;
+	private @Nullable JdbcTemplate jdbcTemplate;
 
 
 	/**
@@ -73,7 +70,7 @@ public abstract class JdbcDaoSupport extends DaoSupport {
 	/**
 	 * Return the JDBC DataSource used by this DAO.
 	 */
-	public final DataSource getDataSource() {
+	public final @Nullable DataSource getDataSource() {
 		return (this.jdbcTemplate != null ? this.jdbcTemplate.getDataSource() : null);
 	}
 
@@ -81,7 +78,7 @@ public abstract class JdbcDaoSupport extends DaoSupport {
 	 * Set the JdbcTemplate for this DAO explicitly,
 	 * as an alternative to specifying a DataSource.
 	 */
-	public final void setJdbcTemplate(JdbcTemplate jdbcTemplate) {
+	public final void setJdbcTemplate(@Nullable JdbcTemplate jdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
 		initTemplateConfig();
 	}
@@ -90,8 +87,8 @@ public abstract class JdbcDaoSupport extends DaoSupport {
 	 * Return the JdbcTemplate for this DAO,
 	 * pre-initialized with the DataSource or set explicitly.
 	 */
-	public final JdbcTemplate getJdbcTemplate() {
-	  return this.jdbcTemplate;
+	public final @Nullable JdbcTemplate getJdbcTemplate() {
+		return this.jdbcTemplate;
 	}
 
 	/**
@@ -119,7 +116,9 @@ public abstract class JdbcDaoSupport extends DaoSupport {
 	 * @see org.springframework.jdbc.core.JdbcTemplate#getExceptionTranslator()
 	 */
 	protected final SQLExceptionTranslator getExceptionTranslator() {
-		return getJdbcTemplate().getExceptionTranslator();
+		JdbcTemplate jdbcTemplate = getJdbcTemplate();
+		Assert.state(jdbcTemplate != null, "No JdbcTemplate set");
+		return jdbcTemplate.getExceptionTranslator();
 	}
 
 	/**
@@ -129,13 +128,15 @@ public abstract class JdbcDaoSupport extends DaoSupport {
 	 * @see org.springframework.jdbc.datasource.DataSourceUtils#getConnection(javax.sql.DataSource)
 	 */
 	protected final Connection getConnection() throws CannotGetJdbcConnectionException {
-		return DataSourceUtils.getConnection(getDataSource());
+		DataSource dataSource = getDataSource();
+		Assert.state(dataSource != null, "No DataSource set");
+		return DataSourceUtils.getConnection(dataSource);
 	}
 
 	/**
 	 * Close the given JDBC Connection, created via this DAO's DataSource,
 	 * if it isn't bound to the thread.
-	 * @param con Connection to close
+	 * @param con the Connection to close
 	 * @see org.springframework.jdbc.datasource.DataSourceUtils#releaseConnection
 	 */
 	protected final void releaseConnection(Connection con) {

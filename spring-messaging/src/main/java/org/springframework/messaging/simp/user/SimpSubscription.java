@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.messaging.simp.user;
@@ -25,17 +14,17 @@ package org.springframework.messaging.simp.user;
 public interface SimpSubscription {
 
 	/**
-	 * Return the id associated of the subscription, never {@code null}.
+	 * Return the id associated of the subscription.
 	 */
 	String getId();
 
 	/**
-	 * Return the session of the subscription, never {@code null}.
+	 * Return the session of the subscription.
 	 */
 	SimpSession getSession();
 
 	/**
-	 * Return the subscription's destination, never {@code null}.
+	 * Return the subscription's destination.
 	 */
 	String getDestination();
 

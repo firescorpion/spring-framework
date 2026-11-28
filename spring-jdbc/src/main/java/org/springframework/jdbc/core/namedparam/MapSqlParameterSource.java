@@ -1,27 +1,20 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.core.namedparam;
 
+import java.sql.SQLType;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.util.Assert;
+import org.springframework.util.StringUtils;
 
 /**
  * {@link SqlParameterSource} implementation that holds a given Map of parameters.
@@ -43,7 +36,7 @@ import org.springframework.util.Assert;
  */
 public class MapSqlParameterSource extends AbstractSqlParameterSource {
 
-	private final Map<String, Object> values = new LinkedHashMap<>();
+	private final Map<String, @Nullable Object> values = new LinkedHashMap<>();
 
 
 	/**
@@ -61,7 +54,7 @@ public class MapSqlParameterSource extends AbstractSqlParameterSource {
 	 * @param value the value of the parameter
 	 * @see #addValue(String, Object)
 	 */
-	public MapSqlParameterSource(String paramName, Object value) {
+	public MapSqlParameterSource(String paramName, @Nullable Object value) {
 		addValue(paramName, value);
 	}
 
@@ -69,7 +62,7 @@ public class MapSqlParameterSource extends AbstractSqlParameterSource {
 	 * Create a new MapSqlParameterSource based on a Map.
 	 * @param values a Map holding existing parameter values (can be {@code null})
 	 */
-	public MapSqlParameterSource(Map<String, ?> values) {
+	public MapSqlParameterSource(@Nullable Map<String, ?> values) {
 		addValues(values);
 	}
 
@@ -81,12 +74,29 @@ public class MapSqlParameterSource extends AbstractSqlParameterSource {
 	 * @return a reference to this parameter source,
 	 * so it's possible to chain several calls together
 	 */
-	public MapSqlParameterSource addValue(String paramName, Object value) {
+	public MapSqlParameterSource addValue(String paramName, @Nullable Object value) {
 		Assert.notNull(paramName, "Parameter name must not be null");
 		this.values.put(paramName, value);
-		if (value instanceof SqlParameterValue) {
-			registerSqlType(paramName, ((SqlParameterValue) value).getSqlType());
+		if (value instanceof SqlParameterValue sqlParameterValue) {
+			registerSqlType(paramName, sqlParameterValue.getSqlType());
+			registerTypeName(paramName, sqlParameterValue.getTypeName());
 		}
+		return this;
+	}
+
+	/**
+	 * Add a parameter to this parameter source.
+	 * @param paramName the name of the parameter
+	 * @param value the value of the parameter
+	 * @param sqlType the SQL type from an enum such as {@link java.sql.JDBCType}
+	 * @return a reference to this parameter source,
+	 * so it's possible to chain several calls together
+	 * @since 7.1.1
+	 */
+	public MapSqlParameterSource addValue(String paramName, @Nullable Object value, SQLType sqlType) {
+		Assert.notNull(paramName, "Parameter name must not be null");
+		this.values.put(paramName, value);
+		registerSqlType(paramName, sqlType);
 		return this;
 	}
 
@@ -98,7 +108,7 @@ public class MapSqlParameterSource extends AbstractSqlParameterSource {
 	 * @return a reference to this parameter source,
 	 * so it's possible to chain several calls together
 	 */
-	public MapSqlParameterSource addValue(String paramName, Object value, int sqlType) {
+	public MapSqlParameterSource addValue(String paramName, @Nullable Object value, int sqlType) {
 		Assert.notNull(paramName, "Parameter name must not be null");
 		this.values.put(paramName, value);
 		registerSqlType(paramName, sqlType);
@@ -114,7 +124,7 @@ public class MapSqlParameterSource extends AbstractSqlParameterSource {
 	 * @return a reference to this parameter source,
 	 * so it's possible to chain several calls together
 	 */
-	public MapSqlParameterSource addValue(String paramName, Object value, int sqlType, String typeName) {
+	public MapSqlParameterSource addValue(String paramName, @Nullable Object value, int sqlType, String typeName) {
 		Assert.notNull(paramName, "Parameter name must not be null");
 		this.values.put(paramName, value);
 		registerSqlType(paramName, sqlType);
@@ -128,23 +138,31 @@ public class MapSqlParameterSource extends AbstractSqlParameterSource {
 	 * @return a reference to this parameter source,
 	 * so it's possible to chain several calls together
 	 */
-	public MapSqlParameterSource addValues(Map<String, ?> values) {
+	public MapSqlParameterSource addValues(@Nullable Map<String, ?> values) {
 		if (values != null) {
-			for (Map.Entry<String, ?> entry : values.entrySet()) {
-				this.values.put(entry.getKey(), entry.getValue());
-				if (entry.getValue() instanceof SqlParameterValue) {
-					SqlParameterValue value = (SqlParameterValue) entry.getValue();
-					registerSqlType(entry.getKey(), value.getSqlType());
+			values.forEach((key, value) -> {
+				this.values.put(key, value);
+				if (value instanceof SqlParameterValue sqlParameterValue) {
+					registerSqlType(key, sqlParameterValue.getSqlType());
+					registerTypeName(key, sqlParameterValue.getTypeName());
 				}
-			}
+			});
 		}
 		return this;
 	}
 
 	/**
+	 * Return whether this parameter source has been configured with any values.
+	 * @since 6.1
+	 */
+	public boolean hasValues() {
+		return !this.values.isEmpty();
+	}
+
+	/**
 	 * Expose the current parameter values as read-only Map.
 	 */
-	public Map<String, Object> getValues() {
+	public Map<String, @Nullable Object> getValues() {
 		return Collections.unmodifiableMap(this.values);
 	}
 
@@ -155,11 +173,16 @@ public class MapSqlParameterSource extends AbstractSqlParameterSource {
 	}
 
 	@Override
-	public Object getValue(String paramName) {
+	public @Nullable Object getValue(String paramName) {
 		if (!hasValue(paramName)) {
 			throw new IllegalArgumentException("No value registered for key '" + paramName + "'");
 		}
 		return this.values.get(paramName);
+	}
+
+	@Override
+	public String[] getParameterNames() {
+		return StringUtils.toStringArray(this.values.keySet());
 	}
 
 }

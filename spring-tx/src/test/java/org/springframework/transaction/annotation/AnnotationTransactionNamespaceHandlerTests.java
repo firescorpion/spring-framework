@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.transaction.annotation;
@@ -19,11 +8,12 @@ package org.springframework.transaction.annotation;
 import java.lang.management.ManagementFactory;
 import java.util.Collection;
 import java.util.Map;
+
 import javax.management.MBeanServer;
 import javax.management.ObjectName;
 
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.aop.support.AopUtils;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -31,83 +21,82 @@ import org.springframework.context.support.ClassPathXmlApplicationContext;
 import org.springframework.jmx.export.annotation.ManagedOperation;
 import org.springframework.jmx.export.annotation.ManagedResource;
 import org.springframework.stereotype.Service;
-import org.springframework.tests.transaction.CallCountingTransactionManager;
 import org.springframework.transaction.config.TransactionManagementConfigUtils;
 import org.springframework.transaction.event.TransactionalEventListenerFactory;
+import org.springframework.transaction.testfixture.CallCountingTransactionManager;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * @author Rob Harrop
  * @author Juergen Hoeller
  * @author Sam Brannen
  */
-public class AnnotationTransactionNamespaceHandlerTests {
+class AnnotationTransactionNamespaceHandlerTests {
 
 	private final ConfigurableApplicationContext context = new ClassPathXmlApplicationContext(
 			"org/springframework/transaction/annotation/annotationTransactionNamespaceHandlerTests.xml");
 
-	@After
-	public void tearDown() {
+	@AfterEach
+	void tearDown() {
 		this.context.close();
 	}
 
 	@Test
-	public void isProxy() throws Exception {
+	void isProxy() {
 		TransactionalTestBean bean = getTestBean();
-		assertTrue("testBean is not a proxy", AopUtils.isAopProxy(bean));
+		assertThat(AopUtils.isAopProxy(bean)).as("testBean is not a proxy").isTrue();
 		Map<String, Object> services = this.context.getBeansWithAnnotation(Service.class);
-		assertTrue("Stereotype annotation not visible", services.containsKey("testBean"));
+		assertThat(services.containsKey("testBean")).as("Stereotype annotation not visible").isTrue();
 	}
 
 	@Test
-	public void invokeTransactional() throws Exception {
+	void invokeTransactional() {
 		TransactionalTestBean testBean = getTestBean();
 		CallCountingTransactionManager ptm = (CallCountingTransactionManager) context.getBean("transactionManager");
 
 		// try with transactional
-		assertEquals("Should not have any started transactions", 0, ptm.begun);
+		assertThat(ptm.begun).as("Should not have any started transactions").isEqualTo(0);
 		testBean.findAllFoos();
-		assertEquals("Should have 1 started transaction", 1, ptm.begun);
-		assertEquals("Should have 1 committed transaction", 1, ptm.commits);
+		assertThat(ptm.begun).as("Should have 1 started transaction").isEqualTo(1);
+		assertThat(ptm.commits).as("Should have 1 committed transaction").isEqualTo(1);
 
 		// try with non-transaction
 		testBean.doSomething();
-		assertEquals("Should not have started another transaction", 1, ptm.begun);
+		assertThat(ptm.begun).as("Should not have started another transaction").isEqualTo(1);
 
 		// try with exceptional
-		try {
-			testBean.exceptional(new IllegalArgumentException("foo"));
-			fail("Should NEVER get here");
-		}
-		catch (Throwable throwable) {
-			assertEquals("Should have another started transaction", 2, ptm.begun);
-			assertEquals("Should have 1 rolled back transaction", 1, ptm.rollbacks);
-		}
+		assertThatExceptionOfType(Throwable.class).isThrownBy(() ->
+				testBean.exceptional(new IllegalArgumentException("foo")))
+			.satisfies(ex -> {
+				assertThat(ptm.begun).as("Should have another started transaction").isEqualTo(2);
+				assertThat(ptm.rollbacks).as("Should have 1 rolled back transaction").isEqualTo(1);
+			});
 	}
 
 	@Test
-	public void nonPublicMethodsNotAdvised() {
+	void nonPublicMethodsNotAdvised() {
 		TransactionalTestBean testBean = getTestBean();
 		CallCountingTransactionManager ptm = (CallCountingTransactionManager) context.getBean("transactionManager");
 
-		assertEquals("Should not have any started transactions", 0, ptm.begun);
+		assertThat(ptm.begun).as("Should not have any started transactions").isEqualTo(0);
 		testBean.annotationsOnProtectedAreIgnored();
-		assertEquals("Should not have any started transactions", 0, ptm.begun);
+		assertThat(ptm.begun).as("Should not have any started transactions").isEqualTo(0);
 	}
 
 	@Test
-	public void mBeanExportAlsoWorks() throws Exception {
+	void mBeanExportAlsoWorks() throws Exception {
 		MBeanServer server = ManagementFactory.getPlatformMBeanServer();
-		assertEquals("done",
-				server.invoke(ObjectName.getInstance("test:type=TestBean"), "doSomething", new Object[0], new String[0]));
+		Object actual = server.invoke(ObjectName.getInstance("test:type=TestBean"), "doSomething", new Object[0], new String[0]);
+		assertThat(actual).isEqualTo("done");
 	}
 
 	@Test
-	public void transactionalEventListenerRegisteredProperly() {
-		assertTrue(this.context.containsBean(TransactionManagementConfigUtils
-				.TRANSACTIONAL_EVENT_LISTENER_FACTORY_BEAN_NAME));
-		assertEquals(1, this.context.getBeansOfType(TransactionalEventListenerFactory.class).size());
+	void transactionalEventListenerRegisteredProperly() {
+		assertThat(this.context.containsBean(TransactionManagementConfigUtils
+				.TRANSACTIONAL_EVENT_LISTENER_FACTORY_BEAN_NAME)).isTrue();
+		assertThat(this.context.getBeansOfType(TransactionalEventListenerFactory.class)).hasSize(1);
 	}
 
 	private TransactionalTestBean getTestBean() {

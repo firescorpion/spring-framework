@@ -1,141 +1,220 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.server.reactive;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
-import java.util.List;
-import java.util.Map;
-import javax.servlet.ServletOutputStream;
-import javax.servlet.WriteListener;
-import javax.servlet.http.Cookie;
-import javax.servlet.http.HttpServletResponse;
 
+import jakarta.servlet.AsyncContext;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Processor;
 import org.reactivestreams.Publisher;
 
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferFactory;
-import org.springframework.http.HttpStatus;
+import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.util.Assert;
 
 /**
  * Adapt {@link ServerHttpResponse} to the Servlet {@link HttpServletResponse}.
+ *
  * @author Rossen Stoyanchev
+ * @author Juergen Hoeller
+ * @author Brian Clozel
  * @since 5.0
  */
-public class ServletServerHttpResponse extends AbstractListenerServerHttpResponse {
-
-	private final ResponseBodyWriteListener writeListener = new ResponseBodyWriteListener();
+class ServletServerHttpResponse extends AbstractListenerServerHttpResponse {
 
 	private final HttpServletResponse response;
 
-	private final int bufferSize;
+	private final ServletOutputStream outputStream;
+
+	private volatile @Nullable ResponseBodyFlushProcessor bodyFlushProcessor;
+
+	private volatile @Nullable ResponseBodyProcessor bodyProcessor;
 
 	private volatile boolean flushOnNext;
 
-	private volatile ResponseBodyProcessor bodyProcessor;
+	private final ServletServerHttpRequest request;
+
+	private final ResponseAsyncListener asyncListener;
 
 
-	public ServletServerHttpResponse(HttpServletResponse response,
-			DataBufferFactory dataBufferFactory, int bufferSize) throws IOException {
+	public ServletServerHttpResponse(HttpServletResponse response, AsyncContext asyncContext,
+			DataBufferFactory bufferFactory, ServletServerHttpRequest request) throws IOException {
 
-		super(dataBufferFactory);
+		this(new HttpHeaders(), response, asyncContext, bufferFactory, request);
+	}
+
+	public ServletServerHttpResponse(HttpHeaders headers, HttpServletResponse response, AsyncContext asyncContext,
+			DataBufferFactory bufferFactory, ServletServerHttpRequest request) throws IOException {
+
+		super(bufferFactory, headers);
+
 		Assert.notNull(response, "HttpServletResponse must not be null");
-		Assert.notNull(dataBufferFactory, "DataBufferFactory must not be null");
-		Assert.isTrue(bufferSize > 0, "Buffer size must be higher than 0");
+		Assert.notNull(bufferFactory, "DataBufferFactory must not be null");
+
 		this.response = response;
-		this.bufferSize = bufferSize;
+		this.outputStream = response.getOutputStream();
+		this.request = request;
+
+		this.asyncListener = new ResponseAsyncListener();
+
+		// Tomcat expects WriteListener registration on initial thread
+		response.getOutputStream().setWriteListener(new ResponseBodyWriteListener());
 	}
 
 
-	public HttpServletResponse getServletResponse() {
-		return this.response;
+	@SuppressWarnings("unchecked")
+	@Override
+	public <T> T getNativeResponse() {
+		return (T) this.response;
 	}
 
 	@Override
-	protected void writeStatusCode() {
-		HttpStatus statusCode = this.getStatusCode();
-		if (statusCode != null) {
-			getServletResponse().setStatus(statusCode.value());
+	public HttpStatusCode getStatusCode() {
+		HttpStatusCode status = super.getStatusCode();
+		return (status != null ? status : HttpStatusCode.valueOf(this.response.getStatus()));
+	}
+
+	@Override
+	protected void applyStatusCode() {
+		HttpStatusCode status = super.getStatusCode();
+		if (status != null) {
+			this.response.setStatus(status.value());
 		}
 	}
 
 	@Override
-	protected void writeHeaders() {
-		for (Map.Entry<String, List<String>> entry : getHeaders().entrySet()) {
-			String headerName = entry.getKey();
-			for (String headerValue : entry.getValue()) {
+	protected void applyHeaders() {
+		getHeaders().forEach((headerName, headerValues) -> {
+			for (String headerValue : headerValues) {
 				this.response.addHeader(headerName, headerValue);
 			}
+		});
+
+		adaptHeaders(false);
+	}
+
+	protected void adaptHeaders(boolean removeAdaptedHeaders) {
+		HttpHeaders headers = getHeaders();
+
+		// HttpServletResponse exposes some headers as properties: we should include those if not already present
+		if (this.response.getContentType() == null && headers.containsHeader(HttpHeaders.CONTENT_TYPE)) {
+			this.response.setContentType(headers.getFirst(HttpHeaders.CONTENT_TYPE));
 		}
-		MediaType contentType = getHeaders().getContentType();
-		if (this.response.getContentType() == null && contentType != null) {
-			this.response.setContentType(contentType.toString());
+		if (this.response.getCharacterEncoding() == null && headers.containsHeader(HttpHeaders.CONTENT_TYPE)) {
+			try {
+				// Lazy parsing into MediaType
+				MediaType contentType = headers.getContentType();
+				if (contentType != null) {
+					Charset charset = contentType.getCharset();
+					if (charset != null) {
+						this.response.setCharacterEncoding(charset);
+					}
+				}
+			}
+			catch (Exception ex) {
+				// Leave character encoding unspecified
+			}
 		}
-		Charset charset = (contentType != null ? contentType.getCharset() : null);
-		if (this.response.getCharacterEncoding() == null && charset != null) {
-			this.response.setCharacterEncoding(charset.name());
+		long contentLength = headers.getContentLength();
+		if (contentLength != -1) {
+			this.response.setContentLengthLong(contentLength);
+		}
+
+		if (removeAdaptedHeaders) {
+			headers.remove(HttpHeaders.CONTENT_TYPE);
+			headers.remove(HttpHeaders.CONTENT_LENGTH);
 		}
 	}
 
 	@Override
-	protected void writeCookies() {
+	protected void applyCookies() {
 		for (String name : getCookies().keySet()) {
 			for (ResponseCookie httpCookie : getCookies().get(name)) {
 				Cookie cookie = new Cookie(name, httpCookie.getValue());
 				if (!httpCookie.getMaxAge().isNegative()) {
 					cookie.setMaxAge((int) httpCookie.getMaxAge().getSeconds());
 				}
-				httpCookie.getDomain().ifPresent(cookie::setDomain);
-				httpCookie.getPath().ifPresent(cookie::setPath);
+				if (httpCookie.getDomain() != null) {
+					cookie.setDomain(httpCookie.getDomain());
+				}
+				if (httpCookie.getPath() != null) {
+					cookie.setPath(httpCookie.getPath());
+				}
+				if (httpCookie.getSameSite() != null) {
+					cookie.setAttribute("SameSite", httpCookie.getSameSite());
+				}
 				cookie.setSecure(httpCookie.isSecure());
 				cookie.setHttpOnly(httpCookie.isHttpOnly());
+				if (httpCookie.isPartitioned()) {
+					cookie.setAttribute("Partitioned", "");
+				}
 				this.response.addCookie(cookie);
 			}
 		}
 	}
 
+	/**
+	 * Return an {@link ResponseAsyncListener} that notifies the response
+	 * body Publisher and Subscriber of Servlet container events. The listener
+	 * is not actually registered but is rather exposed for
+	 * {@link ServletHttpHandlerAdapter} to ensure events are delegated.
+	 */
+	AsyncListener getAsyncListener() {
+		return this.asyncListener;
+	}
+
 	@Override
-	protected Processor<Publisher<DataBuffer>, Void> createBodyFlushProcessor() {
-		Processor<Publisher<DataBuffer>, Void> processor = new ResponseBodyFlushProcessor();
-		registerListener();
+	protected Processor<? super Publisher<? extends DataBuffer>, Void> createBodyFlushProcessor() {
+		ResponseBodyFlushProcessor processor = new ResponseBodyFlushProcessor();
+		this.bodyFlushProcessor = processor;
 		return processor;
 	}
 
-	private void registerListener() {
-		try {
-			outputStream().setWriteListener(writeListener);
-		}
-		catch (IOException ex) {
-			throw new UncheckedIOException(ex);
-		}
+	/**
+	 * Return the {@link ServletOutputStream} for the current response.
+	 */
+	protected final ServletOutputStream getOutputStream() {
+		return this.outputStream;
 	}
 
-	private ServletOutputStream outputStream() throws IOException {
-		return this.response.getOutputStream();
+	/**
+	 * Write the DataBuffer to the response body OutputStream.
+	 * Invoked only when {@link ServletOutputStream#isReady()} returns "true"
+	 * and the readable bytes in the DataBuffer is greater than 0.
+	 * @return the number of bytes written
+	 */
+	protected int writeToOutputStream(DataBuffer dataBuffer) throws IOException {
+		ServletOutputStream outputStream = this.outputStream;
+		int len = 0;
+		try (DataBuffer.ByteBufferIterator iterator = dataBuffer.readableByteBuffers()) {
+			while (iterator.hasNext() && outputStream.isReady()) {
+				ByteBuffer byteBuffer = iterator.next();
+				len += byteBuffer.remaining();
+				outputStream.write(byteBuffer);
+			}
+		}
+		return len;
 	}
 
 	private void flush() throws IOException {
-		ServletOutputStream outputStream = outputStream();
+		ServletOutputStream outputStream = this.outputStream;
 		if (outputStream.isReady()) {
 			try {
 				outputStream.flush();
@@ -151,59 +230,59 @@ public class ServletServerHttpResponse extends AbstractListenerServerHttpRespons
 		}
 	}
 
+	private boolean isWritePossible() {
+		return this.outputStream.isReady();
+	}
 
-	private class ResponseBodyProcessor extends AbstractResponseBodyProcessor {
 
-		private final ServletOutputStream outputStream;
+	private final class ResponseAsyncListener implements AsyncListener {
 
-		private final int bufferSize;
+		@Override
+		public void onStartAsync(AsyncEvent event) {}
 
-		public ResponseBodyProcessor(ServletOutputStream outputStream, int bufferSize) {
-			this.outputStream = outputStream;
-			this.bufferSize = bufferSize;
+		@Override
+		public void onTimeout(AsyncEvent event) {
+			Throwable ex = event.getThrowable();
+			ex = (ex != null ? ex : new IllegalStateException("Async operation timeout."));
+			handleError(ex);
 		}
 
 		@Override
-		protected boolean isWritePossible() {
-			return this.outputStream.isReady();
+		public void onError(AsyncEvent event) {
+			handleError(event.getThrowable());
+		}
+
+		public void handleError(Throwable ex) {
+			ResponseBodyFlushProcessor flushProcessor = bodyFlushProcessor;
+			ResponseBodyProcessor processor = bodyProcessor;
+			if (flushProcessor != null) {
+				// Cancel the upstream source of "write" Publishers
+				flushProcessor.cancel();
+				// Cancel the current "write" Publisher and propagate onComplete downstream
+				if (processor != null) {
+					processor.cancel();
+					processor.onError(ex);
+				}
+				// This is a no-op if processor was connected and onError propagated all the way
+				flushProcessor.onError(ex);
+			}
 		}
 
 		@Override
-		protected boolean write(DataBuffer dataBuffer) throws IOException {
-			if (ServletServerHttpResponse.this.flushOnNext) {
-				if (logger.isTraceEnabled()) {
-					logger.trace("flush");
+		public void onComplete(AsyncEvent event) {
+			ResponseBodyFlushProcessor flushProcessor = bodyFlushProcessor;
+			ResponseBodyProcessor processor = bodyProcessor;
+			if (flushProcessor != null) {
+				// Cancel the upstream source of "write" Publishers
+				flushProcessor.cancel();
+				// Cancel the current "write" Publisher and propagate onComplete downstream
+				if (processor != null) {
+					processor.cancel();
+					processor.onComplete();
 				}
-				flush();
+				// This is a no-op if processor was connected and onComplete propagated all the way
+				flushProcessor.onComplete();
 			}
-			boolean ready = this.outputStream.isReady();
-			if (this.logger.isTraceEnabled()) {
-				this.logger.trace("write: " + dataBuffer + " ready: " + ready);
-			}
-			if (ready) {
-				int total = dataBuffer.readableByteCount();
-				int written = writeDataBuffer(dataBuffer);
-
-				if (this.logger.isTraceEnabled()) {
-					this.logger.trace("written: " + written + " total: " + total);
-				}
-				return written == total;
-			}
-			else {
-				return false;
-			}
-		}
-
-		private int writeDataBuffer(DataBuffer dataBuffer) throws IOException {
-			InputStream input = dataBuffer.asInputStream();
-			int bytesWritten = 0;
-			byte[] buffer = new byte[this.bufferSize];
-			int bytesRead = -1;
-			while (this.outputStream.isReady() && (bytesRead = input.read(buffer)) != -1) {
-				this.outputStream.write(buffer, 0, bytesRead);
-				bytesWritten += bytesRead;
-			}
-			return bytesWritten;
 		}
 	}
 
@@ -211,41 +290,114 @@ public class ServletServerHttpResponse extends AbstractListenerServerHttpRespons
 	private class ResponseBodyWriteListener implements WriteListener {
 
 		@Override
-		public void onWritePossible() throws IOException {
-			if (bodyProcessor != null) {
-				bodyProcessor.onWritePossible();
+		public void onWritePossible() {
+			ResponseBodyProcessor processor = bodyProcessor;
+			if (processor != null) {
+				processor.onWritePossible();
+			}
+			else {
+				ResponseBodyFlushProcessor flushProcessor = bodyFlushProcessor;
+				if (flushProcessor != null) {
+					flushProcessor.onFlushPossible();
+				}
 			}
 		}
 
 		@Override
 		public void onError(Throwable ex) {
-			if (bodyProcessor != null) {
-				bodyProcessor.cancel();
-				bodyProcessor.onError(ex);
-			}
+			ServletServerHttpResponse.this.asyncListener.handleError(ex);
 		}
 	}
 
 
-	private class ResponseBodyFlushProcessor extends AbstractResponseBodyFlushProcessor {
+	private class ResponseBodyFlushProcessor extends AbstractListenerWriteFlushProcessor<DataBuffer> {
+
+		public ResponseBodyFlushProcessor() {
+			super(request.getLogPrefix());
+		}
 
 		@Override
-		protected Processor<DataBuffer, Void> createBodyProcessor() {
-			try {
-				bodyProcessor = new ResponseBodyProcessor(outputStream(), bufferSize);
-				return bodyProcessor;
-			}
-			catch (IOException ex) {
-				throw new UncheckedIOException(ex);
-			}
+		protected Processor<? super DataBuffer, Void> createWriteProcessor() {
+			ResponseBodyProcessor processor = new ResponseBodyProcessor();
+			bodyProcessor = processor;
+			return processor;
 		}
 
 		@Override
 		protected void flush() throws IOException {
-			if (logger.isTraceEnabled()) {
-				logger.trace("flush");
+			if (rsWriteFlushLogger.isTraceEnabled()) {
+				rsWriteFlushLogger.trace(getLogPrefix() + "flushing");
 			}
 			ServletServerHttpResponse.this.flush();
+		}
+
+		@Override
+		protected boolean isWritePossible() {
+			return ServletServerHttpResponse.this.isWritePossible();
+		}
+
+		@Override
+		protected boolean isFlushPending() {
+			return flushOnNext;
+		}
+	}
+
+
+	private class ResponseBodyProcessor extends AbstractListenerWriteProcessor<DataBuffer> {
+
+		public ResponseBodyProcessor() {
+			super(request.getLogPrefix());
+		}
+
+		@Override
+		protected boolean isWritePossible() {
+			return ServletServerHttpResponse.this.isWritePossible();
+		}
+
+		@Override
+		protected boolean isDataEmpty(DataBuffer dataBuffer) {
+			return dataBuffer.readableByteCount() == 0;
+		}
+
+		@Override
+		protected boolean write(DataBuffer dataBuffer) throws IOException {
+			if (ServletServerHttpResponse.this.flushOnNext) {
+				if (rsWriteLogger.isTraceEnabled()) {
+					rsWriteLogger.trace(getLogPrefix() + "flushing");
+				}
+				flush();
+			}
+
+			boolean ready = ServletServerHttpResponse.this.isWritePossible();
+			int remaining = dataBuffer.readableByteCount();
+			if (ready && remaining > 0) {
+				// In case of IOException, onError handling should call discardData(DataBuffer)..
+				int written = writeToOutputStream(dataBuffer);
+				if (rsWriteLogger.isTraceEnabled()) {
+					rsWriteLogger.trace(getLogPrefix() + "Wrote " + written + " of " + remaining + " bytes");
+				}
+				if (written == remaining) {
+					DataBufferUtils.release(dataBuffer);
+					return true;
+				}
+			}
+			else {
+				if (rsWriteLogger.isTraceEnabled()) {
+					rsWriteLogger.trace(getLogPrefix() + "ready: " + ready + ", remaining: " + remaining);
+				}
+			}
+
+			return false;
+		}
+
+		@Override
+		protected void writingComplete() {
+			bodyProcessor = null;
+		}
+
+		@Override
+		protected void discardData(DataBuffer dataBuffer) {
+			DataBufferUtils.release(dataBuffer);
 		}
 	}
 

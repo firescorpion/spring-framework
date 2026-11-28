@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.converter.json;
@@ -38,7 +27,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.util.Assert;
 
 /**
- * Allows for creating Jackson ({@link JsonSerializer}, {@link JsonDeserializer},
+ * Allows for creating Jackson 2.x ({@link JsonSerializer}, {@link JsonDeserializer},
  * {@link KeyDeserializer}, {@link TypeResolverBuilder}, {@link TypeIdResolver})
  * beans with autowiring against a Spring {@link ApplicationContext}.
  *
@@ -53,7 +42,9 @@ import org.springframework.util.Assert;
  * @see Jackson2ObjectMapperBuilder#handlerInstantiator(HandlerInstantiator)
  * @see ApplicationContext#getAutowireCapableBeanFactory()
  * @see HandlerInstantiator
+ * @deprecated since 7.0 in favor of {@link org.springframework.http.support.JacksonHandlerInstantiator}
  */
+@Deprecated(since = "7.0", forRemoval = true)
 public class SpringHandlerInstantiator extends HandlerInstantiator {
 
 	private final AutowireCapableBeanFactory beanFactory;
@@ -70,22 +61,30 @@ public class SpringHandlerInstantiator extends HandlerInstantiator {
 
 
 	@Override
-	public JsonDeserializer<?> deserializerInstance(DeserializationConfig config, Annotated annotated, Class<?> implClass) {
+	public JsonDeserializer<?> deserializerInstance(DeserializationConfig config,
+			Annotated annotated, Class<?> implClass) {
+
 		return (JsonDeserializer<?>) this.beanFactory.createBean(implClass);
 	}
 
 	@Override
-	public KeyDeserializer keyDeserializerInstance(DeserializationConfig config, Annotated annotated, Class<?> implClass) {
+	public KeyDeserializer keyDeserializerInstance(DeserializationConfig config,
+			Annotated annotated, Class<?> implClass) {
+
 		return (KeyDeserializer) this.beanFactory.createBean(implClass);
 	}
 
 	@Override
-	public JsonSerializer<?> serializerInstance(SerializationConfig config, Annotated annotated, Class<?> implClass) {
+	public JsonSerializer<?> serializerInstance(SerializationConfig config,
+			Annotated annotated, Class<?> implClass) {
+
 		return (JsonSerializer<?>) this.beanFactory.createBean(implClass);
 	}
 
 	@Override
-	public TypeResolverBuilder<?> typeResolverBuilderInstance(MapperConfig<?> config, Annotated annotated, Class<?> implClass) {
+	public TypeResolverBuilder<?> typeResolverBuilderInstance(MapperConfig<?> config,
+			Annotated annotated, Class<?> implClass) {
+
 		return (TypeResolverBuilder<?>) this.beanFactory.createBean(implClass);
 	}
 
@@ -96,31 +95,41 @@ public class SpringHandlerInstantiator extends HandlerInstantiator {
 
 	/** @since 4.3 */
 	@Override
-	public ValueInstantiator valueInstantiatorInstance(MapperConfig<?> config, Annotated annotated, Class<?> implClass) {
+	public ValueInstantiator valueInstantiatorInstance(MapperConfig<?> config,
+			Annotated annotated, Class<?> implClass) {
+
 		return (ValueInstantiator) this.beanFactory.createBean(implClass);
 	}
 
 	/** @since 4.3 */
 	@Override
-	public ObjectIdGenerator<?> objectIdGeneratorInstance(MapperConfig<?> config, Annotated annotated, Class<?> implClass) {
+	public ObjectIdGenerator<?> objectIdGeneratorInstance(MapperConfig<?> config,
+			Annotated annotated, Class<?> implClass) {
+
 		return (ObjectIdGenerator<?>) this.beanFactory.createBean(implClass);
 	}
 
 	/** @since 4.3 */
 	@Override
-	public ObjectIdResolver resolverIdGeneratorInstance(MapperConfig<?> config, Annotated annotated, Class<?> implClass) {
+	public ObjectIdResolver resolverIdGeneratorInstance(MapperConfig<?> config,
+			Annotated annotated, Class<?> implClass) {
+
 		return (ObjectIdResolver) this.beanFactory.createBean(implClass);
 	}
 
 	/** @since 4.3 */
 	@Override
-	public PropertyNamingStrategy namingStrategyInstance(MapperConfig<?> config, Annotated annotated, Class<?> implClass) {
+	public PropertyNamingStrategy namingStrategyInstance(MapperConfig<?> config,
+			Annotated annotated, Class<?> implClass) {
+
 		return (PropertyNamingStrategy) this.beanFactory.createBean(implClass);
 	}
 
 	/** @since 4.3 */
 	@Override
-	public Converter<?, ?> converterInstance(MapperConfig<?> config, Annotated annotated, Class<?> implClass) {
+	public Converter<?, ?> converterInstance(MapperConfig<?> config,
+			Annotated annotated, Class<?> implClass) {
+
 		return (Converter<?, ?>) this.beanFactory.createBean(implClass);
 	}
 

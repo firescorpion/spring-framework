@@ -1,22 +1,12 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.mvc.condition;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Contract for request mapping conditions.
@@ -49,13 +39,13 @@ public interface RequestCondition<T> {
 	 * multiple URL patterns may return a new instance only with those patterns
 	 * that match the request.
 	 * <p>For CORS pre-flight requests, conditions should match to the would-be,
-	 * actual request (e.g. URL pattern, query parameters, and the HTTP method
+	 * actual request (for example, URL pattern, query parameters, and the HTTP method
 	 * from the "Access-Control-Request-Method" header). If a condition cannot
 	 * be matched to a pre-flight request it should return an instance with
 	 * empty content thus not causing a failure to match.
 	 * @return a condition instance in case of a match or {@code null} otherwise.
 	 */
-	T getMatchingCondition(HttpServletRequest request);
+	@Nullable T getMatchingCondition(HttpServletRequest request);
 
 	/**
 	 * Compare this condition to another condition in the context of

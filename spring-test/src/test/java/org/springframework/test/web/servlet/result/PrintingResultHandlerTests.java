@@ -1,28 +1,18 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.web.servlet.result;
 
 import java.net.URI;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
-import javax.servlet.http.Cookie;
-
-import org.junit.Test;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -39,16 +29,19 @@ import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.servlet.FlashMap;
 import org.springframework.web.servlet.ModelAndView;
 
-import static org.junit.Assert.*;
+import static java.nio.charset.StandardCharsets.UTF_16;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
- * Unit tests for {@link PrintingResultHandler}.
+ * Tests for {@link PrintingResultHandler}.
  *
  * @author Rossen Stoyanchev
  * @author Sam Brannen
  * @see org.springframework.test.web.servlet.samples.standalone.resulthandlers.PrintingResultHandlerSmokeTests
  */
-public class PrintingResultHandlerTests {
+class PrintingResultHandlerTests {
 
 	private final TestPrintingResultHandler handler = new TestPrintingResultHandler();
 
@@ -61,14 +54,19 @@ public class PrintingResultHandlerTests {
 
 	private final MockHttpServletResponse response = new MockHttpServletResponse();
 
-	private final StubMvcResult mvcResult = new StubMvcResult(this.request, null, null,
-			null, null, null, this.response);
+	private final StubMvcResult mvcResult = new StubMvcResult(
+			this.request, null, null, null, null, null, this.response);
 
 
 	@Test
-	public void printRequest() throws Exception {
+	void printRequest() throws Exception {
 		this.request.addParameter("param", "paramValue");
 		this.request.addHeader("header", "headerValue");
+		this.request.setCharacterEncoding("UTF-16");
+		String palindrome = "ablE was I ere I saw Elba";
+		byte[] bytes = palindrome.getBytes(UTF_16);
+		this.request.setContent(bytes);
+		this.request.getSession().setAttribute("foo", "bar");
 
 		this.handler.handle(this.mvcResult);
 
@@ -82,20 +80,69 @@ public class PrintingResultHandlerTests {
 		assertValue("MockHttpServletRequest", "Request URI", this.request.getRequestURI());
 		assertValue("MockHttpServletRequest", "Parameters", params);
 		assertValue("MockHttpServletRequest", "Headers", headers);
+		assertValue("MockHttpServletRequest", "Body", palindrome);
+		assertValue("MockHttpServletRequest", "Session Attrs", Collections.singletonMap("foo", "bar"));
 	}
 
 	@Test
-	@SuppressWarnings("deprecation")
-	public void printResponse() throws Exception {
+	void printRequestWithoutSession() throws Exception {
+		this.request.addParameter("param", "paramValue");
+		this.request.addHeader("header", "headerValue");
+		this.request.setCharacterEncoding("UTF-16");
+		String palindrome = "ablE was I ere I saw Elba";
+		byte[] bytes = palindrome.getBytes(UTF_16);
+		this.request.setContent(bytes);
+
+		this.handler.handle(this.mvcResult);
+
+		HttpHeaders headers = new HttpHeaders();
+		headers.set("header", "headerValue");
+
+		MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+		params.add("param", "paramValue");
+
+		assertValue("MockHttpServletRequest", "HTTP Method", this.request.getMethod());
+		assertValue("MockHttpServletRequest", "Request URI", this.request.getRequestURI());
+		assertValue("MockHttpServletRequest", "Parameters", params);
+		assertValue("MockHttpServletRequest", "Headers", headers);
+		assertValue("MockHttpServletRequest", "Body", palindrome);
+	}
+
+	@Test
+	void printRequestWithEmptySessionMock() throws Exception {
+		this.request.addParameter("param", "paramValue");
+		this.request.addHeader("header", "headerValue");
+		this.request.setCharacterEncoding("UTF-16");
+		String palindrome = "ablE was I ere I saw Elba";
+		byte[] bytes = palindrome.getBytes(UTF_16);
+		this.request.setContent(bytes);
+		this.request.setSession(mock());
+
+		this.handler.handle(this.mvcResult);
+
+		HttpHeaders headers = new HttpHeaders();
+		headers.set("header", "headerValue");
+
+		MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+		params.add("param", "paramValue");
+
+		assertValue("MockHttpServletRequest", "HTTP Method", this.request.getMethod());
+		assertValue("MockHttpServletRequest", "Request URI", this.request.getRequestURI());
+		assertValue("MockHttpServletRequest", "Parameters", params);
+		assertValue("MockHttpServletRequest", "Headers", headers);
+		assertValue("MockHttpServletRequest", "Body", palindrome);
+	}
+
+	@Test
+	void printResponse() throws Exception {
 		Cookie enigmaCookie = new Cookie("enigma", "42");
-		enigmaCookie.setComment("This is a comment");
 		enigmaCookie.setHttpOnly(true);
 		enigmaCookie.setMaxAge(1234);
 		enigmaCookie.setDomain(".example.com");
 		enigmaCookie.setPath("/crumbs");
 		enigmaCookie.setSecure(true);
 
-		this.response.setStatus(400, "error");
+		this.response.setStatus(400);
 		this.response.addHeader("header", "headerValue");
 		this.response.setContentType("text/plain");
 		this.response.getWriter().print("content");
@@ -106,10 +153,17 @@ public class PrintingResultHandlerTests {
 
 		this.handler.handle(this.mvcResult);
 
+		// Manually validate cookie values since maxAge changes...
+		List<String> cookieValues = this.response.getHeaders("Set-Cookie");
+		assertThat(cookieValues).satisfiesExactly(
+				zero -> assertThat(zero).isEqualTo("cookie=cookieValue"),
+				one -> assertThat(one).startsWith("enigma=42; Path=/crumbs; Domain=.example.com; Max-Age=1234; Expires="));
+
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("header", "headerValue");
 		headers.setContentType(MediaType.TEXT_PLAIN);
-		headers.setLocation(new URI("/redirectFoo"));
+		headers.setLocation(URI.create("/redirectFoo"));
+		headers.put("Set-Cookie", cookieValues);
 
 		String heading = "MockHttpServletResponse";
 		assertValue(heading, "Status", this.response.getStatus());
@@ -122,19 +176,56 @@ public class PrintingResultHandlerTests {
 
 		Map<String, Map<String, Object>> printedValues = this.handler.getPrinter().printedValues;
 		String[] cookies = (String[]) printedValues.get(heading).get("Cookies");
-		assertEquals(2, cookies.length);
+		assertThat(cookies).hasSize(2);
 		String cookie1 = cookies[0];
 		String cookie2 = cookies[1];
-		assertTrue(cookie1.startsWith("[" + Cookie.class.getSimpleName()));
-		assertTrue(cookie1.contains("name = 'cookie', value = 'cookieValue'"));
-		assertTrue(cookie1.endsWith("]"));
-		assertTrue(cookie2.startsWith("[" + Cookie.class.getSimpleName()));
-		assertTrue(cookie2.contains("name = 'enigma', value = '42', comment = 'This is a comment', domain = '.example.com', maxAge = 1234, path = '/crumbs', secure = true, version = 0, httpOnly = true"));
-		assertTrue(cookie2.endsWith("]"));
+		assertThat(cookie1).startsWith("[" + Cookie.class.getSimpleName());
+		assertThat(cookie1).contains("name = 'cookie', value = 'cookieValue'");
+		assertThat(cookie1).endsWith("]");
+		assertThat(cookie2).startsWith("[" + Cookie.class.getSimpleName());
+		assertThat(cookie2).contains("name = 'enigma', value = '42', " +
+				"comment = [null], domain = '.example.com', maxAge = 1234, " +
+				"path = '/crumbs', secure = true, version = 0, httpOnly = true");
+		assertThat(cookie2).endsWith("]");
 	}
 
 	@Test
-	public void printHandlerNull() throws Exception {
+	void printRequestWithCharacterEncoding() throws Exception {
+		this.request.setCharacterEncoding("UTF-8");
+		this.request.setContent("text".getBytes(UTF_8));
+
+		this.handler.handle(this.mvcResult);
+
+		assertValue("MockHttpServletRequest", "Body", "text");
+	}
+
+	@Test
+	void printRequestWithoutCharacterEncoding() throws Exception {
+		this.handler.handle(this.mvcResult);
+
+		assertValue("MockHttpServletRequest", "Body", "<no character encoding set>");
+	}
+
+	@Test
+	void printResponseWithCharacterEncoding() throws Exception {
+		this.response.setCharacterEncoding("UTF-8");
+		this.response.getWriter().print("text");
+
+		this.handler.handle(this.mvcResult);
+		assertValue("MockHttpServletResponse", "Body", "text");
+	}
+
+	@Test
+	void printResponseWithDefaultCharacterEncoding() throws Exception {
+		this.response.getWriter().print("text");
+
+		this.handler.handle(this.mvcResult);
+
+		assertValue("MockHttpServletResponse", "Body", "text");
+	}
+
+	@Test
+	void printHandlerNull() throws Exception {
 		StubMvcResult mvcResult = new StubMvcResult(this.request, null, null, null, null, null, this.response);
 		this.handler.handle(mvcResult);
 
@@ -142,7 +233,7 @@ public class PrintingResultHandlerTests {
 	}
 
 	@Test
-	public void printHandler() throws Exception {
+	void printHandler() throws Exception {
 		this.mvcResult.setHandler(new Object());
 		this.handler.handle(this.mvcResult);
 
@@ -150,24 +241,24 @@ public class PrintingResultHandlerTests {
 	}
 
 	@Test
-	public void printHandlerMethod() throws Exception {
+	void printHandlerMethod() throws Exception {
 		HandlerMethod handlerMethod = new HandlerMethod(this, "handle");
 		this.mvcResult.setHandler(handlerMethod);
 		this.handler.handle(mvcResult);
 
-		assertValue("Handler", "Type", this.getClass().getName());
+		assertValue("Handler", "Type", getClass().getName());
 		assertValue("Handler", "Method", handlerMethod);
 	}
 
 	@Test
-	public void resolvedExceptionNull() throws Exception {
+	void resolvedExceptionNull() throws Exception {
 		this.handler.handle(this.mvcResult);
 
 		assertValue("Resolved Exception", "Type", null);
 	}
 
 	@Test
-	public void resolvedException() throws Exception {
+	void resolvedException() throws Exception {
 		this.mvcResult.setResolvedException(new Exception());
 		this.handler.handle(this.mvcResult);
 
@@ -175,7 +266,7 @@ public class PrintingResultHandlerTests {
 	}
 
 	@Test
-	public void modelAndViewNull() throws Exception {
+	void modelAndViewNull() throws Exception {
 		this.handler.handle(this.mvcResult);
 
 		assertValue("ModelAndView", "View name", null);
@@ -184,7 +275,7 @@ public class PrintingResultHandlerTests {
 	}
 
 	@Test
-	public void modelAndView() throws Exception {
+	void modelAndView() throws Exception {
 		BindException bindException = new BindException(new Object(), "target");
 		bindException.reject("errorCode");
 
@@ -203,14 +294,14 @@ public class PrintingResultHandlerTests {
 	}
 
 	@Test
-	public void flashMapNull() throws Exception {
+	void flashMapNull() throws Exception {
 		this.handler.handle(mvcResult);
 
 		assertValue("FlashMap", "Type", null);
 	}
 
 	@Test
-	public void flashMap() throws Exception {
+	void flashMap() throws Exception {
 		FlashMap flashMap = new FlashMap();
 		flashMap.put("attrName", "attrValue");
 		this.request.setAttribute(DispatcherServlet.class.getName() + ".OUTPUT_FLASH_MAP", flashMap);
@@ -223,14 +314,14 @@ public class PrintingResultHandlerTests {
 
 	private void assertValue(String heading, String label, Object value) {
 		Map<String, Map<String, Object>> printedValues = this.handler.getPrinter().printedValues;
-		assertTrue("Heading " + heading + " not printed", printedValues.containsKey(heading));
-		assertEquals(value, printedValues.get(heading).get(label));
+		assertThat(printedValues.containsKey(heading)).as("Heading '" + heading + "' not printed").isTrue();
+		assertThat(printedValues.get(heading).get(label)).as("For label '" + label + "' under heading '" + heading + "' =>").isEqualTo(value);
 	}
 
 
 	private static class TestPrintingResultHandler extends PrintingResultHandler {
 
-		public TestPrintingResultHandler() {
+		TestPrintingResultHandler() {
 			super(new TestResultValuePrinter());
 		}
 
@@ -243,7 +334,7 @@ public class PrintingResultHandlerTests {
 
 			private String printedHeading;
 
-			private Map<String, Map<String, Object>> printedValues = new HashMap<>();
+			private final Map<String, Map<String, Object>> printedValues = new HashMap<>();
 
 			@Override
 			public void printHeading(String heading) {
@@ -259,6 +350,7 @@ public class PrintingResultHandlerTests {
 			}
 		}
 	}
+
 
 	public void handle() {
 	}

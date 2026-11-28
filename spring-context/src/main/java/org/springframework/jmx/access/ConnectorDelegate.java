@@ -1,23 +1,13 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jmx.access;
 
 import java.io.IOException;
 import java.util.Map;
+
 import javax.management.MBeanServerConnection;
 import javax.management.remote.JMXConnector;
 import javax.management.remote.JMXConnectorFactory;
@@ -25,6 +15,7 @@ import javax.management.remote.JMXServiceURL;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.jmx.MBeanServerNotFoundException;
 import org.springframework.jmx.support.JmxUtils;
@@ -39,7 +30,7 @@ class ConnectorDelegate {
 
 	private static final Log logger = LogFactory.getLog(ConnectorDelegate.class);
 
-	private JMXConnector connector;
+	private @Nullable JMXConnector connector;
 
 
 	/**
@@ -49,7 +40,7 @@ class ConnectorDelegate {
 	 * @param environment the JMX environment for the connector (may be {@code null})
 	 * @param agentId the local JMX MBeanServer's agent id (may be {@code null})
 	 */
-	public MBeanServerConnection connect(JMXServiceURL serviceUrl, Map<String, ?> environment, String agentId)
+	public MBeanServerConnection connect(@Nullable JMXServiceURL serviceUrl, @Nullable Map<String, ?> environment, @Nullable String agentId)
 			throws MBeanServerNotFoundException {
 
 		if (serviceUrl != null) {

@@ -1,86 +1,76 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.mvc.method.annotation;
 
 import java.io.IOException;
+import java.util.function.Consumer;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import static org.mockito.Mockito.*;
-
-import org.mockito.MockitoAnnotations;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.springframework.http.MediaType;
-import org.springframework.util.Assert;
 
-import static org.junit.Assert.fail;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIOException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 /**
- * Unit tests for {@link ResponseBodyEmitter}.
+ * Tests for {@link ResponseBodyEmitter}.
  *
  * @author Rossen Stoyanchev
  * @author Tomasz Nurkiewicz
+ * @author Brian Clozel
  */
-public class ResponseBodyEmitterTests {
-
-	private ResponseBodyEmitter emitter;
+@ExtendWith(MockitoExtension.class)
+class ResponseBodyEmitterTests {
 
 	@Mock
 	private ResponseBodyEmitter.Handler handler;
 
-
-	@Before
-	public void setup() {
-		MockitoAnnotations.initMocks(this);
-		this.emitter = new ResponseBodyEmitter();
-	}
+	private final ResponseBodyEmitter emitter = new ResponseBodyEmitter();
 
 
 	@Test
-	public void sendBeforeHandlerInitialized() throws Exception {
+	void sendBeforeHandlerInitialized() throws Exception {
 		this.emitter.send("foo", MediaType.TEXT_PLAIN);
 		this.emitter.send("bar", MediaType.TEXT_PLAIN);
 		this.emitter.complete();
 		verifyNoMoreInteractions(this.handler);
 
 		this.emitter.initialize(this.handler);
-		verify(this.handler).send("foo", MediaType.TEXT_PLAIN);
-		verify(this.handler).send("bar", MediaType.TEXT_PLAIN);
+		verify(this.handler).send(anySet());
 		verify(this.handler).complete();
 		verifyNoMoreInteractions(this.handler);
 	}
 
 	@Test
-	public void sendDuplicateBeforeHandlerInitialized() throws Exception {
+	void sendDuplicateBeforeHandlerInitialized() throws Exception {
 		this.emitter.send("foo", MediaType.TEXT_PLAIN);
 		this.emitter.send("foo", MediaType.TEXT_PLAIN);
 		this.emitter.complete();
 		verifyNoMoreInteractions(this.handler);
 
 		this.emitter.initialize(this.handler);
-		verify(this.handler, times(2)).send("foo", MediaType.TEXT_PLAIN);
+		verify(this.handler).send(anySet());
 		verify(this.handler).complete();
 		verifyNoMoreInteractions(this.handler);
 	}
 
 	@Test
-	public void sendBeforeHandlerInitializedWithError() throws Exception {
+	void sendBeforeHandlerInitializedWithError() throws Exception {
 		IllegalStateException ex = new IllegalStateException();
 		this.emitter.send("foo", MediaType.TEXT_PLAIN);
 		this.emitter.send("bar", MediaType.TEXT_PLAIN);
@@ -88,22 +78,22 @@ public class ResponseBodyEmitterTests {
 		verifyNoMoreInteractions(this.handler);
 
 		this.emitter.initialize(this.handler);
-		verify(this.handler).send("foo", MediaType.TEXT_PLAIN);
-		verify(this.handler).send("bar", MediaType.TEXT_PLAIN);
+		verify(this.handler).send(anySet());
 		verify(this.handler).completeWithError(ex);
 		verifyNoMoreInteractions(this.handler);
 	}
 
-	@Test(expected = IllegalStateException.class)
-	public void sendFailsAfterComplete() throws Exception {
+	@Test
+	void sendFailsAfterComplete() {
 		this.emitter.complete();
-		this.emitter.send("foo");
+		assertThatIllegalStateException().isThrownBy(() -> this.emitter.send("foo"));
 	}
 
 	@Test
-	public void sendAfterHandlerInitialized() throws Exception {
+	void sendAfterHandlerInitialized() throws Exception {
 		this.emitter.initialize(this.handler);
 		verify(this.handler).onTimeout(any());
+		verify(this.handler).onError(any());
 		verify(this.handler).onCompletion(any());
 		verifyNoMoreInteractions(this.handler);
 
@@ -118,9 +108,10 @@ public class ResponseBodyEmitterTests {
 	}
 
 	@Test
-	public void sendAfterHandlerInitializedWithError() throws Exception {
+	void sendAfterHandlerInitializedWithError() throws Exception {
 		this.emitter.initialize(this.handler);
 		verify(this.handler).onTimeout(any());
+		verify(this.handler).onError(any());
 		verify(this.handler).onCompletion(any());
 		verifyNoMoreInteractions(this.handler);
 
@@ -136,29 +127,40 @@ public class ResponseBodyEmitterTests {
 	}
 
 	@Test
-	public void sendWithError() throws Exception {
+	void sendWithError() throws Exception {
 		this.emitter.initialize(this.handler);
 		verify(this.handler).onTimeout(any());
+		verify(this.handler).onError(any());
 		verify(this.handler).onCompletion(any());
 		verifyNoMoreInteractions(this.handler);
 
-		IOException failure = new IOException();
-		doThrow(failure).when(this.handler).send("foo", MediaType.TEXT_PLAIN);
-		try {
-			this.emitter.send("foo", MediaType.TEXT_PLAIN);
-			fail("Expected exception");
-		}
-		catch (IOException ex) {
-			// expected
-		}
+		willThrow(new IOException()).given(this.handler).send("foo", MediaType.TEXT_PLAIN);
+		assertThatIOException().isThrownBy(() -> this.emitter.send("foo", MediaType.TEXT_PLAIN));
 		verify(this.handler).send("foo", MediaType.TEXT_PLAIN);
-		verify(this.handler).completeWithError(failure);
+		verifyNoMoreInteractions(this.handler);
+	}
+
+	@Test // gh-30687
+	void completeAfterNonIOException() throws Exception {
+		this.emitter.initialize(this.handler);
+		verify(this.handler).onTimeout(any());
+		verify(this.handler).onError(any());
+		verify(this.handler).onCompletion(any());
+		verifyNoMoreInteractions(this.handler);
+
+		willThrow(new IllegalStateException()).given(this.handler).send("foo", MediaType.TEXT_PLAIN);
+		assertThatIllegalStateException().isThrownBy(() -> this.emitter.send("foo", MediaType.TEXT_PLAIN));
+		verify(this.handler).send("foo", MediaType.TEXT_PLAIN);
+		verifyNoMoreInteractions(this.handler);
+
+		this.emitter.complete();
+		verify(this.handler).complete();
 		verifyNoMoreInteractions(this.handler);
 	}
 
 	@Test
-	public void onTimeoutBeforeHandlerInitialized() throws Exception  {
-		Runnable runnable = mock(Runnable.class);
+	void onTimeoutBeforeHandlerInitialized() throws Exception {
+		Runnable runnable = mock();
 		this.emitter.onTimeout(runnable);
 		this.emitter.initialize(this.handler);
 
@@ -166,30 +168,49 @@ public class ResponseBodyEmitterTests {
 		verify(this.handler).onTimeout(captor.capture());
 		verify(this.handler).onCompletion(any());
 
-		Assert.notNull(captor.getValue());
+		assertThat(captor.getValue()).isNotNull();
 		captor.getValue().run();
 		verify(runnable).run();
 	}
 
 	@Test
-	public void onTimeoutAfterHandlerInitialized() throws Exception  {
+	void onTimeoutAfterHandlerInitialized() throws Exception {
 		this.emitter.initialize(this.handler);
 
 		ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
 		verify(this.handler).onTimeout(captor.capture());
 		verify(this.handler).onCompletion(any());
 
-		Runnable runnable = mock(Runnable.class);
+		Runnable runnable = mock();
 		this.emitter.onTimeout(runnable);
 
-		Assert.notNull(captor.getValue());
+		assertThat(captor.getValue()).isNotNull();
 		captor.getValue().run();
 		verify(runnable).run();
 	}
 
 	@Test
-	public void onCompletionBeforeHandlerInitialized() throws Exception  {
-		Runnable runnable = mock(Runnable.class);
+	void multipleOnTimeoutCallbacks() throws Exception {
+		this.emitter.initialize(this.handler);
+
+		ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
+		verify(this.handler).onTimeout(captor.capture());
+		verify(this.handler).onCompletion(any());
+
+		Runnable first = mock();
+		Runnable second = mock();
+		this.emitter.onTimeout(first);
+		this.emitter.onTimeout(second);
+
+		assertThat(captor.getValue()).isNotNull();
+		captor.getValue().run();
+		verify(first).run();
+		verify(second).run();
+	}
+
+	@Test
+	void onCompletionBeforeHandlerInitialized() throws Exception {
+		Runnable runnable = mock();
 		this.emitter.onCompletion(runnable);
 		this.emitter.initialize(this.handler);
 
@@ -197,25 +218,64 @@ public class ResponseBodyEmitterTests {
 		verify(this.handler).onTimeout(any());
 		verify(this.handler).onCompletion(captor.capture());
 
-		Assert.notNull(captor.getValue());
+		assertThat(captor.getValue()).isNotNull();
 		captor.getValue().run();
 		verify(runnable).run();
 	}
 
 	@Test
-	public void onCompletionAfterHandlerInitialized() throws Exception  {
+	void onCompletionAfterHandlerInitialized() throws Exception {
 		this.emitter.initialize(this.handler);
 
 		ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
 		verify(this.handler).onTimeout(any());
 		verify(this.handler).onCompletion(captor.capture());
 
-		Runnable runnable = mock(Runnable.class);
+		Runnable runnable = mock();
 		this.emitter.onCompletion(runnable);
 
-		Assert.notNull(captor.getValue());
+		assertThat(captor.getValue()).isNotNull();
 		captor.getValue().run();
 		verify(runnable).run();
+	}
+
+	@Test
+	void multipleOnCompletionCallbacks() throws Exception {
+		this.emitter.initialize(this.handler);
+
+		ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
+		verify(this.handler).onTimeout(any());
+		verify(this.handler).onCompletion(captor.capture());
+
+		Runnable first = mock();
+		Runnable second = mock();
+		this.emitter.onCompletion(first);
+		this.emitter.onCompletion(second);
+
+		assertThat(captor.getValue()).isNotNull();
+		captor.getValue().run();
+		verify(first).run();
+		verify(second).run();
+	}
+
+	@Test
+	void multipleOnErrorCallbacks() throws Exception {
+		this.emitter.initialize(this.handler);
+
+		@SuppressWarnings({ "rawtypes", "unchecked" })
+		ArgumentCaptor<Consumer<Throwable>> captor = ArgumentCaptor.<Consumer<Throwable>, Consumer>forClass(Consumer.class);
+		verify(this.handler).onError(captor.capture());
+
+		Consumer<Throwable> first = mock();
+		Consumer<Throwable> second = mock();
+		this.emitter.onError(first);
+		this.emitter.onError(second);
+
+		assertThat(captor.getValue()).isNotNull();
+		IllegalStateException illegalStateException = new IllegalStateException();
+		captor.getValue().accept(illegalStateException);
+		verify(first).accept(eq(illegalStateException));
+		verify(second).accept(eq(illegalStateException));
 	}
 
 }

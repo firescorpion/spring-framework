@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.support;
@@ -20,6 +9,8 @@ import java.text.MessageFormat;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
 
@@ -35,32 +26,33 @@ import org.springframework.util.Assert;
  */
 public class StaticMessageSource extends AbstractMessageSource {
 
-	/** Map from 'code + locale' keys to message Strings */
-	private final Map<String, String> messages = new HashMap<>();
-
-	private final Map<String, MessageFormat> cachedMessageFormats = new HashMap<>();
+	private final Map<String, Map<Locale, MessageHolder>> messageMap = new HashMap<>();
 
 
 	@Override
-	protected String resolveCodeWithoutArguments(String code, Locale locale) {
-		return this.messages.get(code + "_" + locale.toString());
+	protected @Nullable String resolveCodeWithoutArguments(String code, Locale locale) {
+		Map<Locale, MessageHolder> localeMap = this.messageMap.get(code);
+		if (localeMap == null) {
+			return null;
+		}
+		MessageHolder holder = localeMap.get(locale);
+		if (holder == null) {
+			return null;
+		}
+		return holder.getMessage();
 	}
 
 	@Override
-	protected MessageFormat resolveCode(String code, Locale locale) {
-		String key = code + "_" + locale.toString();
-		String msg = this.messages.get(key);
-		if (msg == null) {
+	protected @Nullable MessageFormat resolveCode(String code, Locale locale) {
+		Map<Locale, MessageHolder> localeMap = this.messageMap.get(code);
+		if (localeMap == null) {
 			return null;
 		}
-		synchronized (this.cachedMessageFormats) {
-			MessageFormat messageFormat = this.cachedMessageFormats.get(key);
-			if (messageFormat == null) {
-				messageFormat = createMessageFormat(msg, locale);
-				this.cachedMessageFormats.put(key, messageFormat);
-			}
-			return messageFormat;
+		MessageHolder holder = localeMap.get(locale);
+		if (holder == null) {
+			return null;
 		}
+		return holder.getMessageFormat();
 	}
 
 	/**
@@ -73,7 +65,7 @@ public class StaticMessageSource extends AbstractMessageSource {
 		Assert.notNull(code, "Code must not be null");
 		Assert.notNull(locale, "Locale must not be null");
 		Assert.notNull(msg, "Message must not be null");
-		this.messages.put(code + "_" + locale.toString(), msg);
+		this.messageMap.computeIfAbsent(code, key -> new HashMap<>(4)).put(locale, new MessageHolder(msg, locale));
 		if (logger.isDebugEnabled()) {
 			logger.debug("Added message [" + msg + "] for code [" + code + "] and Locale [" + locale + "]");
 		}
@@ -87,15 +79,46 @@ public class StaticMessageSource extends AbstractMessageSource {
 	 */
 	public void addMessages(Map<String, String> messages, Locale locale) {
 		Assert.notNull(messages, "Messages Map must not be null");
-		for (Map.Entry<String, String> entry : messages.entrySet()) {
-			addMessage(entry.getKey(), locale, entry.getValue());
-		}
+		messages.forEach((code, msg) -> addMessage(code, locale, msg));
 	}
 
 
 	@Override
 	public String toString() {
-		return getClass().getName() + ": " + this.messages;
+		return getClass().getName() + ": " + this.messageMap;
+	}
+
+
+	private class MessageHolder {
+
+		private final String message;
+
+		private final Locale locale;
+
+		private volatile @Nullable MessageFormat cachedFormat;
+
+		public MessageHolder(String message, Locale locale) {
+			this.message = message;
+			this.locale = locale;
+		}
+
+		public String getMessage() {
+			return this.message;
+		}
+
+		public MessageFormat getMessageFormat() {
+			MessageFormat messageFormat = this.cachedFormat;
+			if (messageFormat == null) {
+				messageFormat = createMessageFormat(this.message, this.locale);
+				this.cachedFormat = messageFormat;
+			}
+			return messageFormat;
+		}
+
+		@Override
+		public String toString() {
+			return this.message;
+		}
 	}
 
 }

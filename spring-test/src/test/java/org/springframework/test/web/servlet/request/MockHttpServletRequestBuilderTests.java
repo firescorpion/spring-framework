@@ -1,37 +1,25 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.web.servlet.request;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
 import java.security.Principal;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import javax.servlet.ServletContext;
-import javax.servlet.http.Cookie;
 
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.http.Cookie;
+import org.assertj.core.api.ThrowingConsumer;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -46,141 +34,157 @@ import org.springframework.web.servlet.FlashMap;
 import org.springframework.web.servlet.support.SessionFlashMapManager;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.entry;
+import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.POST;
 
 /**
- * Unit tests for building a {@link MockHttpServletRequest} with
+ * Tests for building a {@link MockHttpServletRequest} with
  * {@link MockHttpServletRequestBuilder}.
  *
  * @author Rossen Stoyanchev
  * @author Sam Brannen
  */
-public class MockHttpServletRequestBuilderTests {
+class MockHttpServletRequestBuilderTests {
 
 	private final ServletContext servletContext = new MockServletContext();
 
-	private MockHttpServletRequestBuilder builder;
+	private MockHttpServletRequestBuilder builder = new MockHttpServletRequestBuilder(GET).uri("/foo/bar");
 
-
-	@Before
-	public void setUp() {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, "/foo/bar");
-	}
 
 	@Test
-	public void method() {
+	void method() {
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("GET", request.getMethod());
+		assertThat(request.getMethod()).isEqualTo("GET");
 	}
 
 	@Test
-	public void uri() {
+	void uri() {
 		String uri = "https://java.sun.com:8080/javase/6/docs/api/java/util/BitSet.html?foo=bar#and(java.util.BitSet)";
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, uri);
+		this.builder = new MockHttpServletRequestBuilder(GET).uri(uri);
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("https", request.getScheme());
-		assertEquals("foo=bar", request.getQueryString());
-		assertEquals("java.sun.com", request.getServerName());
-		assertEquals(8080, request.getServerPort());
-		assertEquals("/javase/6/docs/api/java/util/BitSet.html", request.getRequestURI());
-		assertEquals("https://java.sun.com:8080/javase/6/docs/api/java/util/BitSet.html",
-				request.getRequestURL().toString());
+		assertThat(request.getScheme()).isEqualTo("https");
+		assertThat(request.getQueryString()).isEqualTo("foo=bar");
+		assertThat(request.getServerName()).isEqualTo("java.sun.com");
+		assertThat(request.getServerPort()).isEqualTo(8080);
+		assertThat(request.getRequestURI()).isEqualTo("/javase/6/docs/api/java/util/BitSet.html");
+		assertThat(request.getRequestURL().toString())
+				.isEqualTo("https://java.sun.com:8080/javase/6/docs/api/java/util/BitSet.html");
 	}
 
 	@Test
-	public void requestUriWithEncoding() {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, "/foo bar");
+	void requestUriWithEncoding() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/foo bar");
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("/foo%20bar", request.getRequestURI());
+		assertThat(request.getRequestURI()).isEqualTo("/foo%20bar");
 	}
 
-	// SPR-13435
-
-	@Test
-	public void requestUriWithDoubleSlashes() throws URISyntaxException {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, new URI("/test//currentlyValid/0"));
+	@Test  // SPR-13435
+	void requestUriWithDoubleSlashes() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri(URI.create("/test//currentlyValid/0"));
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("/test//currentlyValid/0", request.getRequestURI());
+		assertThat(request.getRequestURI()).isEqualTo("/test//currentlyValid/0");
 	}
 
-	@Test
-	public void contextPathEmpty() {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, "/foo");
-
-		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
-
-		assertEquals("", request.getContextPath());
-		assertEquals("", request.getServletPath());
-		assertEquals("/foo", request.getPathInfo());
+	@Test // gh-24556
+	void requestUriWithoutScheme() {
+		assertThatIllegalArgumentException().isThrownBy(() -> MockMvcRequestBuilders.get("localhost:8080/path"))
+				.withMessage("'uri' should start with a path or be a complete HTTP URI: localhost:8080/path");
 	}
 
 	@Test
-	public void contextPathServletPathEmpty() {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, "/travel/hotels/42");
+	void contextPathEmpty() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/foo");
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getContextPath()).isEqualTo("");
+		assertThat(request.getServletPath()).isEqualTo("");
+		assertThat(request.getPathInfo()).isEqualTo("/foo");
+	}
+
+	@Test
+	void contextPathServletPathEmpty() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/travel/hotels/42");
 		this.builder.contextPath("/travel");
-
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("/travel", request.getContextPath());
-		assertEquals("", request.getServletPath());
-		assertEquals("/hotels/42", request.getPathInfo());
+		assertThat(request.getContextPath()).isEqualTo("/travel");
+		assertThat(request.getServletPath()).isEqualTo("");
+		assertThat(request.getPathInfo()).isEqualTo("/hotels/42");
 	}
 
 	@Test
-	public void contextPathServletPath() {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, "/travel/main/hotels/42");
+	void contextPathServletPath() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/travel/main/hotels/42");
 		this.builder.contextPath("/travel");
 		this.builder.servletPath("/main");
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("/travel", request.getContextPath());
-		assertEquals("/main", request.getServletPath());
-		assertEquals("/hotels/42", request.getPathInfo());
+		assertThat(request.getContextPath()).isEqualTo("/travel");
+		assertThat(request.getServletPath()).isEqualTo("/main");
+		assertThat(request.getPathInfo()).isEqualTo("/hotels/42");
 	}
 
 	@Test
-	public void contextPathServletPathInfoEmpty() {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, "/travel/hotels/42");
-
+	void contextPathServletPathInfoEmpty() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/travel/hotels/42");
 		this.builder.contextPath("/travel");
 		this.builder.servletPath("/hotels/42");
-
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("/travel", request.getContextPath());
-		assertEquals("/hotels/42", request.getServletPath());
-		assertNull(request.getPathInfo());
+		assertThat(request.getContextPath()).isEqualTo("/travel");
+		assertThat(request.getServletPath()).isEqualTo("/hotels/42");
+		assertThat(request.getPathInfo()).isNull();
 	}
 
 	@Test
-	public void contextPathServletPathInfo() {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, "/");
+	void contextPathServletPathInfo() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/");
 		this.builder.servletPath("/index.html");
 		this.builder.pathInfo(null);
-
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("", request.getContextPath());
-		assertEquals("/index.html", request.getServletPath());
-		assertNull(request.getPathInfo());
+		assertThat(request.getContextPath()).isEqualTo("");
+		assertThat(request.getServletPath()).isEqualTo("/index.html");
+		assertThat(request.getPathInfo()).isNull();
+	}
+
+	@Test // gh-28823, gh-29933
+	void emptyPath() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("");
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getRequestURI()).isEqualTo("/");
+		assertThat(request.getContextPath()).isEqualTo("");
+		assertThat(request.getServletPath()).isEqualTo("");
+		assertThat(request.getPathInfo()).isEqualTo("/");
+	}
+
+	@Test // SPR-16453
+	void pathInfoIsDecoded() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/travel/hotels 42");
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getPathInfo()).isEqualTo("/travel/hotels 42");
 	}
 
 	@Test
-	public void contextPathServletPathInvalid() {
-
-		testContextPathServletPathInvalid("/Foo", "", "requestURI [/foo/bar] does not start with contextPath [/Foo]");
+	void contextPathServletPathInvalid() {
+		testContextPathServletPathInvalid("/Foo", "", "Request URI [/foo/bar] does not start with context path [/Foo]");
 		testContextPathServletPathInvalid("foo", "", "Context path must start with a '/'");
 		testContextPathServletPathInvalid("/foo/", "", "Context path must not end with a '/'");
 
-		testContextPathServletPathInvalid("/foo", "/Bar", "Invalid servletPath [/Bar] for requestURI [/foo/bar]");
+		testContextPathServletPathInvalid("/foo", "/Bar", "Invalid servlet path [/Bar] for request URI [/foo/bar]");
 		testContextPathServletPathInvalid("/foo", "bar", "Servlet path must start with a '/'");
 		testContextPathServletPathInvalid("/foo", "/bar/", "Servlet path must not end with a '/'");
 	}
@@ -192,188 +196,330 @@ public class MockHttpServletRequestBuilderTests {
 			this.builder.buildRequest(this.servletContext);
 		}
 		catch (IllegalArgumentException ex) {
-			assertEquals(message, ex.getMessage());
+			assertThat(ex.getMessage()).isEqualTo(message);
 		}
 	}
 
 	@Test
-	public void requestUriAndFragment() {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, "/foo#bar");
+	void requestUriAndFragment() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/foo#bar");
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("/foo", request.getRequestURI());
+		assertThat(request.getRequestURI()).isEqualTo("/foo");
 	}
 
 	@Test
-	public void requestParameter() {
+	void requestParameter() {
 		this.builder.param("foo", "bar", "baz");
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 		Map<String, String[]> parameterMap = request.getParameterMap();
 
-		assertArrayEquals(new String[] {"bar", "baz"}, parameterMap.get("foo"));
+		assertThat(parameterMap.get("foo")).containsExactly("bar", "baz");
 	}
 
 	@Test
-	public void requestParameterFromQuery() {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, "/?foo=bar&foo=baz");
+	void requestParameterFromQueryString() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/?foo=bar&foo=baz");
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 		Map<String, String[]> parameterMap = request.getParameterMap();
 
-		assertArrayEquals(new String[] {"bar", "baz"}, parameterMap.get("foo"));
-		assertEquals("foo=bar&foo=baz", request.getQueryString());
+		assertThat(parameterMap.get("foo")).containsExactly("bar", "baz");
+		assertThat(request.getQueryString()).isEqualTo("foo=bar&foo=baz");
 	}
 
 	@Test
-	public void requestParameterFromQueryList() {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, "/?foo[0]=bar&foo[1]=baz");
+	void requestParameterFromQueryStringWithListValues() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/?foo[0]=bar&foo[1]=baz");
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("foo%5B0%5D=bar&foo%5B1%5D=baz", request.getQueryString());
-		assertEquals("bar", request.getParameter("foo[0]"));
-		assertEquals("baz", request.getParameter("foo[1]"));
+		assertThat(request.getQueryString()).isEqualTo("foo%5B0%5D=bar&foo%5B1%5D=baz");
+		assertThat(request.getParameter("foo[0]")).isEqualTo("bar");
+		assertThat(request.getParameter("foo[1]")).isEqualTo("baz");
 	}
 
 	@Test
-	public void requestParameterFromQueryWithEncoding() {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, "/?foo={value}", "bar=baz");
+	void queryParameter() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/");
+		this.builder.queryParam("foo", "bar");
+		this.builder.queryParam("foo", "baz");
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("foo=bar%3Dbaz", request.getQueryString());
-		assertEquals("bar=baz", request.getParameter("foo"));
+		assertThat(request.getParameterMap().get("foo")).containsExactly("bar", "baz");
+		assertThat(request.getQueryString()).isEqualTo("foo=bar&foo=baz");
 	}
 
-	// SPR-11043
+	@Test
+	void queryParameterMap() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/");
+		MultiValueMap<String, String> queryParams = new LinkedMultiValueMap<>();
+		List<String> values = new ArrayList<>();
+		values.add("bar");
+		values.add("baz");
+		queryParams.put("foo", values);
+		this.builder.queryParams(queryParams);
+
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getParameterMap().get("foo")).containsExactly("bar", "baz");
+		assertThat(request.getQueryString()).isEqualTo("foo=bar&foo=baz");
+	}
 
 	@Test
-	public void requestParameterFromQueryNull() {
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.GET, "/?foo");
+	void queryParameterWithListValues() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/");
+		this.builder.queryParam("foo[0]", "bar");
+		this.builder.queryParam("foo[1]", "baz");
+
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getQueryString()).isEqualTo("foo%5B0%5D=bar&foo%5B1%5D=baz");
+		assertThat(request.getParameter("foo[0]")).isEqualTo("bar");
+		assertThat(request.getParameter("foo[1]")).isEqualTo("baz");
+	}
+
+	@Test // gh-35329
+	void queryParameterAndQueryString() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/path?param1=value1");
+		this.builder.queryParam("param1", "value2");
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getParameterMap().get("param1")).containsExactly("value1", "value2");
+	}
+
+	@Test // gh-35210
+	void queryParameterWithoutValues() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/");
+		this.builder.queryParam("foo");
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getQueryString()).isEqualTo("foo");
+		assertThat(request.getParameterMap().get("foo")).containsExactly();
+	}
+
+	@Test // gh-35210
+	void queryStringWithoutValues() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/path?foo");
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getQueryString()).isEqualTo("foo");
+		assertThat(request.getParameterMap().get("foo")).containsExactly((String) null);
+	}
+
+	@Test
+	void formField() {
+		this.builder = new MockHttpServletRequestBuilder(POST).uri("/");
+		this.builder.formField("foo", "bar");
+		this.builder.formField("foo", "baz");
+
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getParameterMap().get("foo")).containsExactly("bar", "baz");
+		assertThat(request).satisfies(hasFormData("foo=bar&foo=baz"));
+	}
+
+	@Test
+	void formFieldMap() {
+		this.builder = new MockHttpServletRequestBuilder(POST).uri("/");
+		MultiValueMap<String, String> formFields = new LinkedMultiValueMap<>();
+		List<String> values = new ArrayList<>();
+		values.add("bar");
+		values.add("baz");
+		formFields.put("foo", values);
+		this.builder.formFields(formFields);
+
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getParameterMap().get("foo")).containsExactly("bar", "baz");
+		assertThat(request).satisfies(hasFormData("foo=bar&foo=baz"));
+	}
+
+	@Test
+	void formFieldsAreEncoded() {
+		MockHttpServletRequest request = new MockHttpServletRequestBuilder(POST).uri("/")
+				.formField("name 1", "value 1").formField("name 2", "value A", "value B")
+				.buildRequest(new MockServletContext());
+		assertThat(request.getParameterMap()).containsOnly(
+				entry("name 1", new String[] { "value 1" }),
+				entry("name 2", new String[] { "value A", "value B" }));
+		assertThat(request).satisfies(hasFormData("name+1=value+1&name+2=value+A&name+2=value+B"));
+	}
+
+	@Test
+	void formFieldWithContent() {
+		this.builder = new MockHttpServletRequestBuilder(POST).uri("/");
+		this.builder.content("Should not have content");
+		this.builder.formField("foo", "bar");
+		assertThatIllegalStateException().isThrownBy(() -> this.builder.buildRequest(this.servletContext))
+				.withMessage("Could not write form data with an existing body");
+	}
+
+	@Test
+	void formFieldWithIncompatibleMediaType() {
+		this.builder = new MockHttpServletRequestBuilder(POST).uri("/");
+		this.builder.contentType(MediaType.TEXT_PLAIN);
+		this.builder.formField("foo", "bar");
+		assertThatIllegalStateException().isThrownBy(() -> this.builder.buildRequest(this.servletContext))
+				.withMessage("Invalid content type: 'text/plain' is not compatible with 'application/x-www-form-urlencoded'");
+	}
+
+	private ThrowingConsumer<MockHttpServletRequest> hasFormData(String body) {
+		return request -> {
+			assertThat(request.getContentAsString()).isEqualTo(body);
+			assertThat(request.getContentType()).isEqualTo("application/x-www-form-urlencoded;charset=UTF-8");
+		};
+	}
+
+	@Test
+	void requestParameterFromQueryWithEncoding() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/?foo={value}", "bar=baz");
+
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getQueryString()).isEqualTo("foo=bar%3Dbaz");
+		assertThat(request.getParameter("foo")).isEqualTo("bar=baz");
+	}
+
+	@Test  // SPR-11043
+	void requestParameterFromQueryNull() {
+		this.builder = new MockHttpServletRequestBuilder(GET).uri("/?foo");
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 		Map<String, String[]> parameterMap = request.getParameterMap();
 
-		assertArrayEquals(new String[] {null}, parameterMap.get("foo"));
-		assertEquals("foo", request.getQueryString());
+		assertThat(parameterMap.get("foo")).containsExactly((String) null);
+		assertThat(request.getQueryString()).isEqualTo("foo");
 	}
 
-	// SPR-13801
-
-	@Test
-	public void requestParameterFromMultiValueMap() throws Exception {
+	@Test  // SPR-13801
+	void requestParameterFromMultiValueMap() {
 		MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
 		params.add("foo", "bar");
 		params.add("foo", "baz");
-		this.builder = new MockHttpServletRequestBuilder(HttpMethod.POST, "/foo");
+		this.builder = new MockHttpServletRequestBuilder(POST).uri("/foo");
 		this.builder.params(params);
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertArrayEquals(new String[] {"bar", "baz"}, request.getParameterMap().get("foo"));
+		assertThat(request.getParameterMap().get("foo")).containsExactly("bar", "baz");
 	}
 
 	@Test
-	public void requestParameterFromRequestBodyFormData() throws Exception {
+	void requestParameterFromRequestBodyFormData() {
 		String contentType = "application/x-www-form-urlencoded;charset=UTF-8";
 		String body = "name+1=value+1&name+2=value+A&name+2=value+B&name+3";
 
-		MockHttpServletRequest request = new MockHttpServletRequestBuilder(HttpMethod.POST, "/foo")
-				.contentType(contentType).content(body.getBytes(StandardCharsets.UTF_8))
+		MockHttpServletRequest request = new MockHttpServletRequestBuilder(POST).uri("/foo")
+				.contentType(contentType).content(body.getBytes(UTF_8))
 				.buildRequest(this.servletContext);
 
-		assertArrayEquals(new String[] {"value 1"}, request.getParameterMap().get("name 1"));
-		assertArrayEquals(new String[] {"value A", "value B"}, request.getParameterMap().get("name 2"));
-		assertArrayEquals(new String[] {null}, request.getParameterMap().get("name 3"));
+		assertThat(request.getParameterMap().get("name 1")).containsExactly("value 1");
+		assertThat(request.getParameterMap().get("name 2")).containsExactly("value A", "value B");
+		assertThat(request.getParameterMap().get("name 3")).containsExactly((String) null);
 	}
 
 	@Test
-	public void acceptHeader() {
+	void acceptHeader() {
 		this.builder.accept(MediaType.TEXT_HTML, MediaType.APPLICATION_XML);
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 		List<String> accept = Collections.list(request.getHeaders("Accept"));
 		List<MediaType> result = MediaType.parseMediaTypes(accept.get(0));
 
-		assertEquals(1, accept.size());
-		assertEquals("text/html", result.get(0).toString());
-		assertEquals("application/xml", result.get(1).toString());
+		assertThat(accept).hasSize(1);
+		assertThat(result.get(0).toString()).isEqualTo("text/html");
+		assertThat(result.get(1).toString()).isEqualTo("application/xml");
+	}
+
+	@Test // gh-2079
+	void acceptHeaderWithInvalidValues() {
+		this.builder.accept("any", "any2");
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+		assertThat(request.getHeader("Accept")).isEqualTo("any, any2");
 	}
 
 	@Test
-	public void contentType() {
+	void contentType() {
 		this.builder.contentType(MediaType.TEXT_HTML);
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 		String contentType = request.getContentType();
 		List<String> contentTypes = Collections.list(request.getHeaders("Content-Type"));
 
-		assertEquals("text/html", contentType);
-		assertEquals(1, contentTypes.size());
-		assertEquals("text/html", contentTypes.get(0));
+		assertThat(contentType).isEqualTo("text/html");
+		assertThat(contentTypes).containsExactly("text/html");
 	}
 
 	@Test
-	public void contentTypeViaString() {
+	void contentTypeViaString() {
 		this.builder.contentType("text/html");
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 		String contentType = request.getContentType();
 		List<String> contentTypes = Collections.list(request.getHeaders("Content-Type"));
 
-		assertEquals("text/html", contentType);
-		assertEquals(1, contentTypes.size());
-		assertEquals("text/html", contentTypes.get(0));
+		assertThat(contentType).isEqualTo("text/html");
+		assertThat(contentTypes).containsExactly("text/html");
 	}
 
-	// SPR-11308
+	@Test // gh-2079
+	void contentTypeWithInvalidValue() {
+		this.builder.contentType("any");
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+		assertThat(request.getContentType()).isEqualTo("any");
+	}
 
-	@Test
-	public void contentTypeViaHeader() {
+	@Test  // SPR-11308
+	void contentTypeViaHeader() {
 		this.builder.header("Content-Type", MediaType.TEXT_HTML_VALUE);
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 		String contentType = request.getContentType();
 
-		assertEquals("text/html", contentType);
+		assertThat(contentType).isEqualTo("text/html");
 	}
 
-	// SPR-11308
-
-	@Test
-	public void contentTypeViaMultipleHeaderValues() {
-		this.builder.header("Content-Type", MediaType.TEXT_HTML_VALUE, MediaType.ALL_VALUE);
+	@Test // gh-2079
+	void contentTypeViaHeaderWithInvalidValue() {
+		this.builder.header("Content-Type", "yaml");
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
-		String contentType = request.getContentType();
-
-		assertEquals("text/html, */*", contentType);
+		assertThat(request.getContentType()).isEqualTo("yaml");
 	}
 
 	@Test
-	public void body() throws IOException {
-		byte[] body = "Hello World".getBytes("UTF-8");
+	void contentTypeViaMultipleHeaderValues() {
+		this.builder.header("Content-Type", MediaType.TEXT_HTML_VALUE, MediaType.TEXT_PLAIN_VALUE);
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getContentType()).isEqualTo("text/plain");
+	}
+
+	@Test
+	void body() throws IOException {
+		byte[] body = "Hello World".getBytes(UTF_8);
 		this.builder.content(body);
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 		byte[] result = FileCopyUtils.copyToByteArray(request.getInputStream());
 
-		assertArrayEquals(body, result);
+		assertThat(result).isEqualTo(body);
+		assertThat(request.getContentLength()).isEqualTo(body.length);
 	}
 
 	@Test
-	public void header() {
+	void header() {
 		this.builder.header("foo", "bar", "baz");
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 		List<String> headers = Collections.list(request.getHeaders("foo"));
 
-		assertEquals(2, headers.size());
-		assertEquals("bar", headers.get(0));
-		assertEquals("baz", headers.get(1));
+		assertThat(headers).containsExactly("bar", "baz");
 	}
 
 	@Test
-	public void headers() {
+	void headers() {
 		HttpHeaders httpHeaders = new HttpHeaders();
 		httpHeaders.setContentType(MediaType.APPLICATION_JSON);
 		httpHeaders.put("foo", Arrays.asList("bar", "baz"));
@@ -382,14 +528,12 @@ public class MockHttpServletRequestBuilderTests {
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 		List<String> headers = Collections.list(request.getHeaders("foo"));
 
-		assertEquals(2, headers.size());
-		assertEquals("bar", headers.get(0));
-		assertEquals("baz", headers.get(1));
-		assertEquals(MediaType.APPLICATION_JSON.toString(), request.getHeader("Content-Type"));
+		assertThat(headers).containsExactly("bar", "baz");
+		assertThat(request.getHeader("Content-Type")).isEqualTo(MediaType.APPLICATION_JSON.toString());
 	}
 
 	@Test
-	public void cookie() {
+	void cookie() {
 		Cookie cookie1 = new Cookie("foo", "bar");
 		Cookie cookie2 = new Cookie("baz", "qux");
 		this.builder.cookie(cookie1, cookie2);
@@ -397,68 +541,72 @@ public class MockHttpServletRequestBuilderTests {
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 		Cookie[] cookies = request.getCookies();
 
-		assertEquals(2, cookies.length);
-		assertEquals("foo", cookies[0].getName());
-		assertEquals("bar", cookies[0].getValue());
-		assertEquals("baz", cookies[1].getName());
-		assertEquals("qux", cookies[1].getValue());
+		assertThat(cookies).hasSize(2);
+		assertThat(cookies[0].getName()).isEqualTo("foo");
+		assertThat(cookies[0].getValue()).isEqualTo("bar");
+		assertThat(cookies[1].getName()).isEqualTo("baz");
+		assertThat(cookies[1].getValue()).isEqualTo("qux");
 	}
 
 	@Test
-	public void noCookies() {
+	void noCookies() {
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
-		assertNull(request.getCookies());
+		assertThat(request.getCookies()).isNull();
 	}
 
 	@Test
-	public void locale() {
+	@SuppressWarnings("deprecation")  // for Locale constructors on JDK 19
+	void locale() {
 		Locale locale = new Locale("nl", "nl");
 		this.builder.locale(locale);
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals(locale, request.getLocale());
+		assertThat(request.getLocale()).isEqualTo(locale);
 	}
 
 	@Test
-	public void characterEncoding() {
+	void characterEncoding() {
 		String encoding = "UTF-8";
+
 		this.builder.characterEncoding(encoding);
-
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+		assertThat(request.getCharacterEncoding()).isEqualTo(encoding);
 
-		assertEquals(encoding, request.getCharacterEncoding());
+		this.builder.characterEncoding(ISO_8859_1);
+		request = this.builder.buildRequest(this.servletContext);
+		assertThat(request.getCharacterEncoding()).isEqualTo(ISO_8859_1.name());
 	}
 
 	@Test
-	public void requestAttribute() {
+	void requestAttribute() {
 		this.builder.requestAttr("foo", "bar");
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("bar", request.getAttribute("foo"));
+		assertThat(request.getAttribute("foo")).isEqualTo("bar");
 	}
 
 	@Test
-	public void sessionAttribute() {
+	void sessionAttribute() {
 		this.builder.sessionAttr("foo", "bar");
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("bar", request.getSession().getAttribute("foo"));
+		assertThat(request.getSession().getAttribute("foo")).isEqualTo("bar");
 	}
 
 	@Test
-	public void sessionAttributes() {
+	void sessionAttributes() {
 		Map<String, Object> map = new HashMap<>();
 		map.put("foo", "bar");
 		this.builder.sessionAttrs(map);
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals("bar", request.getSession().getAttribute("foo"));
+		assertThat(request.getSession().getAttribute("foo")).isEqualTo("bar");
 	}
 
 	@Test
-	public void session() {
+	void session() {
 		MockHttpSession session = new MockHttpSession(this.servletContext);
 		session.setAttribute("foo", "bar");
 		this.builder.session(session);
@@ -466,68 +614,75 @@ public class MockHttpServletRequestBuilderTests {
 
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals(session, request.getSession());
-		assertEquals("bar", request.getSession().getAttribute("foo"));
-		assertEquals("qux", request.getSession().getAttribute("baz"));
+		assertThat(request.getSession()).isEqualTo(session);
+		assertThat(request.getSession().getAttribute("foo")).isEqualTo("bar");
+		assertThat(request.getSession().getAttribute("baz")).isEqualTo("qux");
 	}
 
 	@Test
-	public void flashAttribute() {
+	void flashAttribute() {
 		this.builder.flashAttr("foo", "bar");
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
 		FlashMap flashMap = new SessionFlashMapManager().retrieveAndUpdate(request, null);
-		assertNotNull(flashMap);
-		assertEquals("bar", flashMap.get("foo"));
+		assertThat((Object) flashMap).isNotNull();
+		assertThat(flashMap.get("foo")).isEqualTo("bar");
 	}
 
 	@Test
-	public void principal() {
+	void principal() {
 		User user = new User();
 		this.builder.principal(user);
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals(user, request.getUserPrincipal());
+		assertThat(request.getUserPrincipal()).isEqualTo(user);
 	}
 
-	// SPR-12945
-
 	@Test
-	public void mergeInvokesDefaultRequestPostProcessorFirst() {
+	void remoteAddress() {
+		String ip = "10.0.0.1";
+		this.builder.remoteAddress(ip);
+		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
+
+		assertThat(request.getRemoteAddr()).isEqualTo(ip);
+	}
+
+	@Test  // SPR-12945
+	void mergeInvokesDefaultRequestPostProcessorFirst() {
 		final String ATTR = "ATTR";
-		final String EXEPCTED = "override";
+		final String EXPECTED = "override";
 
 		MockHttpServletRequestBuilder defaultBuilder =
-				new MockHttpServletRequestBuilder(HttpMethod.GET, "/foo/bar")
-				.with(requestAttr(ATTR).value("default"));
-
-		builder
-				.with(requestAttr(ATTR).value(EXEPCTED));
+				new MockHttpServletRequestBuilder(GET).uri("/foo/bar")
+						.with(requestAttr(ATTR).value("default"))
+						.with(requestAttr(ATTR).value(EXPECTED));
 
 		builder.merge(defaultBuilder);
 
 		MockHttpServletRequest request = builder.buildRequest(servletContext);
 		request = builder.postProcessRequest(request);
 
-		assertEquals(EXEPCTED, request.getAttribute(ATTR));
+		assertThat(request.getAttribute(ATTR)).isEqualTo(EXPECTED);
 	}
 
-	// SPR-13719
-
-	@Test
-	public void arbitraryMethod() {
+	@Test  // SPR-13719
+	void arbitraryMethod() {
 		String httpMethod = "REPort";
 		URI url = UriComponentsBuilder.fromPath("/foo/{bar}").buildAndExpand(42).toUri();
-		this.builder = new MockHttpServletRequestBuilder(httpMethod, url);
-
+		this.builder = new MockHttpServletRequestBuilder(HttpMethod.valueOf(httpMethod)).uri(url);
 		MockHttpServletRequest request = this.builder.buildRequest(this.servletContext);
 
-		assertEquals(httpMethod, request.getMethod());
-		assertEquals("/foo/42", request.getPathInfo());
+		assertThat(request.getMethod()).isEqualTo(httpMethod);
+		assertThat(request.getPathInfo()).isEqualTo("/foo/42");
 	}
 
 
-	private final class User implements Principal {
+	private static RequestAttributePostProcessor requestAttr(String attrName) {
+		return new RequestAttributePostProcessor().attr(attrName);
+	}
+
+
+	private static final class User implements Principal {
 
 		@Override
 		public String getName() {
@@ -535,9 +690,6 @@ public class MockHttpServletRequestBuilderTests {
 		}
 	}
 
-	private static RequestAttributePostProcessor requestAttr(String attrName) {
-		return new RequestAttributePostProcessor().attr(attrName);
-	}
 
 	private static class RequestAttributePostProcessor implements RequestPostProcessor {
 
@@ -555,9 +707,11 @@ public class MockHttpServletRequestBuilderTests {
 			return this;
 		}
 
+		@Override
 		public MockHttpServletRequest postProcessRequest(MockHttpServletRequest request) {
 			request.setAttribute(attr, value);
 			return request;
 		}
 	}
+
 }

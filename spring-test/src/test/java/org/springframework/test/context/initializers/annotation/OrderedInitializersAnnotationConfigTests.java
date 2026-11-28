@@ -1,0 +1,135 @@
+/*
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
+ */
+
+package org.springframework.test.context.initializers.annotation;
+
+import org.junit.jupiter.api.Test;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContextInitializer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.test.context.initializers.annotation.OrderedInitializersAnnotationConfigTests.ConfigOne;
+import org.springframework.test.context.initializers.annotation.OrderedInitializersAnnotationConfigTests.ConfigTwo;
+import org.springframework.test.context.initializers.annotation.OrderedInitializersAnnotationConfigTests.GlobalConfig;
+import org.springframework.test.context.initializers.annotation.OrderedInitializersAnnotationConfigTests.OrderedOneInitializer;
+import org.springframework.test.context.initializers.annotation.OrderedInitializersAnnotationConfigTests.OrderedTwoInitializer;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Integration tests that verify that any {@link ApplicationContextInitializer
+ * ApplicationContextInitializers} implementing
+ * {@link org.springframework.core.Ordered Ordered} or marked with
+ * {@link org.springframework.core.annotation.Order @Order} will be sorted
+ * appropriately in conjunction with annotation-driven configuration in the
+ * TestContext framework.
+ *
+ * @author Sam Brannen
+ * @since 3.2
+ */
+// Note: the ordering of the config classes is intentionally: global, two, one.
+// Note: the ordering of the initializers is intentionally: two, one.
+@SpringJUnitConfig(classes = { GlobalConfig.class, ConfigTwo.class, ConfigOne.class }, initializers = {
+	OrderedTwoInitializer.class, OrderedOneInitializer.class })
+class OrderedInitializersAnnotationConfigTests {
+
+	private static final String PROFILE_GLOBAL = "global";
+	private static final String PROFILE_ONE = "one";
+	private static final String PROFILE_TWO = "two";
+
+	@Autowired
+	private String foo, bar, baz;
+
+
+	@Test
+	void activeBeans() {
+		assertThat(foo).isEqualTo(PROFILE_GLOBAL);
+		assertThat(bar).isEqualTo(PROFILE_GLOBAL);
+		assertThat(baz).isEqualTo(PROFILE_TWO);
+	}
+
+
+	// -------------------------------------------------------------------------
+
+	@Configuration
+	static class GlobalConfig {
+
+		@Bean
+		String foo() {
+			return PROFILE_GLOBAL;
+		}
+
+		@Bean
+		String bar() {
+			return PROFILE_GLOBAL;
+		}
+
+		@Bean
+		public String baz() {
+			return PROFILE_GLOBAL;
+		}
+	}
+
+	@Configuration
+	@Profile(PROFILE_ONE)
+	static class ConfigOne {
+
+		@Bean
+		public String foo() {
+			return PROFILE_ONE;
+		}
+
+		@Bean
+		public String bar() {
+			return PROFILE_ONE;
+		}
+
+		@Bean
+		public String baz() {
+			return PROFILE_ONE;
+		}
+	}
+
+	@Configuration
+	@Profile(PROFILE_TWO)
+	static class ConfigTwo {
+
+		@Bean
+		public String baz() {
+			return PROFILE_TWO;
+		}
+	}
+
+	// -------------------------------------------------------------------------
+
+	static class OrderedOneInitializer implements ApplicationContextInitializer<GenericApplicationContext>, Ordered {
+
+		@Override
+		public void initialize(GenericApplicationContext applicationContext) {
+			applicationContext.getEnvironment().setActiveProfiles(PROFILE_ONE);
+		}
+
+		@Override
+		public int getOrder() {
+			return 1;
+		}
+	}
+
+	@Order(2)
+	static class OrderedTwoInitializer implements ApplicationContextInitializer<GenericApplicationContext> {
+
+		@Override
+		public void initialize(GenericApplicationContext applicationContext) {
+			applicationContext.getEnvironment().setActiveProfiles(PROFILE_TWO);
+		}
+	}
+
+}

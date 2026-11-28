@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.env;
@@ -20,244 +9,212 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.core.convert.ConverterNotFoundException;
-import org.springframework.mock.env.MockPropertySource;
+import org.springframework.core.testfixture.env.MockPropertySource;
+import org.springframework.util.PlaceholderResolutionException;
 
-import static org.hamcrest.Matchers.*;
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 /**
  * @author Chris Beams
  * @since 3.1
  */
-public class PropertySourcesPropertyResolverTests {
+class PropertySourcesPropertyResolverTests {
 
-	private Properties testProperties;
+	private final Properties testProperties = new Properties();
 
-	private MutablePropertySources propertySources;
+	private final MutablePropertySources propertySources = new MutablePropertySources();
 
-	private ConfigurablePropertyResolver propertyResolver;
+	private final PropertySourcesPropertyResolver propertyResolver = new PropertySourcesPropertyResolver(propertySources);
 
 
-	@Before
-	public void setUp() {
-		propertySources = new MutablePropertySources();
-		propertyResolver = new PropertySourcesPropertyResolver(propertySources);
-		testProperties = new Properties();
+	@BeforeEach
+	void setUp() {
 		propertySources.addFirst(new PropertiesPropertySource("testProperties", testProperties));
 	}
 
 
 	@Test
-	public void containsProperty() {
-		assertThat(propertyResolver.containsProperty("foo"), is(false));
+	void containsProperty() {
+		assertThat(propertyResolver.containsProperty("foo")).isFalse();
 		testProperties.put("foo", "bar");
-		assertThat(propertyResolver.containsProperty("foo"), is(true));
+		assertThat(propertyResolver.containsProperty("foo")).isTrue();
 	}
 
 	@Test
-	public void getProperty() {
-		assertThat(propertyResolver.getProperty("foo"), nullValue());
+	void getProperty() {
+		assertThat(propertyResolver.getProperty("foo")).isNull();
 		testProperties.put("foo", "bar");
-		assertThat(propertyResolver.getProperty("foo"), is("bar"));
+		assertThat(propertyResolver.getProperty("foo")).isEqualTo("bar");
 	}
 
 	@Test
-	public void getProperty_withDefaultValue() {
-		assertThat(propertyResolver.getProperty("foo", "myDefault"), is("myDefault"));
+	void getProperty_withDefaultValue() {
+		assertThat(propertyResolver.getProperty("foo", "myDefault")).isEqualTo("myDefault");
 		testProperties.put("foo", "bar");
-		assertThat(propertyResolver.getProperty("foo"), is("bar"));
+		assertThat(propertyResolver.getProperty("foo")).isEqualTo("bar");
 	}
 
 	@Test
-	public void getProperty_propertySourceSearchOrderIsFIFO() {
-		MutablePropertySources sources = new MutablePropertySources();
-		PropertyResolver resolver = new PropertySourcesPropertyResolver(sources);
-		sources.addFirst(new MockPropertySource("ps1").withProperty("pName", "ps1Value"));
-		assertThat(resolver.getProperty("pName"), equalTo("ps1Value"));
-		sources.addFirst(new MockPropertySource("ps2").withProperty("pName", "ps2Value"));
-		assertThat(resolver.getProperty("pName"), equalTo("ps2Value"));
-		sources.addFirst(new MockPropertySource("ps3").withProperty("pName", "ps3Value"));
-		assertThat(resolver.getProperty("pName"), equalTo("ps3Value"));
+	void getProperty_propertySourceSearchOrderIsFIFO() {
+		propertySources.addFirst(new MockPropertySource("ps1").withProperty("pName", "ps1Value"));
+		assertThat(propertyResolver.getProperty("pName")).isEqualTo("ps1Value");
+		propertySources.addFirst(new MockPropertySource("ps2").withProperty("pName", "ps2Value"));
+		assertThat(propertyResolver.getProperty("pName")).isEqualTo("ps2Value");
+		propertySources.addFirst(new MockPropertySource("ps3").withProperty("pName", "ps3Value"));
+		assertThat(propertyResolver.getProperty("pName")).isEqualTo("ps3Value");
 	}
 
 	@Test
-	public void getProperty_withExplicitNullValue() {
+	void getProperty_withExplicitNullValue() {
 		// java.util.Properties does not allow null values (because Hashtable does not)
 		Map<String, Object> nullableProperties = new HashMap<>();
 		propertySources.addLast(new MapPropertySource("nullableProperties", nullableProperties));
 		nullableProperties.put("foo", null);
-		assertThat(propertyResolver.getProperty("foo"), nullValue());
+		assertThat(propertyResolver.getProperty("foo")).isNull();
 	}
 
 	@Test
-	public void getProperty_withTargetType_andDefaultValue() {
-		assertThat(propertyResolver.getProperty("foo", Integer.class, 42), equalTo(42));
+	void getProperty_withTargetType_andDefaultValue() {
+		assertThat(propertyResolver.getProperty("foo", Integer.class, 42)).isEqualTo(42);
 		testProperties.put("foo", 13);
-		assertThat(propertyResolver.getProperty("foo", Integer.class, 42), equalTo(13));
+		assertThat(propertyResolver.getProperty("foo", Integer.class, 42)).isEqualTo(13);
 	}
 
 	@Test
-	public void getProperty_withStringArrayConversion() {
+	void getProperty_withStringArrayConversion() {
 		testProperties.put("foo", "bar,baz");
-		assertThat(propertyResolver.getProperty("foo", String[].class), equalTo(new String[] { "bar", "baz" }));
+		assertThat(propertyResolver.getProperty("foo", String[].class)).isEqualTo(new String[] { "bar", "baz" });
 	}
 
 	@Test
-	public void getProperty_withNonConvertibleTargetType() {
+	void getProperty_withNonConvertibleTargetType() {
 		testProperties.put("foo", "bar");
 
 		class TestType { }
 
-		try {
-			propertyResolver.getProperty("foo", TestType.class);
-			fail("Expected ConverterNotFoundException due to non-convertible types");
-		}
-		catch (ConverterNotFoundException ex) {
-			// expected
-		}
+		assertThatExceptionOfType(ConverterNotFoundException.class)
+				.isThrownBy(() -> propertyResolver.getProperty("foo", TestType.class));
 	}
 
 	@Test
-	public void getProperty_doesNotCache_replaceExistingKeyPostConstruction() {
+	void getProperty_doesNotCache_replaceExistingKeyPostConstruction() {
 		String key = "foo";
 		String value1 = "bar";
 		String value2 = "biz";
 
 		HashMap<String, Object> map = new HashMap<>();
 		map.put(key, value1); // before construction
-		MutablePropertySources propertySources = new MutablePropertySources();
 		propertySources.addFirst(new MapPropertySource("testProperties", map));
 		PropertyResolver propertyResolver = new PropertySourcesPropertyResolver(propertySources);
-		assertThat(propertyResolver.getProperty(key), equalTo(value1));
+		assertThat(propertyResolver.getProperty(key)).isEqualTo(value1);
 		map.put(key, value2); // after construction and first resolution
-		assertThat(propertyResolver.getProperty(key), equalTo(value2));
+		assertThat(propertyResolver.getProperty(key)).isEqualTo(value2);
 	}
 
 	@Test
-	public void getProperty_doesNotCache_addNewKeyPostConstruction() {
+	void getProperty_doesNotCache_addNewKeyPostConstruction() {
 		HashMap<String, Object> map = new HashMap<>();
-		MutablePropertySources propertySources = new MutablePropertySources();
 		propertySources.addFirst(new MapPropertySource("testProperties", map));
 		PropertyResolver propertyResolver = new PropertySourcesPropertyResolver(propertySources);
-		assertThat(propertyResolver.getProperty("foo"), equalTo(null));
+		assertThat(propertyResolver.getProperty("foo")).isNull();
 		map.put("foo", "42");
-		assertThat(propertyResolver.getProperty("foo"), equalTo("42"));
+		assertThat(propertyResolver.getProperty("foo")).isEqualTo("42");
 	}
 
 	@Test
-	public void getPropertySources_replacePropertySource() {
-		propertySources = new MutablePropertySources();
-		propertyResolver = new PropertySourcesPropertyResolver(propertySources);
+	void getPropertySources_replacePropertySource() {
 		propertySources.addLast(new MockPropertySource("local").withProperty("foo", "localValue"));
 		propertySources.addLast(new MockPropertySource("system").withProperty("foo", "systemValue"));
+		assertThat(propertySources).hasSize(3);
 
 		// 'local' was added first so has precedence
-		assertThat(propertyResolver.getProperty("foo"), equalTo("localValue"));
+		assertThat(propertyResolver.getProperty("foo")).isEqualTo("localValue");
 
 		// replace 'local' with new property source
 		propertySources.replace("local", new MockPropertySource("new").withProperty("foo", "newValue"));
 
 		// 'system' now has precedence
-		assertThat(propertyResolver.getProperty("foo"), equalTo("newValue"));
+		assertThat(propertyResolver.getProperty("foo")).isEqualTo("newValue");
 
-		assertThat(propertySources.size(), is(2));
+		assertThat(propertySources).hasSize(3);
 	}
 
 	@Test
-	public void getRequiredProperty() {
+	void getRequiredProperty() {
 		testProperties.put("exists", "xyz");
-		assertThat(propertyResolver.getRequiredProperty("exists"), is("xyz"));
+		assertThat(propertyResolver.getRequiredProperty("exists")).isEqualTo("xyz");
 
-		try {
-			propertyResolver.getRequiredProperty("bogus");
-			fail("expected IllegalStateException");
-		}
-		catch (IllegalStateException ex) {
-			// expected
-		}
+		assertThatIllegalStateException().isThrownBy(() -> propertyResolver.getRequiredProperty("bogus"));
 	}
 
 	@Test
-	public void getRequiredProperty_withStringArrayConversion() {
+	void getRequiredProperty_withStringArrayConversion() {
 		testProperties.put("exists", "abc,123");
-		assertThat(propertyResolver.getRequiredProperty("exists", String[].class), equalTo(new String[] { "abc", "123" }));
+		assertThat(propertyResolver.getRequiredProperty("exists", String[].class)).containsExactly("abc", "123");
 
-		try {
-			propertyResolver.getRequiredProperty("bogus", String[].class);
-			fail("expected IllegalStateException");
-		}
-		catch (IllegalStateException ex) {
-			// expected
-		}
+		assertThatIllegalStateException().isThrownBy(() -> propertyResolver.getRequiredProperty("bogus", String[].class));
 	}
 
 	@Test
-	public void resolvePlaceholders() {
-		MutablePropertySources propertySources = new MutablePropertySources();
+	void resolvePlaceholders() {
 		propertySources.addFirst(new MockPropertySource().withProperty("key", "value"));
-		PropertyResolver resolver = new PropertySourcesPropertyResolver(propertySources);
-		assertThat(resolver.resolvePlaceholders("Replace this ${key}"), equalTo("Replace this value"));
+		assertThat(propertyResolver.resolvePlaceholders("Replace this ${key}")).isEqualTo("Replace this value");
 	}
 
 	@Test
-	public void resolvePlaceholders_withUnresolvable() {
-		MutablePropertySources propertySources = new MutablePropertySources();
+	void resolvePlaceholders_withUnresolvable() {
 		propertySources.addFirst(new MockPropertySource().withProperty("key", "value"));
-		PropertyResolver resolver = new PropertySourcesPropertyResolver(propertySources);
-		assertThat(resolver.resolvePlaceholders("Replace this ${key} plus ${unknown}"),
-				equalTo("Replace this value plus ${unknown}"));
+		assertThat(propertyResolver.resolvePlaceholders("Replace this ${key} plus ${unknown}"))
+				.isEqualTo("Replace this value plus ${unknown}");
 	}
 
 	@Test
-	public void resolvePlaceholders_withDefaultValue() {
-		MutablePropertySources propertySources = new MutablePropertySources();
+	void resolvePlaceholders_withDefaultValue() {
 		propertySources.addFirst(new MockPropertySource().withProperty("key", "value"));
-		PropertyResolver resolver = new PropertySourcesPropertyResolver(propertySources);
-		assertThat(resolver.resolvePlaceholders("Replace this ${key} plus ${unknown:defaultValue}"),
-				equalTo("Replace this value plus defaultValue"));
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void resolvePlaceholders_withNullInput() {
-		new PropertySourcesPropertyResolver(new MutablePropertySources()).resolvePlaceholders(null);
+		assertThat(propertyResolver.resolvePlaceholders("Replace this ${key} plus ${unknown:defaultValue}"))
+				.isEqualTo("Replace this value plus defaultValue");
 	}
 
 	@Test
-	public void resolveRequiredPlaceholders() {
-		MutablePropertySources propertySources = new MutablePropertySources();
-		propertySources.addFirst(new MockPropertySource().withProperty("key", "value"));
-		PropertyResolver resolver = new PropertySourcesPropertyResolver(propertySources);
-		assertThat(resolver.resolveRequiredPlaceholders("Replace this ${key}"), equalTo("Replace this value"));
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void resolveRequiredPlaceholders_withUnresolvable() {
-		MutablePropertySources propertySources = new MutablePropertySources();
-		propertySources.addFirst(new MockPropertySource().withProperty("key", "value"));
-		PropertyResolver resolver = new PropertySourcesPropertyResolver(propertySources);
-		resolver.resolveRequiredPlaceholders("Replace this ${key} plus ${unknown}");
+	void resolvePlaceholders_withNullInput() {
+		assertThatIllegalArgumentException().isThrownBy(() -> propertyResolver.resolvePlaceholders(null));
 	}
 
 	@Test
-	public void resolveRequiredPlaceholders_withDefaultValue() {
-		MutablePropertySources propertySources = new MutablePropertySources();
+	void resolveRequiredPlaceholders() {
 		propertySources.addFirst(new MockPropertySource().withProperty("key", "value"));
-		PropertyResolver resolver = new PropertySourcesPropertyResolver(propertySources);
-		assertThat(resolver.resolveRequiredPlaceholders("Replace this ${key} plus ${unknown:defaultValue}"),
-				equalTo("Replace this value plus defaultValue"));
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void resolveRequiredPlaceholders_withNullInput() {
-		new PropertySourcesPropertyResolver(new MutablePropertySources()).resolveRequiredPlaceholders(null);
+		assertThat(propertyResolver.resolveRequiredPlaceholders("Replace this ${key}")).isEqualTo("Replace this value");
 	}
 
 	@Test
-	public void setRequiredProperties_andValidateRequiredProperties() {
+	void resolveRequiredPlaceholders_withUnresolvable() {
+		propertySources.addFirst(new MockPropertySource().withProperty("key", "value"));
+		assertThatExceptionOfType(PlaceholderResolutionException.class)
+				.isThrownBy(() -> propertyResolver.resolveRequiredPlaceholders("Replace this ${key} plus ${unknown}"));
+	}
+
+	@Test
+	void resolveRequiredPlaceholders_withDefaultValue() {
+		propertySources.addFirst(new MockPropertySource().withProperty("key", "value"));
+		assertThat(propertyResolver.resolveRequiredPlaceholders("Replace this ${key} plus ${unknown:defaultValue}"))
+				.isEqualTo("Replace this value plus defaultValue");
+	}
+
+	@Test
+	void resolveRequiredPlaceholders_withNullInput() {
+		assertThatIllegalArgumentException().isThrownBy(() -> propertyResolver.resolveRequiredPlaceholders(null));
+	}
+
+	@Test
+	void setRequiredProperties_andValidateRequiredProperties() {
 		// no properties have been marked as required -> validation should pass
 		propertyResolver.validateRequiredProperties();
 
@@ -265,27 +222,17 @@ public class PropertySourcesPropertyResolverTests {
 		propertyResolver.setRequiredProperties("foo", "bar");
 
 		// neither foo nor bar properties are present -> validating should throw
-		try {
-			propertyResolver.validateRequiredProperties();
-			fail("expected validation exception");
-		}
-		catch (MissingRequiredPropertiesException ex) {
-			assertThat(ex.getMessage(), equalTo(
-					"The following properties were declared as required " +
-					"but could not be resolved: [foo, bar]"));
-		}
+		assertThatExceptionOfType(MissingRequiredPropertiesException.class)
+				.isThrownBy(propertyResolver::validateRequiredProperties)
+				.withMessage("The following properties were declared as required " +
+						"but could not be resolved: [foo, bar]");
 
 		// add foo property -> validation should fail only on missing 'bar' property
 		testProperties.put("foo", "fooValue");
-		try {
-			propertyResolver.validateRequiredProperties();
-			fail("expected validation exception");
-		}
-		catch (MissingRequiredPropertiesException ex) {
-			assertThat(ex.getMessage(), equalTo(
-					"The following properties were declared as required " +
-					"but could not be resolved: [bar]"));
-		}
+		assertThatExceptionOfType(MissingRequiredPropertiesException.class)
+				.isThrownBy(propertyResolver::validateRequiredProperties)
+				.withMessage("The following properties were declared as required " +
+						"but could not be resolved: [bar]");
 
 		// add bar property -> validation should pass, even with an empty string value
 		testProperties.put("bar", "");
@@ -293,7 +240,7 @@ public class PropertySourcesPropertyResolverTests {
 	}
 
 	@Test
-	public void resolveNestedPropertyPlaceholders() {
+	void resolveNestedPropertyPlaceholders() {
 		MutablePropertySources ps = new MutablePropertySources();
 		ps.addFirst(new MockPropertySource()
 			.withProperty("p1", "v1")
@@ -306,28 +253,54 @@ public class PropertySourcesPropertyResolverTests {
 			.withProperty("pR", "${pL}")                    // cyclic reference right
 		);
 		ConfigurablePropertyResolver pr = new PropertySourcesPropertyResolver(ps);
-		assertThat(pr.getProperty("p1"), equalTo("v1"));
-		assertThat(pr.getProperty("p2"), equalTo("v2"));
-		assertThat(pr.getProperty("p3"), equalTo("v1:v2"));
-		assertThat(pr.getProperty("p4"), equalTo("v1:v2"));
-		try {
-			pr.getProperty("p5");
-		}
-		catch (IllegalArgumentException ex) {
-			assertThat(ex.getMessage(), containsString(
-					"Could not resolve placeholder 'bogus' in string value \"${p1}:${p2}:${bogus}\""));
-		}
-		assertThat(pr.getProperty("p6"), equalTo("v1:v2:def"));
-		try {
-			pr.getProperty("pL");
-		}
-		catch (IllegalArgumentException ex) {
-			assertTrue(ex.getMessage().toLowerCase().contains("circular"));
-		}
+		assertThat(pr.getProperty("p1")).isEqualTo("v1");
+		assertThat(pr.getProperty("p2")).isEqualTo("v2");
+		assertThat(pr.getProperty("p3")).isEqualTo("v1:v2");
+		assertThat(pr.getProperty("p4")).isEqualTo("v1:v2");
+		assertThatExceptionOfType(PlaceholderResolutionException.class)
+				.isThrownBy(() -> pr.getProperty("p5"))
+				.withMessageContaining("Could not resolve placeholder 'bogus' in value \"${p1}:${p2}:${bogus}\"");
+		assertThat(pr.getProperty("p6")).isEqualTo("v1:v2:def");
+		assertThatExceptionOfType(PlaceholderResolutionException.class)
+				.isThrownBy(() -> pr.getProperty("pL"))
+				.withMessageContaining("Circular");
 	}
 
 	@Test
-	public void ignoreUnresolvableNestedPlaceholdersIsConfigurable() {
+	void resolveNestedPlaceholdersIfValueIsCharSequence() {
+		MutablePropertySources ps = new MutablePropertySources();
+		ps.addFirst(new MockPropertySource()
+				.withProperty("p1", "v1")
+				.withProperty("p2", "v2")
+				.withProperty("p3", new StringBuilder("${p1}:${p2}")));
+		ConfigurablePropertyResolver pr = new PropertySourcesPropertyResolver(ps);
+		assertThat(pr.getProperty("p1")).isEqualTo("v1");
+		assertThat(pr.getProperty("p2")).isEqualTo("v2");
+		assertThat(pr.getProperty("p3")).isEqualTo("v1:v2");
+	}
+
+	@Test
+	void resolveNestedPlaceholdersIfValueIsCharSequenceAndStringBuilderIsRequested() {
+		MutablePropertySources ps = new MutablePropertySources();
+		ps.addFirst(new MockPropertySource()
+				.withProperty("p1", "v1")
+				.withProperty("p2", "v2")
+				.withProperty("p3", new StringBuilder("${p1}:${p2}")));
+		ConfigurablePropertyResolver pr = new PropertySourcesPropertyResolver(ps);
+		assertThat(pr.getProperty("p3", StringBuilder.class)).isInstanceOf(StringBuilder.class)
+				.hasToString("${p1}:${p2}");
+	}
+
+	@Test // gh-33727
+	void resolveNestedPlaceHolderIfValueShouldConvertToOtherTypes() {
+		MutablePropertySources ps = new MutablePropertySources();
+		ps.addFirst(new MockPropertySource().withProperty("new.enabled", "${old.enabled:true}"));
+		ConfigurablePropertyResolver pr = new PropertySourcesPropertyResolver(ps);
+		assertThat(pr.getProperty("new.enabled", Boolean.class, false)).isTrue();
+	}
+
+	@Test
+	void ignoreUnresolvableNestedPlaceholdersIsConfigurable() {
 		MutablePropertySources ps = new MutablePropertySources();
 		ps.addFirst(new MockPropertySource()
 			.withProperty("p1", "v1")
@@ -336,42 +309,76 @@ public class PropertySourcesPropertyResolverTests {
 			.withProperty("p4", "${p1}:${p2}:${bogus}")     // unresolvable placeholder
 		);
 		ConfigurablePropertyResolver pr = new PropertySourcesPropertyResolver(ps);
-		assertThat(pr.getProperty("p1"), equalTo("v1"));
-		assertThat(pr.getProperty("p2"), equalTo("v2"));
-		assertThat(pr.getProperty("p3"), equalTo("v1:v2:def"));
+		assertThat(pr.getProperty("p1")).isEqualTo("v1");
+		assertThat(pr.getProperty("p2")).isEqualTo("v2");
+		assertThat(pr.getProperty("p3")).isEqualTo("v1:v2:def");
 
 		// placeholders nested within the value of "p4" are unresolvable and cause an
 		// exception by default
-		try {
-			pr.getProperty("p4");
-		}
-		catch (IllegalArgumentException ex) {
-			assertThat(ex.getMessage(), containsString(
-					"Could not resolve placeholder 'bogus' in string value \"${p1}:${p2}:${bogus}\""));
-		}
+		assertThatExceptionOfType(PlaceholderResolutionException.class)
+				.isThrownBy(() -> pr.getProperty("p4"))
+				.withMessageContaining("Could not resolve placeholder 'bogus' in value \"${p1}:${p2}:${bogus}\"");
 
 		// relax the treatment of unresolvable nested placeholders
 		pr.setIgnoreUnresolvableNestedPlaceholders(true);
 		// and observe they now pass through unresolved
-		assertThat(pr.getProperty("p4"), equalTo("v1:v2:${bogus}"));
+		assertThat(pr.getProperty("p4")).isEqualTo("v1:v2:${bogus}");
 
 		// resolve[Nested]Placeholders methods behave as usual regardless the value of
 		// ignoreUnresolvableNestedPlaceholders
-		assertThat(pr.resolvePlaceholders("${p1}:${p2}:${bogus}"), equalTo("v1:v2:${bogus}"));
-		try {
-			pr.resolveRequiredPlaceholders("${p1}:${p2}:${bogus}");
-		}
-		catch (IllegalArgumentException ex) {
-			assertThat(ex.getMessage(), containsString(
-					"Could not resolve placeholder 'bogus' in string value \"${p1}:${p2}:${bogus}\""));
-		}
+		assertThat(pr.resolvePlaceholders("${p1}:${p2}:${bogus}")).isEqualTo("v1:v2:${bogus}");
+		assertThatExceptionOfType(PlaceholderResolutionException.class)
+				.isThrownBy(() -> pr.resolveRequiredPlaceholders("${p1}:${p2}:${bogus}"))
+				.withMessageContaining("Could not resolve placeholder 'bogus' in value \"${p1}:${p2}:${bogus}\"");
 	}
 
 
-	interface SomeType {
-	}
+	@Nested
+	class EscapedPlaceholderTests {
 
-	static class SpecificType implements SomeType {
+		@Test  // gh-34720
+		void escapedPlaceholdersAreNotEvaluated() {
+			testProperties.put("prop1", "value1");
+			testProperties.put("prop2", "value2\\${prop1}");
+
+			assertThat(propertyResolver.getProperty("prop2")).isEqualTo("value2${prop1}");
+		}
+
+		@Test  // gh-34720
+		void escapedPlaceholdersAreNotEvaluatedWithCharSequenceValues() {
+			testProperties.put("prop1", "value1");
+			testProperties.put("prop2", new StringBuilder("value2\\${prop1}"));
+
+			assertThat(propertyResolver.getProperty("prop2")).isEqualTo("value2${prop1}");
+		}
+
+		@Test  // gh-34720
+		void multipleEscapedPlaceholdersArePreserved() {
+			testProperties.put("prop1", "value1");
+			testProperties.put("prop2", "value2");
+			testProperties.put("complex", "start\\${prop1}middle\\${prop2}end");
+
+			assertThat(propertyResolver.getProperty("complex")).isEqualTo("start${prop1}middle${prop2}end");
+		}
+
+		@Test  // gh-34720
+		void doubleBackslashesAreProcessedCorrectly() {
+			testProperties.put("prop1", "value1");
+			testProperties.put("doubleEscaped", "value2\\\\${prop1}");
+
+			assertThat(propertyResolver.getProperty("doubleEscaped")).isEqualTo("value2\\${prop1}");
+		}
+
+		@Test  // gh-34720
+		void escapedPlaceholdersInNestedPropertiesAreNotEvaluated() {
+			testProperties.put("p1", "v1");
+			testProperties.put("p2", "v2");
+			testProperties.put("escaped", "prefix-\\${p1}");
+			testProperties.put("nested", "${escaped}-${p2}");
+
+			assertThat(propertyResolver.getProperty("nested")).isEqualTo("prefix-${p1}-v2");
+		}
+
 	}
 
 }

@@ -1,27 +1,14 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.messaging;
 
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.junit.Before;
-import org.junit.Test;
-
-import org.mockito.Mockito;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.messaging.Message;
@@ -36,27 +23,29 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
- * Unit tests for {@link WebSocketAnnotationMethodMessageHandler}.
+ * Tests for {@link WebSocketAnnotationMethodMessageHandler}.
+ *
  * @author Rossen Stoyanchev
  */
-public class WebSocketAnnotationMethodMessageHandlerTests {
+class WebSocketAnnotationMethodMessageHandlerTests {
 
 	private TestWebSocketAnnotationMethodMessageHandler messageHandler;
 
 	private StaticApplicationContext applicationContext;
 
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setUp() {
 		this.applicationContext = new StaticApplicationContext();
 		this.applicationContext.registerSingleton("controller", TestController.class);
 		this.applicationContext.registerSingleton("controllerAdvice", TestControllerAdvice.class);
 		this.applicationContext.refresh();
 
-		SubscribableChannel channel = Mockito.mock(SubscribableChannel.class);
+		SubscribableChannel channel = mock();
 		SimpMessageSendingOperations brokerTemplate = new SimpMessagingTemplate(channel);
 
 		this.messageHandler = new TestWebSocketAnnotationMethodMessageHandler(brokerTemplate, channel, channel);
@@ -65,7 +54,7 @@ public class WebSocketAnnotationMethodMessageHandlerTests {
 	}
 
 	@Test
-	public void globalException() throws Exception {
+	void globalException() {
 		SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create();
 		headers.setSessionId("session1");
 		headers.setSessionAttributes(new ConcurrentHashMap<>());
@@ -74,7 +63,7 @@ public class WebSocketAnnotationMethodMessageHandlerTests {
 		this.messageHandler.handleMessage(message);
 
 		TestControllerAdvice controllerAdvice = this.applicationContext.getBean(TestControllerAdvice.class);
-		assertTrue(controllerAdvice.isExceptionHandled());
+		assertThat(controllerAdvice.isExceptionHandled()).isTrue();
 	}
 
 

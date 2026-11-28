@@ -1,36 +1,27 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.sockjs.client;
 
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.util.Assert;
-import org.springframework.util.concurrent.SettableListenableFuture;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketExtension;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.sockjs.transport.TransportType;
-
 
 /**
  * An extension of {@link AbstractClientSockJsSession} for use with HTTP
@@ -43,9 +34,9 @@ public class XhrClientSockJsSession extends AbstractClientSockJsSession {
 
 	private final XhrTransport transport;
 
-	private HttpHeaders headers;
+	private final HttpHeaders headers;
 
-	private HttpHeaders sendHeaders;
+	private final HttpHeaders sendHeaders;
 
 	private final URI sendUrl;
 
@@ -54,17 +45,19 @@ public class XhrClientSockJsSession extends AbstractClientSockJsSession {
 	private int binaryMessageSizeLimit = -1;
 
 
+	/**
+	 * Create a new {@code XhrClientSockJsSession}.
+	 * @since 6.0
+	 */
 	public XhrClientSockJsSession(TransportRequest request, WebSocketHandler handler,
-			XhrTransport transport, SettableListenableFuture<WebSocketSession> connectFuture) {
+			XhrTransport transport, CompletableFuture<WebSocketSession> connectFuture) {
 
 		super(request, handler, connectFuture);
-		Assert.notNull(transport, "'restTemplate' is required");
+		Assert.notNull(transport, "XhrTransport is required");
 		this.transport = transport;
 		this.headers = request.getHttpRequestHeaders();
 		this.sendHeaders = new HttpHeaders();
-		if (this.headers != null) {
-			this.sendHeaders.putAll(this.headers);
-		}
+		this.sendHeaders.putAll(this.headers);
 		this.sendHeaders.setContentType(MediaType.APPLICATION_JSON);
 		this.sendUrl = request.getSockJsUrlInfo().getTransportUrl(TransportType.XHR_SEND);
 	}
@@ -75,17 +68,18 @@ public class XhrClientSockJsSession extends AbstractClientSockJsSession {
 	}
 
 	@Override
-	public InetSocketAddress getLocalAddress() {
+	public @Nullable InetSocketAddress getLocalAddress() {
 		return null;
 	}
 
 	@Override
-	public InetSocketAddress getRemoteAddress() {
-		return new InetSocketAddress(getUri().getHost(), getUri().getPort());
+	public @Nullable InetSocketAddress getRemoteAddress() {
+		URI uri = getUri();
+		return (uri != null ? new InetSocketAddress(uri.getHost(), uri.getPort()) : null);
 	}
 
 	@Override
-	public String getAcceptedProtocol() {
+	public @Nullable String getAcceptedProtocol() {
 		return null;
 	}
 
@@ -111,7 +105,7 @@ public class XhrClientSockJsSession extends AbstractClientSockJsSession {
 
 	@Override
 	public List<WebSocketExtension> getExtensions() {
-		return null;
+		return Collections.emptyList();
 	}
 
 	@Override
@@ -121,7 +115,7 @@ public class XhrClientSockJsSession extends AbstractClientSockJsSession {
 
 	@Override
 	protected void disconnect(CloseStatus status) {
-		// Nothing to do, XHR transports check if session is disconnected
+		// Nothing to do: XHR transports check if session is disconnected.
 	}
 
 }

@@ -1,22 +1,13 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jmx.export.metadata;
 
 import java.lang.reflect.Method;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * Interface used by the {@code MetadataMBeanInfoAssembler} to
@@ -31,65 +22,58 @@ import java.lang.reflect.Method;
 public interface JmxAttributeSource {
 
 	/**
-	 * Implementations should return an instance of {@code ManagedResource}
-	 * if the supplied {@code Class} has the appropriate metadata.
-	 * Otherwise should return {@code null}.
-	 * @param clazz the class to read the attribute data from
-	 * @return the attribute, or {@code null} if not found
-	 * @throws InvalidMetadataException in case of invalid attributes
+	 * Implementations should return an instance of {@link ManagedResource}
+	 * if the supplied {@code Class} has the corresponding metadata.
+	 * @param clazz the class to read the resource data from
+	 * @return the resource, or {@code null} if not found
+	 * @throws InvalidMetadataException in case of invalid metadata
 	 */
-	ManagedResource getManagedResource(Class<?> clazz) throws InvalidMetadataException;
+	@Nullable ManagedResource getManagedResource(Class<?> clazz) throws InvalidMetadataException;
 
 	/**
-	 * Implementations should return an instance of {@code ManagedAttribute}
+	 * Implementations should return an instance of {@link ManagedAttribute}
 	 * if the supplied {@code Method} has the corresponding metadata.
-	 * Otherwise should return {@code null}.
 	 * @param method the method to read the attribute data from
 	 * @return the attribute, or {@code null} if not found
-	 * @throws InvalidMetadataException in case of invalid attributes
+	 * @throws InvalidMetadataException in case of invalid metadata
 	 */
-	ManagedAttribute getManagedAttribute(Method method) throws InvalidMetadataException;
+	@Nullable ManagedAttribute getManagedAttribute(Method method) throws InvalidMetadataException;
 
 	/**
-	 * Implementations should return an instance of {@code ManagedMetric}
+	 * Implementations should return an instance of {@link ManagedMetric}
 	 * if the supplied {@code Method} has the corresponding metadata.
-	 * Otherwise should return {@code null}.
-	 * @param method the method to read the attribute data from
+	 * @param method the method to read the metric data from
 	 * @return the metric, or {@code null} if not found
-	 * @throws InvalidMetadataException in case of invalid attributes
+	 * @throws InvalidMetadataException in case of invalid metadata
 	 */
-	ManagedMetric getManagedMetric(Method method) throws InvalidMetadataException;
+	@Nullable ManagedMetric getManagedMetric(Method method) throws InvalidMetadataException;
 
 	/**
-	 * Implementations should return an instance of {@code ManagedOperation}
+	 * Implementations should return an instance of {@link ManagedOperation}
 	 * if the supplied {@code Method} has the corresponding metadata.
-	 * Otherwise should return {@code null}.
-	 * @param method the method to read the attribute data from
-	 * @return the attribute, or {@code null} if not found
-	 * @throws InvalidMetadataException in case of invalid attributes
+	 * @param method the method to read the operation data from
+	 * @return the operation, or {@code null} if not found
+	 * @throws InvalidMetadataException in case of invalid metadata
 	 */
-	ManagedOperation getManagedOperation(Method method) throws InvalidMetadataException;
+	@Nullable ManagedOperation getManagedOperation(Method method) throws InvalidMetadataException;
 
 	/**
-	 * Implementations should return an array of {@code ManagedOperationParameter}
-	 * if the supplied {@code Method} has the corresponding metadata. Otherwise
-	 * should return an empty array if no metadata is found.
+	 * Implementations should return an array of {@link ManagedOperationParameter
+	 * ManagedOperationParameters} if the supplied {@code Method} has the corresponding
+	 * metadata.
 	 * @param method the {@code Method} to read the metadata from
-	 * @return the parameter information.
-	 * @throws InvalidMetadataException in the case of invalid attributes.
+	 * @return the parameter information, or an empty array if no metadata is found
+	 * @throws InvalidMetadataException in case of invalid metadata
 	 */
-	ManagedOperationParameter[] getManagedOperationParameters(Method method) throws InvalidMetadataException;
+	@Nullable ManagedOperationParameter[] getManagedOperationParameters(Method method) throws InvalidMetadataException;
 
 	/**
 	 * Implementations should return an array of {@link ManagedNotification ManagedNotifications}
-	 * if the supplied the {@code Class} has the corresponding metadata. Otherwise
-	 * should return an empty array.
+	 * if the supplied {@code Class} has the corresponding metadata.
 	 * @param clazz the {@code Class} to read the metadata from
-	 * @return the notification information
-	 * @throws InvalidMetadataException in the case of invalid metadata
+	 * @return the notification information, or an empty array if no metadata is found
+	 * @throws InvalidMetadataException in case of invalid metadata
 	 */
-	ManagedNotification[] getManagedNotifications(Class<?> clazz) throws InvalidMetadataException;
-
-
+	@Nullable ManagedNotification[] getManagedNotifications(Class<?> clazz) throws InvalidMetadataException;
 
 }

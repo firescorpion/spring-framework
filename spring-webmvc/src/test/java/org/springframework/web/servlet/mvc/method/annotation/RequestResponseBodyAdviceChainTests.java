@@ -1,88 +1,74 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.mvc.method.annotation;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
-
 import java.io.IOException;
+import java.lang.reflect.Type;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
-import org.junit.Before;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 
+import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.SmartHttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.http.server.ServletServerHttpResponse;
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.mock.web.test.MockHttpServletResponse;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.method.ControllerAdviceBean;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 /**
- * Unit tests for {@link RequestResponseBodyAdviceChain}.
+ * Tests for {@link RequestResponseBodyAdviceChain}.
  *
  * @author Rossen Stoyanchev
+ * @author Sebastien Deleuze
  * @since 4.2
  */
-public class RequestResponseBodyAdviceChainTests {
+class RequestResponseBodyAdviceChainTests {
 
-	private String body;
+	private String body = "body";
 
-	private MediaType contentType;
+	private MediaType contentType = MediaType.TEXT_PLAIN;
 
-	private Class<? extends HttpMessageConverter<?>> converterType;
+	private Class<? extends HttpMessageConverter<?>> converterType = StringHttpMessageConverter.class;
 
-	private MethodParameter paramType;
-	private MethodParameter returnType;
+	private MethodParameter paramType = new MethodParameter(ClassUtils.getMethod(getClass(), "handle", String.class), 0);
+	private MethodParameter returnType = new MethodParameter(ClassUtils.getMethod(getClass(), "handle", String.class), -1);
 
-	private ServerHttpRequest request;
-	private ServerHttpResponse response;
-
-
-	@Before
-	public void setup() {
-		this.body = "body";
-		this.contentType = MediaType.TEXT_PLAIN;
-		this.converterType = StringHttpMessageConverter.class;
-		this.paramType = new MethodParameter(ClassUtils.getMethod(this.getClass(), "handle", String.class), 0);
-		this.returnType = new MethodParameter(ClassUtils.getMethod(this.getClass(), "handle", String.class), -1);
-		this.request = new ServletServerHttpRequest(new MockHttpServletRequest());
-		this.response = new ServletServerHttpResponse(new MockHttpServletResponse());
-	}
+	private ServerHttpRequest request = new ServletServerHttpRequest(new MockHttpServletRequest());
+	private ServerHttpResponse response = new ServletServerHttpResponse(new MockHttpServletResponse());
 
 
-	@SuppressWarnings("unchecked")
 	@Test
-	public void requestBodyAdvice() throws IOException {
-
-		RequestBodyAdvice requestAdvice = Mockito.mock(RequestBodyAdvice.class);
-		ResponseBodyAdvice<String> responseAdvice = Mockito.mock(ResponseBodyAdvice.class);
+	void requestBodyAdvice() throws IOException {
+		RequestBodyAdvice requestAdvice = mock();
+		ResponseBodyAdvice<String> responseAdvice = mock();
 		List<Object> advice = Arrays.asList(requestAdvice, responseAdvice);
 		RequestResponseBodyAdviceChain chain = new RequestResponseBodyAdviceChain(advice);
 
@@ -91,22 +77,20 @@ public class RequestResponseBodyAdviceChainTests {
 		given(requestAdvice.beforeBodyRead(eq(this.request), eq(this.paramType), eq(String.class),
 				eq(this.converterType))).willReturn(wrapped);
 
-		assertSame(wrapped, chain.beforeBodyRead(this.request, this.paramType, String.class, this.converterType));
+		assertThat(chain.beforeBodyRead(this.request, this.paramType, String.class, this.converterType)).isSameAs(wrapped);
 
 		String modified = "body++";
 		given(requestAdvice.afterBodyRead(eq(this.body), eq(this.request), eq(this.paramType),
 				eq(String.class), eq(this.converterType))).willReturn(modified);
 
-		assertEquals(modified, chain.afterBodyRead(this.body, this.request, this.paramType,
-				String.class, this.converterType));
+		assertThat(chain.afterBodyRead(this.body, this.request, this.paramType,
+				String.class, this.converterType)).isEqualTo(modified);
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
-	public void responseBodyAdvice() {
-
-		RequestBodyAdvice requestAdvice = Mockito.mock(RequestBodyAdvice.class);
-		ResponseBodyAdvice<String> responseAdvice = Mockito.mock(ResponseBodyAdvice.class);
+	void responseBodyAdvice() {
+		RequestBodyAdvice requestAdvice = mock();
+		ResponseBodyAdvice<String> responseAdvice = mock();
 		List<Object> advice = Arrays.asList(requestAdvice, responseAdvice);
 		RequestResponseBodyAdviceChain chain = new RequestResponseBodyAdviceChain(advice);
 
@@ -118,31 +102,50 @@ public class RequestResponseBodyAdviceChainTests {
 		String actual = (String) chain.beforeBodyWrite(this.body, this.returnType, this.contentType,
 				this.converterType, this.request, this.response);
 
-		assertEquals(expected, actual);
+		assertThat(actual).isEqualTo(expected);
 	}
 
 	@Test
-	public void controllerAdvice() {
-
-		Object adviceBean = new ControllerAdviceBean(new MyControllerAdvice());
-		RequestResponseBodyAdviceChain chain = new RequestResponseBodyAdviceChain(Arrays.asList(adviceBean));
+	void controllerAdvice() {
+		Object adviceBean = createControllerAdviceBean(MyControllerAdvice.class);
+		RequestResponseBodyAdviceChain chain = new RequestResponseBodyAdviceChain(Collections.singletonList(adviceBean));
 
 		String actual = (String) chain.beforeBodyWrite(this.body, this.returnType, this.contentType,
 				this.converterType, this.request, this.response);
 
-		assertEquals("body-MyControllerAdvice", actual);
+		assertThat(actual).isEqualTo("body-MyControllerAdvice");
 	}
 
 	@Test
-	public void controllerAdviceNotApplicable() {
-
-		Object adviceBean = new ControllerAdviceBean(new TargetedControllerAdvice());
-		RequestResponseBodyAdviceChain chain = new RequestResponseBodyAdviceChain(Arrays.asList(adviceBean));
+	void controllerAdviceNotApplicable() {
+		Object adviceBean = createControllerAdviceBean(TargetedControllerAdvice.class);
+		RequestResponseBodyAdviceChain chain = new RequestResponseBodyAdviceChain(Collections.singletonList(adviceBean));
 
 		String actual = (String) chain.beforeBodyWrite(this.body, this.returnType, this.contentType,
 				this.converterType, this.request, this.response);
 
-		assertEquals(this.body, actual);
+		assertThat(actual).isEqualTo(this.body);
+	}
+
+	@Test
+	void controllerAdviceWithHints() {
+		Object fooAdviceBean = createControllerAdviceBean(FooHintControllerAdvice.class);
+		Object barAdviceBean = createControllerAdviceBean(BarHintControllerAdvice.class);
+		RequestResponseBodyAdviceChain chain = new RequestResponseBodyAdviceChain(List.of(fooAdviceBean, barAdviceBean));
+
+		Map<String, Object> readHints = chain.determineReadHints(this.paramType, this.paramType.getGenericParameterType(),
+				JacksonJsonHttpMessageConverter.class);
+		assertThat(readHints).containsExactlyInAnyOrderEntriesOf(Map.of("foo", "String", "bar", "String"));
+
+		Map<String, Object> writeHints = chain.determineWriteHints(this.body, this.returnType, this.contentType, this.converterType);
+		assertThat(writeHints).containsExactlyInAnyOrderEntriesOf(Map.of("foo", "body", "bar", "body"));
+	}
+
+	private ControllerAdviceBean createControllerAdviceBean(Class<?> beanType) {
+		StaticApplicationContext applicationContext = new StaticApplicationContext();
+		applicationContext.registerSingleton(beanType.getSimpleName(), beanType);
+		ControllerAdvice controllerAdvice = AnnotatedElementUtils.findMergedAnnotation(beanType, ControllerAdvice.class);
+		return new ControllerAdviceBean(beanType.getSimpleName(), applicationContext, controllerAdvice);
 	}
 
 
@@ -154,7 +157,6 @@ public class RequestResponseBodyAdviceChainTests {
 			return true;
 		}
 
-		@SuppressWarnings("unchecked")
 		@Override
 		public String beforeBodyWrite(String body, MethodParameter returnType,
 				MediaType contentType, Class<? extends HttpMessageConverter<?>> converterType,
@@ -164,6 +166,7 @@ public class RequestResponseBodyAdviceChainTests {
 		}
 	}
 
+
 	@ControllerAdvice(annotations = Controller.class)
 	private static class TargetedControllerAdvice implements ResponseBodyAdvice<String> {
 
@@ -172,7 +175,6 @@ public class RequestResponseBodyAdviceChainTests {
 			return true;
 		}
 
-		@SuppressWarnings("unchecked")
 		@Override
 		public String beforeBodyWrite(String body, MethodParameter returnType,
 				MediaType contentType, Class<? extends HttpMessageConverter<?>> converterType,
@@ -181,6 +183,65 @@ public class RequestResponseBodyAdviceChainTests {
 			return body + "-TargetedControllerAdvice";
 		}
 	}
+
+	@ControllerAdvice
+	private static class FooHintControllerAdvice extends RequestBodyAdviceAdapter implements ResponseBodyAdvice<String> {
+
+		@Override
+		public boolean supports(MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converterType) {
+			return true;
+		}
+
+		@Override
+		public @Nullable String beforeBodyWrite(@Nullable String body, MethodParameter returnType, MediaType selectedContentType, Class<? extends HttpMessageConverter<?>> selectedConverterType, ServerHttpRequest request, ServerHttpResponse response) {
+			return body;
+		}
+
+		@Override
+		public @Nullable Map<String, Object> determineWriteHints(@Nullable String body, MethodParameter returnType, MediaType selectedContentType, Class<? extends HttpMessageConverter<?>> selectedConverterType) {
+			return Collections.singletonMap("foo", Objects.requireNonNull(body));
+		}
+
+		@Override
+		public boolean supports(MethodParameter methodParameter, Type targetType, Class<? extends HttpMessageConverter<?>> converterType) {
+			return true;
+		}
+
+		@Override
+		public @Nullable Map<String, Object> determineReadHints(MethodParameter parameter, Type targetType, Class<? extends SmartHttpMessageConverter<?>> converterType) {
+			return Collections.singletonMap("foo", parameter.getParameterType().getSimpleName());
+		}
+
+	}
+
+	@ControllerAdvice
+	private static class BarHintControllerAdvice extends RequestBodyAdviceAdapter implements ResponseBodyAdvice<String> {
+		@Override
+		public boolean supports(MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converterType) {
+			return true;
+		}
+
+		@Override
+		public @Nullable String beforeBodyWrite(@Nullable String body, MethodParameter returnType, MediaType selectedContentType, Class<? extends HttpMessageConverter<?>> selectedConverterType, ServerHttpRequest request, ServerHttpResponse response) {
+			return body;
+		}
+
+		@Override
+		public @Nullable Map<String, Object> determineWriteHints(@Nullable String body, MethodParameter returnType, MediaType selectedContentType, Class<? extends HttpMessageConverter<?>> selectedConverterType) {
+			return Collections.singletonMap("bar", Objects.requireNonNull(body));
+		}
+
+		@Override
+		public boolean supports(MethodParameter methodParameter, Type targetType, Class<? extends HttpMessageConverter<?>> converterType) {
+			return true;
+		}
+
+		@Override
+		public @Nullable Map<String, Object> determineReadHints(MethodParameter parameter, Type targetType, Class<? extends SmartHttpMessageConverter<?>> converterType) {
+			return Collections.singletonMap("bar", parameter.getParameterType().getSimpleName());
+		}
+	}
+
 
 	@SuppressWarnings("unused")
 	@ResponseBody

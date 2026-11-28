@@ -1,35 +1,22 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.aop.framework;
 
 import java.io.FileNotFoundException;
-import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.LinkedList;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.aopalliance.aop.Advice;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
-import org.junit.Before;
-import org.junit.Test;
-import test.mixin.Lockable;
-import test.mixin.LockedException;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.aop.ClassFilter;
 import org.springframework.aop.IntroductionAdvisor;
@@ -39,6 +26,12 @@ import org.springframework.aop.support.AopUtils;
 import org.springframework.aop.support.DefaultIntroductionAdvisor;
 import org.springframework.aop.support.DefaultPointcutAdvisor;
 import org.springframework.aop.support.DynamicMethodMatcherPointcut;
+import org.springframework.aop.testfixture.advice.CountingBeforeAdvice;
+import org.springframework.aop.testfixture.advice.MyThrowsHandler;
+import org.springframework.aop.testfixture.interceptor.NopInterceptor;
+import org.springframework.aop.testfixture.interceptor.TimestampIntroductionInterceptor;
+import org.springframework.aop.testfixture.mixin.Lockable;
+import org.springframework.aop.testfixture.mixin.LockedException;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.FactoryBean;
@@ -46,30 +39,28 @@ import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
+import org.springframework.beans.testfixture.beans.ITestBean;
+import org.springframework.beans.testfixture.beans.Person;
+import org.springframework.beans.testfixture.beans.SideEffectBean;
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.context.ApplicationListener;
-import org.springframework.context.TestListener;
+import org.springframework.context.testfixture.beans.TestApplicationListener;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.tests.TimeStamped;
-import org.springframework.tests.aop.advice.CountingBeforeAdvice;
-import org.springframework.tests.aop.advice.MyThrowsHandler;
-import org.springframework.tests.aop.interceptor.NopInterceptor;
-import org.springframework.tests.aop.interceptor.TimestampIntroductionInterceptor;
-import org.springframework.tests.sample.beans.ITestBean;
-import org.springframework.tests.sample.beans.Person;
-import org.springframework.tests.sample.beans.SideEffectBean;
-import org.springframework.tests.sample.beans.TestBean;
-import org.springframework.util.SerializationTestUtils;
+import org.springframework.core.testfixture.TimeStamped;
+import org.springframework.core.testfixture.io.SerializationTestUtils;
 
-import static org.hamcrest.CoreMatchers.*;
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatException;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIOException;
 
 /**
- * @since 13.03.2003
  * @author Rod Johnson
  * @author Juergen Hoeller
  * @author Chris Beams
+ * @since 13.03.2003
  */
-public class ProxyFactoryBeanTests {
+class ProxyFactoryBeanTests {
 
 	private static final Class<?> CLASS = ProxyFactoryBeanTests.class;
 	private static final String CLASSNAME = CLASS.getSimpleName();
@@ -89,10 +80,10 @@ public class ProxyFactoryBeanTests {
 	private BeanFactory factory;
 
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setup() {
 		DefaultListableBeanFactory parent = new DefaultListableBeanFactory();
-		parent.registerBeanDefinition("target2", new RootBeanDefinition(TestListener.class));
+		parent.registerBeanDefinition("target2", new RootBeanDefinition(TestApplicationListener.class));
 		this.factory = new DefaultListableBeanFactory(parent);
 		new XmlBeanDefinitionReader((BeanDefinitionRegistry) this.factory).loadBeanDefinitions(
 				new ClassPathResource(CONTEXT, getClass()));
@@ -100,27 +91,27 @@ public class ProxyFactoryBeanTests {
 
 
 	@Test
-	public void testIsDynamicProxyWhenInterfaceSpecified() {
+	void isDynamicProxyWhenInterfaceSpecified() {
 		ITestBean test1 = (ITestBean) factory.getBean("test1");
-		assertTrue("test1 is a dynamic proxy", Proxy.isProxyClass(test1.getClass()));
+		assertThat(Proxy.isProxyClass(test1.getClass())).as("test1 is a dynamic proxy").isTrue();
 	}
 
 	@Test
-	public void testIsDynamicProxyWhenInterfaceSpecifiedForPrototype() {
+	void isDynamicProxyWhenInterfaceSpecifiedForPrototype() {
 		ITestBean test1 = (ITestBean) factory.getBean("test2");
-		assertTrue("test2 is a dynamic proxy", Proxy.isProxyClass(test1.getClass()));
+		assertThat(Proxy.isProxyClass(test1.getClass())).as("test2 is a dynamic proxy").isTrue();
 	}
 
 	@Test
-	public void testIsDynamicProxyWhenAutodetectingInterfaces() {
+	void isDynamicProxyWhenAutodetectingInterfaces() {
 		ITestBean test1 = (ITestBean) factory.getBean("test3");
-		assertTrue("test3 is a dynamic proxy", Proxy.isProxyClass(test1.getClass()));
+		assertThat(Proxy.isProxyClass(test1.getClass())).as("test3 is a dynamic proxy").isTrue();
 	}
 
 	@Test
-	public void testIsDynamicProxyWhenAutodetectingInterfacesForPrototype() {
+	void isDynamicProxyWhenAutodetectingInterfacesForPrototype() {
 		ITestBean test1 = (ITestBean) factory.getBean("test4");
-		assertTrue("test4 is a dynamic proxy", Proxy.isProxyClass(test1.getClass()));
+		assertThat(Proxy.isProxyClass(test1.getClass())).as("test4 is a dynamic proxy").isTrue();
 	}
 
 	/**
@@ -128,83 +119,78 @@ public class ProxyFactoryBeanTests {
 	 * interceptor chain and targetSource property.
 	 */
 	@Test
-	public void testDoubleTargetSourcesAreRejected() {
-		testDoubleTargetSourceIsRejected("doubleTarget");
+	void doubleTargetSourcesAreRejected() {
+		assertDoubleTargetSourceIsRejected("doubleTarget");
 		// Now with conversion from arbitrary bean to a TargetSource
-		testDoubleTargetSourceIsRejected("arbitraryTarget");
+		assertDoubleTargetSourceIsRejected("arbitraryTarget");
 	}
 
-	private void testDoubleTargetSourceIsRejected(String name) {
-		try {
-			DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-			new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(DBL_TARGETSOURCE_CONTEXT, CLASS));
-			bf.getBean(name);
-			fail("Should not allow TargetSource to be specified in interceptorNames as well as targetSource property");
-		}
-		catch (BeanCreationException ex) {
-			// Root cause of the problem must be an AOP exception
-			AopConfigException aex = (AopConfigException) ex.getCause();
-			assertTrue(aex.getMessage().indexOf("TargetSource") != -1);
-		}
-	}
+	private static void assertDoubleTargetSourceIsRejected(String name) {
+		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
+		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(DBL_TARGETSOURCE_CONTEXT, CLASS));
 
-	@Test
-	public void testTargetSourceNotAtEndOfInterceptorNamesIsRejected() {
-		try {
-			DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-			new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(NOTLAST_TARGETSOURCE_CONTEXT, CLASS));
-			bf.getBean("targetSourceNotLast");
-			fail("TargetSource or non-advised object must be last in interceptorNames");
-		}
-		catch (BeanCreationException ex) {
-			// Root cause of the problem must be an AOP exception
-			AopConfigException aex = (AopConfigException) ex.getCause();
-			assertTrue(aex.getMessage().contains("interceptorNames"));
-		}
+		assertThatExceptionOfType(BeanCreationException.class)
+				.as("Should not allow TargetSource to be specified in interceptorNames as well as targetSource property")
+				.isThrownBy(() -> bf.getBean(name))
+				.havingCause()
+				.isInstanceOf(AopConfigException.class)
+				.withMessageContaining("TargetSource");
 	}
 
 	@Test
-	public void testGetObjectTypeWithDirectTarget() {
+	void targetSourceNotAtEndOfInterceptorNamesIsRejected() {
+		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
+		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(NOTLAST_TARGETSOURCE_CONTEXT, CLASS));
+
+		assertThatExceptionOfType(BeanCreationException.class).as("TargetSource or non-advised object must be last in interceptorNames")
+				.isThrownBy(() -> bf.getBean("targetSourceNotLast"))
+				.havingCause()
+				.isInstanceOf(AopConfigException.class)
+				.withMessageContaining("interceptorNames");
+	}
+
+	@Test
+	void getObjectTypeWithDirectTarget() {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(TARGETSOURCE_CONTEXT, CLASS));
 
 		// We have a counting before advice here
 		CountingBeforeAdvice cba = (CountingBeforeAdvice) bf.getBean("countingBeforeAdvice");
-		assertEquals(0, cba.getCalls());
+		assertThat(cba.getCalls()).isEqualTo(0);
 
 		ITestBean tb = (ITestBean) bf.getBean("directTarget");
-		assertTrue(tb.getName().equals("Adam"));
-		assertEquals(1, cba.getCalls());
+		assertThat(tb.getName()).isEqualTo("Adam");
+		assertThat(cba.getCalls()).isEqualTo(1);
 
 		ProxyFactoryBean pfb = (ProxyFactoryBean) bf.getBean("&directTarget");
-		assertTrue("Has correct object type", TestBean.class.isAssignableFrom(pfb.getObjectType()));
+		assertThat(pfb.getObjectType()).isAssignableTo(TestBean.class);
 	}
 
 	@Test
-	public void testGetObjectTypeWithTargetViaTargetSource() {
+	void getObjectTypeWithTargetViaTargetSource() {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(TARGETSOURCE_CONTEXT, CLASS));
 		ITestBean tb = (ITestBean) bf.getBean("viaTargetSource");
-		assertTrue(tb.getName().equals("Adam"));
+		assertThat(tb.getName()).isEqualTo("Adam");
 		ProxyFactoryBean pfb = (ProxyFactoryBean) bf.getBean("&viaTargetSource");
-		assertTrue("Has correct object type", TestBean.class.isAssignableFrom(pfb.getObjectType()));
+		assertThat(pfb.getObjectType()).isAssignableTo(TestBean.class);
 	}
 
 	@Test
-	public void testGetObjectTypeWithNoTargetOrTargetSource() {
+	void getObjectTypeWithNoTargetOrTargetSource() {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(TARGETSOURCE_CONTEXT, CLASS));
 
 		ITestBean tb = (ITestBean) bf.getBean("noTarget");
-		try {
-			tb.getName();
-			fail();
-		}
-		catch (UnsupportedOperationException ex) {
-			assertEquals("getName", ex.getMessage());
-		}
+		assertThatExceptionOfType(UnsupportedOperationException.class).isThrownBy(tb::getName).withMessage("getName");
 		FactoryBean<?> pfb = (ProxyFactoryBean) bf.getBean("&noTarget");
-		assertTrue("Has correct object type", ITestBean.class.isAssignableFrom(pfb.getObjectType()));
+		assertThat(pfb.getObjectType()).isAssignableTo(ITestBean.class);
+	}
+
+	@Test
+	void getObjectTypeOnUninitializedFactoryBean() {
+		ProxyFactoryBean pfb = new ProxyFactoryBean();
+		assertThat(pfb.getObjectType()).isNull();
 	}
 
 	/**
@@ -212,37 +198,37 @@ public class ProxyFactoryBeanTests {
 	 * Interceptors and interfaces and the target are the same.
 	 */
 	@Test
-	public void testSingletonInstancesAreEqual() {
+	void singletonInstancesAreEqual() {
 		ITestBean test1 = (ITestBean) factory.getBean("test1");
 		ITestBean test1_1 = (ITestBean) factory.getBean("test1");
 		//assertTrue("Singleton instances ==", test1 == test1_1);
-		assertEquals("Singleton instances ==", test1, test1_1);
+		assertThat(test1_1).as("Singleton instances ==").isEqualTo(test1);
 		test1.setAge(25);
-		assertEquals(test1.getAge(), test1_1.getAge());
+		assertThat(test1_1.getAge()).isEqualTo(test1.getAge());
 		test1.setAge(250);
-		assertEquals(test1.getAge(), test1_1.getAge());
+		assertThat(test1_1.getAge()).isEqualTo(test1.getAge());
 		Advised pc1 = (Advised) test1;
 		Advised pc2 = (Advised) test1_1;
-		assertArrayEquals(pc1.getAdvisors(), pc2.getAdvisors());
+		assertThat(pc2.getAdvisors()).isEqualTo(pc1.getAdvisors());
 		int oldLength = pc1.getAdvisors().length;
 		NopInterceptor di = new NopInterceptor();
 		pc1.addAdvice(1, di);
-		assertArrayEquals(pc1.getAdvisors(), pc2.getAdvisors());
-		assertEquals("Now have one more advisor", oldLength + 1, pc2.getAdvisors().length);
-		assertEquals(di.getCount(), 0);
+		assertThat(pc2.getAdvisors()).isEqualTo(pc1.getAdvisors());
+		assertThat(pc2.getAdvisors().length).as("Now have one more advisor").isEqualTo((oldLength + 1));
+		assertThat(di.getCount()).isEqualTo(0);
 		test1.setAge(5);
-		assertEquals(test1_1.getAge(), test1.getAge());
-		assertEquals(di.getCount(), 3);
+		assertThat(test1.getAge()).isEqualTo(test1_1.getAge());
+		assertThat(di.getCount()).isEqualTo(3);
 	}
 
 	@Test
-	public void testPrototypeInstancesAreNotEqual() {
-		assertTrue("Has correct object type", ITestBean.class.isAssignableFrom(factory.getType("prototype")));
+	void prototypeInstancesAreNotEqual() {
+		assertThat(factory.getType("prototype")).isAssignableTo(ITestBean.class);
 		ITestBean test2 = (ITestBean) factory.getBean("prototype");
 		ITestBean test2_1 = (ITestBean) factory.getBean("prototype");
-		assertTrue("Prototype instances !=", test2 != test2_1);
-		assertTrue("Prototype instances equal", test2.equals(test2_1));
-		assertTrue("Has correct object type", ITestBean.class.isAssignableFrom(factory.getType("prototype")));
+		assertThat(test2).as("Prototype instances !=").isNotSameAs(test2_1);
+		assertThat(test2).as("Prototype instances equal").isEqualTo(test2_1);
+		assertThat(factory.getType("prototype")).isAssignableTo(ITestBean.class);
 	}
 
 	/**
@@ -250,7 +236,7 @@ public class ProxyFactoryBeanTests {
 	 * @param beanName name of the ProxyFactoryBean definition that should
 	 * be a prototype
 	 */
-	private Object testPrototypeInstancesAreIndependent(String beanName) {
+	private static Object assertPrototypeInstancesAreIndependent(String beanName) {
 		// Initial count value set in bean factory XML
 		int INITIAL_COUNT = 10;
 
@@ -259,55 +245,55 @@ public class ProxyFactoryBeanTests {
 
 		// Check it works without AOP
 		SideEffectBean raw = (SideEffectBean) bf.getBean("prototypeTarget");
-		assertEquals(INITIAL_COUNT, raw.getCount() );
+		assertThat(raw.getCount()).isEqualTo(INITIAL_COUNT);
 		raw.doWork();
-		assertEquals(INITIAL_COUNT+1, raw.getCount() );
+		assertThat(raw.getCount()).isEqualTo(INITIAL_COUNT+1);
 		raw = (SideEffectBean) bf.getBean("prototypeTarget");
-		assertEquals(INITIAL_COUNT, raw.getCount() );
+		assertThat(raw.getCount()).isEqualTo(INITIAL_COUNT);
 
 		// Now try with advised instances
 		SideEffectBean prototype2FirstInstance = (SideEffectBean) bf.getBean(beanName);
-		assertEquals(INITIAL_COUNT, prototype2FirstInstance.getCount() );
+		assertThat(prototype2FirstInstance.getCount()).isEqualTo(INITIAL_COUNT);
 		prototype2FirstInstance.doWork();
-		assertEquals(INITIAL_COUNT + 1, prototype2FirstInstance.getCount() );
+		assertThat(prototype2FirstInstance.getCount()).isEqualTo(INITIAL_COUNT + 1);
 
 		SideEffectBean prototype2SecondInstance = (SideEffectBean) bf.getBean(beanName);
-		assertFalse("Prototypes are not ==", prototype2FirstInstance == prototype2SecondInstance);
-		assertEquals(INITIAL_COUNT, prototype2SecondInstance.getCount() );
-		assertEquals(INITIAL_COUNT + 1, prototype2FirstInstance.getCount() );
+		assertThat(prototype2FirstInstance).as("Prototypes are not ==").isNotSameAs(prototype2SecondInstance);
+		assertThat(prototype2SecondInstance.getCount()).isEqualTo(INITIAL_COUNT);
+		assertThat(prototype2FirstInstance.getCount()).isEqualTo(INITIAL_COUNT + 1);
 
 		return prototype2FirstInstance;
 	}
 
 	@Test
-	public void testCglibPrototypeInstance() {
-		Object prototype = testPrototypeInstancesAreIndependent("cglibPrototype");
-		assertTrue("It's a cglib proxy", AopUtils.isCglibProxy(prototype));
-		assertFalse("It's not a dynamic proxy", AopUtils.isJdkDynamicProxy(prototype));
+	void cglibPrototypeInstance() {
+		Object prototype = assertPrototypeInstancesAreIndependent("cglibPrototype");
+		assertThat(AopUtils.isCglibProxy(prototype)).as("It's a cglib proxy").isTrue();
+		assertThat(AopUtils.isJdkDynamicProxy(prototype)).as("It's not a dynamic proxy").isFalse();
 	}
 
 	/**
 	 * Test invoker is automatically added to manipulate target.
 	 */
 	@Test
-	public void testAutoInvoker() {
+	void autoInvoker() {
 		String name = "Hieronymous";
 		TestBean target = (TestBean) factory.getBean("test");
 		target.setName(name);
 		ITestBean autoInvoker = (ITestBean) factory.getBean("autoInvoker");
-		assertTrue(autoInvoker.getName().equals(name));
+		assertThat(autoInvoker.getName()).isEqualTo(name);
 	}
 
 	@Test
-	public void testCanGetFactoryReferenceAndManipulate() {
+	void canGetFactoryReferenceAndManipulate() {
 		ProxyFactoryBean config = (ProxyFactoryBean) factory.getBean("&test1");
-		assertTrue("Has correct object type", ITestBean.class.isAssignableFrom(config.getObjectType()));
-		assertTrue("Has correct object type", ITestBean.class.isAssignableFrom(factory.getType("test1")));
+		assertThat(config.getObjectType()).isAssignableTo(ITestBean.class);
+		assertThat(factory.getType("test1")).isAssignableTo(ITestBean.class);
 		// Trigger lazy initialization.
 		config.getObject();
-		assertEquals("Have one advisors", 1, config.getAdvisors().length);
-		assertTrue("Has correct object type", ITestBean.class.isAssignableFrom(config.getObjectType()));
-		assertTrue("Has correct object type", ITestBean.class.isAssignableFrom(factory.getType("test1")));
+		assertThat(config.getAdvisors().length).as("Have one advisors").isEqualTo(1);
+		assertThat(config.getObjectType()).isAssignableTo(ITestBean.class);
+		assertThat(factory.getType("test1")).isAssignableTo(ITestBean.class);
 
 		ITestBean tb = (ITestBean) factory.getBean("test1");
 		// no exception
@@ -315,23 +301,15 @@ public class ProxyFactoryBeanTests {
 
 		final Exception ex = new UnsupportedOperationException("invoke");
 		// Add evil interceptor to head of list
-		config.addAdvice(0, new MethodInterceptor() {
-			@Override
-			public Object invoke(MethodInvocation invocation) throws Throwable {
-				throw ex;
-			}
+		config.addAdvice(0, (MethodInterceptor) invocation -> {
+			throw ex;
 		});
-		assertEquals("Have correct advisor count", 2, config.getAdvisors().length);
+		assertThat(config.getAdvisors()).as("Have correct advisor count").hasSize(2);
 
-		tb = (ITestBean) factory.getBean("test1");
-		try {
-			// Will fail now
-			tb.toString();
-			fail("Evil interceptor added programmatically should fail all method calls");
-		}
-		catch (Exception thrown) {
-			assertTrue(thrown == ex);
-		}
+		ITestBean tb1 = (ITestBean) factory.getBean("test1");
+		assertThatException()
+			.isThrownBy(tb1::toString)
+			.isSameAs(ex);
 	}
 
 	/**
@@ -339,14 +317,14 @@ public class ProxyFactoryBeanTests {
 	 * autowire without ambiguity from target and proxy
 	 */
 	@Test
-	public void testTargetAsInnerBean() {
+	void targetAsInnerBean() {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(INNER_BEAN_TARGET_CONTEXT, CLASS));
 		ITestBean itb = (ITestBean) bf.getBean("testBean");
-		assertEquals("innerBeanTarget", itb.getName());
-		assertEquals("Only have proxy and interceptor: no target", 3, bf.getBeanDefinitionCount());
+		assertThat(itb.getName()).isEqualTo("innerBeanTarget");
+		assertThat(bf.getBeanDefinitionCount()).as("Only have proxy and interceptor: no target").isEqualTo(3);
 		DependsOnITestBean doit = (DependsOnITestBean) bf.getBean("autowireCheck");
-		assertSame(itb, doit.tb);
+		assertThat(doit.tb).isSameAs(itb);
 	}
 
 	/**
@@ -355,9 +333,9 @@ public class ProxyFactoryBeanTests {
 	 * Each instance will be independent.
 	 */
 	@Test
-	public void testCanAddAndRemoveAspectInterfacesOnPrototype() {
-		assertThat("Shouldn't implement TimeStamped before manipulation",
-				factory.getBean("test2"), not(instanceOf(TimeStamped.class)));
+	void canAddAndRemoveAspectInterfacesOnPrototype() {
+		assertThat(factory.getBean("test2")).as("Shouldn't implement TimeStamped before manipulation")
+				.isNotInstanceOf(TimeStamped.class);
 
 		ProxyFactoryBean config = (ProxyFactoryBean) factory.getBean("&test2");
 		long time = 666L;
@@ -366,47 +344,47 @@ public class ProxyFactoryBeanTests {
 		// Add to head of interceptor chain
 		int oldCount = config.getAdvisors().length;
 		config.addAdvisor(0, new DefaultIntroductionAdvisor(ti, TimeStamped.class));
-		assertTrue(config.getAdvisors().length == oldCount + 1);
+		assertThat(config.getAdvisors()).hasSize(oldCount + 1);
 
 		TimeStamped ts = (TimeStamped) factory.getBean("test2");
-		assertEquals(time, ts.getTimeStamp());
+		assertThat(ts.getTimeStamp()).isEqualTo(time);
 
 		// Can remove
 		config.removeAdvice(ti);
-		assertTrue(config.getAdvisors().length == oldCount);
+		assertThat(config.getAdvisors()).hasSize(oldCount);
 
 		// Check no change on existing object reference
-		assertTrue(ts.getTimeStamp() == time);
+		assertThat(ts.getTimeStamp()).isEqualTo(time);
 
-		assertThat("Should no longer implement TimeStamped",
-				factory.getBean("test2"), not(instanceOf(TimeStamped.class)));
+		assertThat(factory.getBean("test2")).as("Should no longer implement TimeStamped")
+				.isNotInstanceOf(TimeStamped.class);
 
 		// Now check non-effect of removing interceptor that isn't there
 		config.removeAdvice(new DebugInterceptor());
-		assertTrue(config.getAdvisors().length == oldCount);
+		assertThat(config.getAdvisors()).hasSize(oldCount);
 
 		ITestBean it = (ITestBean) ts;
 		DebugInterceptor debugInterceptor = new DebugInterceptor();
 		config.addAdvice(0, debugInterceptor);
 		it.getSpouse();
 		// Won't affect existing reference
-		assertTrue(debugInterceptor.getCount() == 0);
+		assertThat(debugInterceptor.getCount()).isEqualTo(0);
 		it = (ITestBean) factory.getBean("test2");
 		it.getSpouse();
-		assertEquals(1, debugInterceptor.getCount());
+		assertThat(debugInterceptor.getCount()).isEqualTo(1);
 		config.removeAdvice(debugInterceptor);
 		it.getSpouse();
 
-		// Still invoked wiht old reference
-		assertEquals(2, debugInterceptor.getCount());
+		// Still invoked with old reference
+		assertThat(debugInterceptor.getCount()).isEqualTo(2);
 
 		// not invoked with new object
 		it = (ITestBean) factory.getBean("test2");
 		it.getSpouse();
-		assertEquals(2, debugInterceptor.getCount());
+		assertThat(debugInterceptor.getCount()).isEqualTo(2);
 
 		// Our own timestamped reference should still work
-		assertEquals(time, ts.getTimeStamp());
+		assertThat(ts.getTimeStamp()).isEqualTo(time);
 	}
 
 	/**
@@ -414,119 +392,96 @@ public class ProxyFactoryBeanTests {
 	 * singleton.
 	 */
 	@Test
-	public void testCanAddAndRemoveAdvicesOnSingleton() {
+	void canAddAndRemoveAdvicesOnSingleton() {
 		ITestBean it = (ITestBean) factory.getBean("test1");
 		Advised pc = (Advised) it;
 		it.getAge();
 		NopInterceptor di = new NopInterceptor();
 		pc.addAdvice(0, di);
-		assertEquals(0, di.getCount());
+		assertThat(di.getCount()).isEqualTo(0);
 		it.setAge(25);
-		assertEquals(25, it.getAge());
-		assertEquals(2, di.getCount());
+		assertThat(it.getAge()).isEqualTo(25);
+		assertThat(di.getCount()).isEqualTo(2);
 	}
 
 	@Test
-	public void testMethodPointcuts() {
+	void methodPointcuts() {
 		ITestBean tb = (ITestBean) factory.getBean("pointcuts");
 		PointcutForVoid.reset();
-		assertTrue("No methods intercepted", PointcutForVoid.methodNames.isEmpty());
+		assertThat(PointcutForVoid.methodNames).as("No methods intercepted").isEmpty();
 		tb.getAge();
-		assertTrue("Not void: shouldn't have intercepted", PointcutForVoid.methodNames.isEmpty());
+		assertThat(PointcutForVoid.methodNames).as("Not void: shouldn't have intercepted").isEmpty();
 		tb.setAge(1);
 		tb.getAge();
 		tb.setName("Tristan");
 		tb.toString();
-		assertEquals("Recorded wrong number of invocations", 2, PointcutForVoid.methodNames.size());
-		assertTrue(PointcutForVoid.methodNames.get(0).equals("setAge"));
-		assertTrue(PointcutForVoid.methodNames.get(1).equals("setName"));
+		assertThat(PointcutForVoid.methodNames).as("Recorded wrong number of invocations")
+				.containsExactly("setAge", "setName");
 	}
 
 	@Test
-	public void testCanAddThrowsAdviceWithoutAdvisor() throws Throwable {
+	void canAddThrowsAdviceWithoutAdvisor() {
 		DefaultListableBeanFactory f = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(f).loadBeanDefinitions(new ClassPathResource(THROWS_ADVICE_CONTEXT, CLASS));
 		MyThrowsHandler th = (MyThrowsHandler) f.getBean("throwsAdvice");
 		CountingBeforeAdvice cba = (CountingBeforeAdvice) f.getBean("countingBeforeAdvice");
-		assertEquals(0, cba.getCalls());
-		assertEquals(0, th.getCalls());
+		assertThat(cba.getCalls()).isEqualTo(0);
+		assertThat(th.getCalls()).isEqualTo(0);
 		IEcho echo = (IEcho) f.getBean("throwsAdvised");
 		int i = 12;
 		echo.setA(i);
-		assertEquals(i, echo.getA());
-		assertEquals(2, cba.getCalls());
-		assertEquals(0, th.getCalls());
+		assertThat(echo.getA()).isEqualTo(i);
+		assertThat(cba.getCalls()).isEqualTo(2);
+		assertThat(th.getCalls()).isEqualTo(0);
 		Exception expected = new Exception();
-		try {
-			echo.echoException(1, expected);
-			fail();
-		}
-		catch (Exception ex) {
-			assertEquals(expected, ex);
-		}
+		assertThatException().isThrownBy(() -> echo.echoException(1, expected))
+			.matches(expected::equals);
 		// No throws handler method: count should still be 0
-		assertEquals(0, th.getCalls());
+		assertThat(th.getCalls()).isEqualTo(0);
 
 		// Handler knows how to handle this exception
-		expected = new FileNotFoundException();
-		try {
-			echo.echoException(1, expected);
-			fail();
-		}
-		catch (IOException ex) {
-			assertEquals(expected, ex);
-		}
+		FileNotFoundException expectedFileNotFound = new FileNotFoundException();
+		assertThatIOException().isThrownBy(() ->
+				echo.echoException(1, expectedFileNotFound))
+			.matches(expectedFileNotFound::equals);
+
 		// One match
-		assertEquals(1, th.getCalls("ioException"));
+		assertThat(th.getCalls("ioException")).isEqualTo(1);
 	}
 
 	// These two fail the whole bean factory
 	// TODO put in sep file to check quality of error message
 	/*
 	@Test
-	public void testNoInterceptorNamesWithoutTarget() {
-		try {
-			ITestBean tb = (ITestBean) factory.getBean("noInterceptorNamesWithoutTarget");
-			fail("Should require interceptor names");
-		}
-		catch (AopConfigException ex) {
-			// Ok
-		}
+	void noInterceptorNamesWithoutTarget() {
+		assertThatExceptionOfType(AopConfigurationException.class).as("Should require interceptor names").isThrownBy(() ->
+				ITestBean tb = (ITestBean) factory.getBean("noInterceptorNamesWithoutTarget"));
 	}
 
 	@Test
-	public void testNoInterceptorNamesWithTarget() {
+	void noInterceptorNamesWithTarget() {
 		ITestBean tb = (ITestBean) factory.getBean("noInterceptorNamesWithoutTarget");
 	}
 	*/
 
 	@Test
-	public void testEmptyInterceptorNames() {
+	void emptyInterceptorNames() {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(INVALID_CONTEXT, CLASS));
-		try {
-			bf.getBean("emptyInterceptorNames");
-			fail("Interceptor names cannot be empty");
-		}
-		catch (BeanCreationException ex) {
-			// Ok
-		}
+		assertThat(bf.getBean("emptyInterceptorNames")).isInstanceOf(ITestBean.class);
+		assertThat(Proxy.isProxyClass(bf.getBean("emptyInterceptorNames").getClass())).isTrue();
 	}
 
 	/**
 	 * Globals must be followed by a target.
 	 */
 	@Test
-	public void testGlobalsWithoutTarget() {
+	void globalsWithoutTarget() {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(INVALID_CONTEXT, CLASS));
-		try {
-			bf.getBean("globalsWithoutTarget");
-			fail("Should require target name");
-		}
-		catch (BeanCreationException ex) {
-			assertTrue(ex.getCause() instanceof AopConfigException);
-		}
+		assertThatExceptionOfType(BeanCreationException.class).as("Should require target name").isThrownBy(() ->
+				bf.getBean("globalsWithoutTarget"))
+			.withCauseInstanceOf(AopConfigException.class);
 	}
 
 	/**
@@ -536,86 +491,82 @@ public class ProxyFactoryBeanTests {
 	 * to be included in proxiedInterface [].
 	 */
 	@Test
-	public void testGlobalsCanAddAspectInterfaces() {
+	void globalsCanAddAspectInterfaces() {
 		AddedGlobalInterface agi = (AddedGlobalInterface) factory.getBean("autoInvoker");
-		assertTrue(agi.globalsAdded() == -1);
+		assertThat(agi.globalsAdded()).isEqualTo(-1);
 
 		ProxyFactoryBean pfb = (ProxyFactoryBean) factory.getBean("&validGlobals");
 		// Trigger lazy initialization.
 		pfb.getObject();
 		// 2 globals + 2 explicit
-		assertEquals("Have 2 globals and 2 explicit advisors", 3, pfb.getAdvisors().length);
+		assertThat(pfb.getAdvisors()).as("Have 2 globals and 2 explicit advisors").hasSize(3);
 
 		ApplicationListener<?> l = (ApplicationListener<?>) factory.getBean("validGlobals");
 		agi = (AddedGlobalInterface) l;
-		assertTrue(agi.globalsAdded() == -1);
+		assertThat(agi.globalsAdded()).isEqualTo(-1);
 
-		try {
-			agi = (AddedGlobalInterface) factory.getBean("test1");
-			fail("Aspect interface should't be implemeneted without globals");
-		}
-		catch (ClassCastException ex) {
-		}
+		assertThat(factory.getBean("test1")).as("Aspect interface shouldn't be implemented without globals")
+				.isNotInstanceOf(AddedGlobalInterface.class);
 	}
 
 	@Test
-	public void testSerializableSingletonProxy() throws Exception {
+	void serializableSingletonProxy() throws Exception {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(SERIALIZATION_CONTEXT, CLASS));
 		Person p = (Person) bf.getBean("serializableSingleton");
-		assertSame("Should be a Singleton", p, bf.getBean("serializableSingleton"));
-		Person p2 = (Person) SerializationTestUtils.serializeAndDeserialize(p);
-		assertEquals(p, p2);
-		assertNotSame(p, p2);
-		assertEquals("serializableSingleton", p2.getName());
+		assertThat(bf.getBean("serializableSingleton")).as("Should be a Singleton").isSameAs(p);
+		Person p2 = SerializationTestUtils.serializeAndDeserialize(p);
+		assertThat(p2).isEqualTo(p);
+		assertThat(p2).isNotSameAs(p);
+		assertThat(p2.getName()).isEqualTo("serializableSingleton");
 
 		// Add unserializable advice
 		Advice nop = new NopInterceptor();
 		((Advised) p).addAdvice(nop);
 		// Check it still works
-		assertEquals(p2.getName(), p2.getName());
-		assertFalse("Not serializable because an interceptor isn't serializable", SerializationTestUtils.isSerializable(p));
+		assertThat(p2.getName()).isEqualTo(p2.getName());
+		assertThat(SerializationTestUtils.isSerializable(p)).as("Not serializable because an interceptor isn't serializable").isFalse();
 
 		// Remove offending interceptor...
-		assertTrue(((Advised) p).removeAdvice(nop));
-		assertTrue("Serializable again because offending interceptor was removed", SerializationTestUtils.isSerializable(p));
+		assertThat(((Advised) p).removeAdvice(nop)).isTrue();
+		assertThat(SerializationTestUtils.isSerializable(p)).as("Serializable again because offending interceptor was removed").isTrue();
 	}
 
 	@Test
-	public void testSerializablePrototypeProxy() throws Exception {
+	void serializablePrototypeProxy() throws Exception {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(SERIALIZATION_CONTEXT, CLASS));
 		Person p = (Person) bf.getBean("serializablePrototype");
-		assertNotSame("Should not be a Singleton", p, bf.getBean("serializablePrototype"));
-		Person p2 = (Person) SerializationTestUtils.serializeAndDeserialize(p);
-		assertEquals(p, p2);
-		assertNotSame(p, p2);
-		assertEquals("serializablePrototype", p2.getName());
+		assertThat(bf.getBean("serializablePrototype")).as("Should not be a Singleton").isNotSameAs(p);
+		Person p2 = SerializationTestUtils.serializeAndDeserialize(p);
+		assertThat(p2).isEqualTo(p);
+		assertThat(p2).isNotSameAs(p);
+		assertThat(p2.getName()).isEqualTo("serializablePrototype");
 	}
 
 	@Test
-	public void testSerializableSingletonProxyFactoryBean() throws Exception {
+	void serializableSingletonProxyFactoryBean() throws Exception {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(SERIALIZATION_CONTEXT, CLASS));
 		Person p = (Person) bf.getBean("serializableSingleton");
 		ProxyFactoryBean pfb = (ProxyFactoryBean) bf.getBean("&serializableSingleton");
-		ProxyFactoryBean pfb2 = (ProxyFactoryBean) SerializationTestUtils.serializeAndDeserialize(pfb);
+		ProxyFactoryBean pfb2 = SerializationTestUtils.serializeAndDeserialize(pfb);
 		Person p2 = (Person) pfb2.getObject();
-		assertEquals(p, p2);
-		assertNotSame(p, p2);
-		assertEquals("serializableSingleton", p2.getName());
+		assertThat(p2).isEqualTo(p);
+		assertThat(p2).isNotSameAs(p);
+		assertThat(p2.getName()).isEqualTo("serializableSingleton");
 	}
 
 	@Test
-	public void testProxyNotSerializableBecauseOfAdvice() throws Exception {
+	void proxyNotSerializableBecauseOfAdvice() throws Exception {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(SERIALIZATION_CONTEXT, CLASS));
 		Person p = (Person) bf.getBean("interceptorNotSerializableSingleton");
-		assertFalse("Not serializable because an interceptor isn't serializable", SerializationTestUtils.isSerializable(p));
+		assertThat(SerializationTestUtils.isSerializable(p)).as("Not serializable because an interceptor isn't serializable").isFalse();
 	}
 
 	@Test
-	public void testPrototypeAdvisor() {
+	void prototypeAdvisor() {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(CONTEXT, CLASS));
 
@@ -625,29 +576,18 @@ public class ProxyFactoryBeanTests {
 		bean1.setAge(3);
 		bean2.setAge(4);
 
-		assertEquals(3, bean1.getAge());
-		assertEquals(4, bean2.getAge());
+		assertThat(bean1.getAge()).isEqualTo(3);
+		assertThat(bean2.getAge()).isEqualTo(4);
 
 		((Lockable) bean1).lock();
 
-		try {
-			bean1.setAge(5);
-			fail("expected LockedException");
-		}
-		catch (LockedException ex) {
-			// expected
-		}
+		assertThatExceptionOfType(LockedException.class).isThrownBy(() -> bean1.setAge(5));
 
-		try {
-			bean2.setAge(6);
-		}
-		catch (LockedException ex) {
-			fail("did not expect LockedException");
-		}
+		bean2.setAge(6); //do not expect LockedException
 	}
 
 	@Test
-	public void testPrototypeInterceptorSingletonTarget() {
+	void prototypeInterceptorSingletonTarget() {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(CONTEXT, CLASS));
 
@@ -657,24 +597,14 @@ public class ProxyFactoryBeanTests {
 		bean1.setAge(1);
 		bean2.setAge(2);
 
-		assertEquals(2, bean1.getAge());
+		assertThat(bean1.getAge()).isEqualTo(2);
 
 		((Lockable) bean1).lock();
 
-		try {
-			bean1.setAge(5);
-			fail("expected LockedException");
-		}
-		catch (LockedException ex) {
-			// expected
-		}
+		assertThatExceptionOfType(LockedException.class).isThrownBy(() -> bean1.setAge(5));
 
-		try {
-			bean2.setAge(6);
-		}
-		catch (LockedException ex) {
-			fail("did not expect LockedException");
-		}
+		// do not expect LockedException
+		bean2.setAge(6);
 	}
 
 	/**
@@ -682,29 +612,59 @@ public class ProxyFactoryBeanTests {
 	 * Checks for correct use of getType() by bean factory.
 	 */
 	@Test
-	public void testInnerBeanTargetUsingAutowiring() {
+	void innerBeanTargetUsingAutowiring() {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(AUTOWIRING_CONTEXT, CLASS));
 		bf.getBean("testBean");
 	}
 
 	@Test
-	public void testFrozenFactoryBean() {
+	void frozenFactoryBean() {
 		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
 		new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new ClassPathResource(FROZEN_CONTEXT, CLASS));
 
-		Advised advised = (Advised)bf.getBean("frozen");
-		assertTrue("The proxy should be frozen", advised.isFrozen());
+		Advised advised = (Advised) bf.getBean("frozen");
+		assertThat(advised.isFrozen()).as("The proxy should be frozen").isTrue();
 	}
 
 	@Test
-	public void testDetectsInterfaces() throws Exception {
+	void detectsInterfaces() {
 		ProxyFactoryBean fb = new ProxyFactoryBean();
 		fb.setTarget(new TestBean());
 		fb.addAdvice(new DebugInterceptor());
 		fb.setBeanFactory(new DefaultListableBeanFactory());
+
 		ITestBean proxy = (ITestBean) fb.getObject();
-		assertTrue(AopUtils.isJdkDynamicProxy(proxy));
+		assertThat(AopUtils.isJdkDynamicProxy(proxy)).isTrue();
+	}
+
+	@Test
+	void withInterceptorNames() {
+		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
+		bf.registerSingleton("debug", new DebugInterceptor());
+
+		ProxyFactoryBean fb = new ProxyFactoryBean();
+		fb.setTarget(new TestBean());
+		fb.setInterceptorNames("debug");
+		fb.setBeanFactory(bf);
+
+		Advised proxy = (Advised) fb.getObject();
+		assertThat(proxy.getAdvisorCount()).isEqualTo(1);
+	}
+
+	@Test
+	void withLateInterceptorNames() {
+		DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
+		bf.registerSingleton("debug", new DebugInterceptor());
+
+		ProxyFactoryBean fb = new ProxyFactoryBean();
+		fb.setTarget(new TestBean());
+		fb.setBeanFactory(bf);
+		fb.getObject();
+
+		fb.setInterceptorNames("debug");
+		Advised proxy = (Advised) fb.getObject();
+		assertThat(proxy.getAdvisorCount()).isEqualTo(1);
 	}
 
 
@@ -714,24 +674,21 @@ public class ProxyFactoryBeanTests {
 	@SuppressWarnings("serial")
 	public static class PointcutForVoid extends DefaultPointcutAdvisor {
 
-		public static List<String> methodNames = new LinkedList<>();
+		public static List<String> methodNames = new ArrayList<>();
 
 		public static void reset() {
 			methodNames.clear();
 		}
 
 		public PointcutForVoid() {
-			setAdvice(new MethodInterceptor() {
-				@Override
-				public Object invoke(MethodInvocation invocation) throws Throwable {
-					methodNames.add(invocation.getMethod().getName());
-					return invocation.proceed();
-				}
+			setAdvice((MethodInterceptor) invocation -> {
+				methodNames.add(invocation.getMethod().getName());
+				return invocation.proceed();
 			});
 			setPointcut(new DynamicMethodMatcherPointcut() {
 				@Override
-				public boolean matches(Method m, Class<?> targetClass, Object... args) {
-					return m.getReturnType() == Void.TYPE;
+				public boolean matches(Method m, @Nullable Class<?> targetClass, Object... args) {
+					return m.getReturnType() == void.class;
 				}
 			});
 		}
@@ -746,6 +703,7 @@ public class ProxyFactoryBeanTests {
 			this.tb = tb;
 		}
 	}
+
 
 	/**
 	 * Aspect interface
@@ -771,7 +729,7 @@ public class ProxyFactoryBeanTests {
 		@Override
 		public Object invoke(MethodInvocation mi) throws Throwable {
 			if (mi.getMethod().getDeclaringClass().equals(AddedGlobalInterface.class)) {
-				return new Integer(-1);
+				return -1;
 			}
 			return mi.proceed();
 		}

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.cache;
@@ -20,16 +9,20 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.ExpectedException;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
+import org.springframework.beans.testfixture.beans.TestBean;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
-import org.springframework.cache.annotation.CachingConfigurerSupport;
+import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.concurrent.ConcurrentMapCache;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
@@ -40,10 +33,11 @@ import org.springframework.cache.support.SimpleCacheManager;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.tests.sample.beans.TestBean;
 
-import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * Tests to reproduce raised caching issues.
@@ -51,14 +45,12 @@ import static org.mockito.Mockito.*;
  * @author Phillip Webb
  * @author Juergen Hoeller
  * @author Stephane Nicoll
+ * @author Sam Brannen
  */
-public class CacheReproTests {
-
-	@Rule
-	public final ExpectedException thrown = ExpectedException.none();
+class CacheReproTests {
 
 	@Test
-	public void spr11124() throws Exception {
+	void spr11124MultipleAnnotations() {
 		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Spr11124Config.class);
 		Spr11124Service bean = context.getBean(Spr11124Service.class);
 		bean.single(2);
@@ -69,16 +61,16 @@ public class CacheReproTests {
 	}
 
 	@Test
-	public void spr11249() throws Exception {
+	void spr11249PrimitiveVarargs() {
 		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Spr11249Config.class);
 		Spr11249Service bean = context.getBean(Spr11249Service.class);
 		Object result = bean.doSomething("op", 2, 3);
-		assertSame(result, bean.doSomething("op", 2, 3));
+		assertThat(bean.doSomething("op", 2, 3)).isSameAs(result);
 		context.close();
 	}
 
 	@Test
-	public void spr11592GetSimple() {
+	void spr11592GetSimple() {
 		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Spr11592Config.class);
 		Spr11592Service bean = context.getBean(Spr11592Service.class);
 		Cache cache = context.getBean("cache", Cache.class);
@@ -88,14 +80,14 @@ public class CacheReproTests {
 		verify(cache, times(1)).get(key);  // first call: cache miss
 
 		Object cachedResult = bean.getSimple("1");
-		assertSame(result, cachedResult);
+		assertThat(cachedResult).isSameAs(result);
 		verify(cache, times(2)).get(key);  // second call: cache hit
 
 		context.close();
 	}
 
 	@Test
-	public void spr11592GetNeverCache() {
+	void spr11592GetNeverCache() {
 		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Spr11592Config.class);
 		Spr11592Service bean = context.getBean(Spr11592Service.class);
 		Cache cache = context.getBean("cache", Cache.class);
@@ -105,48 +97,288 @@ public class CacheReproTests {
 		verify(cache, times(0)).get(key);  // no cache hit at all, caching disabled
 
 		Object cachedResult = bean.getNeverCache("1");
-		assertNotSame(result, cachedResult);
+		assertThat(cachedResult).isNotSameAs(result);
 		verify(cache, times(0)).get(key);  // caching disabled
 
 		context.close();
 	}
 
 	@Test
-	public void spr13081ConfigNoCacheNameIsRequired() {
+	void spr13081ConfigNoCacheNameIsRequired() {
 		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Spr13081Config.class);
 		MyCacheResolver cacheResolver = context.getBean(MyCacheResolver.class);
 		Spr13081Service bean = context.getBean(Spr13081Service.class);
 
-		assertNull(cacheResolver.getCache("foo").get("foo"));
+		assertThat(cacheResolver.getCache("foo").get("foo")).isNull();
 		Object result = bean.getSimple("foo");  // cache name = id
-		assertEquals(result, cacheResolver.getCache("foo").get("foo").get());
+		assertThat(cacheResolver.getCache("foo").get("foo").get()).isEqualTo(result);
+
+		context.close();
 	}
 
 	@Test
-	public void spr13081ConfigFailIfCacheResolverReturnsNullCacheName() {
+	void spr13081ConfigFailIfCacheResolverReturnsNullCacheName() {
 		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Spr13081Config.class);
 		Spr13081Service bean = context.getBean(Spr13081Service.class);
 
-		this.thrown.expect(IllegalStateException.class);
-		this.thrown.expectMessage(MyCacheResolver.class.getName());
-		bean.getSimple(null);
+		assertThatIllegalStateException().isThrownBy(() -> bean.getSimple(null))
+				.withMessageContaining(MyCacheResolver.class.getName());
+		context.close();
 	}
 
 	@Test
-	public void spr14230AdaptsToOptional() {
+	void spr14230AdaptsToOptional() {
 		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Spr14230Config.class);
 		Spr14230Service bean = context.getBean(Spr14230Service.class);
 		Cache cache = context.getBean(CacheManager.class).getCache("itemCache");
 
 		TestBean tb = new TestBean("tb1");
 		bean.insertItem(tb);
-		assertSame(tb, bean.findById("tb1").get());
-		assertSame(tb, cache.get("tb1").get());
+		assertThat(bean.findById("tb1")).containsSame(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb);
 
 		cache.clear();
 		TestBean tb2 = bean.findById("tb1").get();
-		assertNotSame(tb, tb2);
-		assertSame(tb2, cache.get("tb1").get());
+		assertThat(tb2).isNotSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb2);
+
+		context.close();
+	}
+
+	@Test
+	void spr14853AdaptsToOptionalWithSync() {
+		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Spr14853Config.class);
+		Spr14853Service bean = context.getBean(Spr14853Service.class);
+		Cache cache = context.getBean(CacheManager.class).getCache("itemCache");
+
+		TestBean tb = new TestBean("tb1");
+		bean.insertItem(tb);
+		assertThat(bean.findById("tb1").get()).isSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb);
+
+		cache.clear();
+		TestBean tb2 = bean.findById("tb1").get();
+		assertThat(tb2).isNotSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb2);
+
+		context.close();
+	}
+
+	@Test
+	void spr14235AdaptsToCompletableFuture() {
+		AnnotationConfigApplicationContext context =
+				new AnnotationConfigApplicationContext(Spr14235Config.class, Spr14235FutureService.class);
+		Spr14235FutureService bean = context.getBean(Spr14235FutureService.class);
+		Cache cache = context.getBean(CacheManager.class).getCache("itemCache");
+
+		TestBean tb = bean.findById("tb1").join();
+		assertThat(tb).isNotNull();
+		assertThat(bean.findById("tb1").join()).isSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb);
+
+		bean.clear().join();
+		TestBean tb2 = bean.findById("tb1").join();
+		assertThat(tb2).isNotNull();
+		assertThat(tb2).isNotSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb2);
+
+		bean.clear().join();
+		bean.insertItem(tb).join();
+		assertThat(bean.findById("tb1").join()).isSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb);
+
+		tb = bean.findById("tb2").join();
+		assertThat(tb).isNotNull();
+		assertThat(bean.findById("tb2").join()).isNotSameAs(tb);
+		assertThat(cache.get("tb2")).isNull();
+
+		assertThat(bean.findByIdEmpty("").join()).isNull();
+		assertThat(cache.get("").get()).isNull();
+		assertThat(bean.findByIdEmpty("").join()).isNull();
+
+		context.close();
+	}
+
+	@Test
+	void spr14235AdaptsToCompletableFutureWithSync() throws Exception {
+		AnnotationConfigApplicationContext context =
+				new AnnotationConfigApplicationContext(Spr14235Config.class, Spr14235FutureServiceSync.class);
+		Spr14235FutureServiceSync bean = context.getBean(Spr14235FutureServiceSync.class);
+		Cache cache = context.getBean(CacheManager.class).getCache("itemCache");
+
+		TestBean tb = bean.findById("tb1").get();
+		assertThat(bean.findById("tb1").get()).isSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb);
+
+		cache.clear();
+		TestBean tb2 = bean.findById("tb1").get();
+		assertThat(tb2).isNotSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb2);
+
+		cache.clear();
+		bean.insertItem(tb);
+		assertThat(bean.findById("tb1").get()).isSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb);
+
+		assertThat(bean.findById("").join()).isNull();
+		assertThat(cache.get("").get()).isNull();
+		assertThat(bean.findById("").join()).isNull();
+
+		context.close();
+	}
+
+	@Test
+	void spr14235AdaptsToReactorMono() {
+		AnnotationConfigApplicationContext context =
+				new AnnotationConfigApplicationContext(Spr14235Config.class, Spr14235MonoService.class);
+		Spr14235MonoService bean = context.getBean(Spr14235MonoService.class);
+		Cache cache = context.getBean(CacheManager.class).getCache("itemCache");
+
+		TestBean tb = bean.findById("tb1").block();
+		assertThat(tb).isNotNull();
+		assertThat(bean.findById("tb1").block()).isSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb);
+
+		bean.clear().block();
+		TestBean tb2 = bean.findById("tb1").block();
+		assertThat(tb2).isNotNull();
+		assertThat(tb2).isNotSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb2);
+
+		bean.clear().block();
+		bean.insertItem(tb).block();
+		assertThat(bean.findById("tb1").block()).isSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb);
+
+		tb = bean.findById("tb2").block();
+		assertThat(tb).isNotNull();
+		assertThat(bean.findById("tb2").block()).isNotSameAs(tb);
+		assertThat(cache.get("tb2")).isNull();
+
+		assertThat(bean.findByIdEmpty("").block()).isNull();
+		assertThat(cache.get("").get()).isNull();
+		assertThat(bean.findByIdEmpty("").block()).isNull();
+
+		context.close();
+	}
+
+	@Test
+	void spr14235AdaptsToReactorMonoWithSync() {
+		AnnotationConfigApplicationContext context =
+				new AnnotationConfigApplicationContext(Spr14235Config.class, Spr14235MonoServiceSync.class);
+		Spr14235MonoServiceSync bean = context.getBean(Spr14235MonoServiceSync.class);
+		Cache cache = context.getBean(CacheManager.class).getCache("itemCache");
+
+		TestBean tb = bean.findById("tb1").block();
+		assertThat(bean.findById("tb1").block()).isSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb);
+
+		cache.clear();
+		TestBean tb2 = bean.findById("tb1").block();
+		assertThat(tb2).isNotSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb2);
+
+		cache.clear();
+		bean.insertItem(tb);
+		assertThat(bean.findById("tb1").block()).isSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb);
+
+		assertThat(bean.findById("").block()).isNull();
+		assertThat(cache.get("").get()).isNull();
+		assertThat(bean.findById("").block()).isNull();
+
+		context.close();
+	}
+
+	@Test
+	void spr14235AdaptsToReactorFlux() {
+		AnnotationConfigApplicationContext context =
+				new AnnotationConfigApplicationContext(Spr14235Config.class, Spr14235FluxService.class);
+		Spr14235FluxService bean = context.getBean(Spr14235FluxService.class);
+		Cache cache = context.getBean(CacheManager.class).getCache("itemCache");
+
+		List<TestBean> tb = bean.findById("tb1").collectList().block();
+		assertThat(tb).isNotEmpty();
+		assertThat(bean.findById("tb1").collectList().block()).isEqualTo(tb);
+		assertThat(cache.get("tb1").get()).isEqualTo(tb);
+
+		assertThat(bean.clear().collectList().block()).containsExactly(1, 2, 3);
+		List<TestBean> tb2 = bean.findById("tb1").collectList().block();
+		assertThat(tb2).isNotEmpty();
+		assertThat(tb2).isNotEqualTo(tb);
+		assertThat(cache.get("tb1").get()).isEqualTo(tb2);
+
+		bean.clear().blockLast();
+		bean.insertItem("tb1", tb).blockLast();
+		assertThat(bean.findById("tb1").collectList().block()).isEqualTo(tb);
+		assertThat(cache.get("tb1").get()).isEqualTo(tb);
+
+		tb = bean.findById("tb2").collectList().block();
+		assertThat(tb).isNotEmpty();
+		assertThat(bean.findById("tb2").collectList().block()).isNotEqualTo(tb);
+		assertThat(cache.get("tb2")).isNull();
+
+		assertThat(bean.findByIdEmpty("").collectList().block()).isEmpty();
+		assertThat(cache.get("").get()).isEqualTo(Collections.emptyList());
+		assertThat(bean.findByIdEmpty("").collectList().block()).isEmpty();
+
+		context.close();
+	}
+
+	@Test
+	void spr14235AdaptsToReactorFluxWithSync() {
+		AnnotationConfigApplicationContext context =
+				new AnnotationConfigApplicationContext(Spr14235Config.class, Spr14235FluxServiceSync.class);
+		Spr14235FluxServiceSync bean = context.getBean(Spr14235FluxServiceSync.class);
+		Cache cache = context.getBean(CacheManager.class).getCache("itemCache");
+
+		List<TestBean> tb = bean.findById("tb1").collectList().block();
+		assertThat(bean.findById("tb1").collectList().block()).isEqualTo(tb);
+		assertThat(cache.get("tb1").get()).isEqualTo(tb);
+
+		cache.clear();
+		List<TestBean> tb2 = bean.findById("tb1").collectList().block();
+		assertThat(tb2).isNotEqualTo(tb);
+		assertThat(cache.get("tb1").get()).isEqualTo(tb2);
+
+		cache.clear();
+		bean.insertItem("tb1", tb);
+		assertThat(bean.findById("tb1").collectList().block()).isEqualTo(tb);
+		assertThat(cache.get("tb1").get()).isEqualTo(tb);
+
+		assertThat(bean.findById("").collectList().block()).isEmpty();
+		assertThat(cache.get("").get()).isEqualTo(Collections.emptyList());
+		assertThat(bean.findById("").collectList().block()).isEmpty();
+
+		context.close();
+	}
+
+	@Test
+	void spr15271FindsOnInterfaceWithInterfaceProxy() {
+		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Spr15271ConfigA.class);
+		Spr15271Interface bean = context.getBean(Spr15271Interface.class);
+		Cache cache = context.getBean(CacheManager.class).getCache("itemCache");
+
+		TestBean tb = new TestBean("tb1");
+		bean.insertItem(tb);
+		assertThat(bean.findById("tb1").get()).isSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb);
+
+		context.close();
+	}
+
+	@Test
+	void spr15271FindsOnInterfaceWithCglibProxy() {
+		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Spr15271ConfigB.class);
+		Spr15271Interface bean = context.getBean(Spr15271Interface.class);
+		Cache cache = context.getBean(CacheManager.class).getCache("itemCache");
+
+		TestBean tb = new TestBean("tb1");
+		bean.insertItem(tb);
+		assertThat(bean.findById("tb1").get()).isSameAs(tb);
+		assertThat(cache.get("tb1").get()).isSameAs(tb);
+
+		context.close();
 	}
 
 
@@ -182,7 +414,7 @@ public class CacheReproTests {
 		@Cacheable("smallCache")
 		public List<String> single(int id) {
 			if (this.multipleCount > 0) {
-				fail("Called too many times");
+				throw new AssertionError("Called too many times");
 			}
 			this.multipleCount++;
 			return Collections.emptyList();
@@ -194,7 +426,7 @@ public class CacheReproTests {
 				@Cacheable(cacheNames = "smallCache", unless = "#result.size() > 3")})
 		public List<String> multiple(int id) {
 			if (this.multipleCount > 0) {
-				fail("Called too many times");
+				throw new AssertionError("Called too many times");
 			}
 			this.multipleCount++;
 			return Collections.emptyList();
@@ -267,7 +499,7 @@ public class CacheReproTests {
 
 	@Configuration
 	@EnableCaching
-	public static class Spr13081Config extends CachingConfigurerSupport {
+	public static class Spr13081Config implements CachingConfigurer {
 
 		@Bean
 		@Override
@@ -289,7 +521,7 @@ public class CacheReproTests {
 		}
 
 		@Override
-		protected Collection<String> getCacheNames(CacheOperationInvocationContext<?> context) {
+		protected @Nullable Collection<String> getCacheNames(CacheOperationInvocationContext<?> context) {
 			String cacheName = (String) context.getArgs()[0];
 			if (cacheName != null) {
 				return Collections.singleton(cacheName);
@@ -338,6 +570,254 @@ public class CacheReproTests {
 		@Bean
 		public Spr14230Service service() {
 			return new Spr14230Service();
+		}
+	}
+
+
+	public static class Spr14235FutureService {
+
+		private boolean emptyCalled;
+
+		@Cacheable(value = "itemCache", unless = "#result.name == 'tb2'")
+		public CompletableFuture<TestBean> findById(String id) {
+			return CompletableFuture.completedFuture(new TestBean(id));
+		}
+
+		@Cacheable(value = "itemCache")
+		public CompletableFuture<TestBean> findByIdEmpty(String id) {
+			assertThat(emptyCalled).isFalse();
+			emptyCalled = true;
+			return CompletableFuture.completedFuture(null);
+		}
+
+		@CachePut(cacheNames = "itemCache", key = "#item.name")
+		public CompletableFuture<TestBean> insertItem(TestBean item) {
+			return CompletableFuture.completedFuture(item);
+		}
+
+		@CacheEvict(cacheNames = "itemCache", allEntries = true, condition = "#result > 0")
+		public CompletableFuture<Integer> clear() {
+			return CompletableFuture.completedFuture(1);
+		}
+	}
+
+
+	public static class Spr14235FutureServiceSync {
+
+		private boolean emptyCalled;
+
+		@Cacheable(value = "itemCache", sync = true)
+		public CompletableFuture<TestBean> findById(String id) {
+			if (id.isEmpty()) {
+				assertThat(emptyCalled).isFalse();
+				emptyCalled = true;
+				return CompletableFuture.completedFuture(null);
+			}
+			return CompletableFuture.completedFuture(new TestBean(id));
+		}
+
+		@CachePut(cacheNames = "itemCache", key = "#item.name")
+		public TestBean insertItem(TestBean item) {
+			return item;
+		}
+	}
+
+
+	public static class Spr14235MonoService {
+
+		private boolean emptyCalled;
+
+		@Cacheable(value = "itemCache", unless = "#result.name == 'tb2'")
+		public Mono<TestBean> findById(String id) {
+			return Mono.just(new TestBean(id));
+		}
+
+		@Cacheable(value = "itemCache")
+		public Mono<TestBean> findByIdEmpty(String id) {
+			assertThat(emptyCalled).isFalse();
+			emptyCalled = true;
+			return Mono.empty();
+		}
+
+		@CachePut(cacheNames = "itemCache", key = "#item.name")
+		public Mono<TestBean> insertItem(TestBean item) {
+			return Mono.just(item);
+		}
+
+		@CacheEvict(cacheNames = "itemCache", allEntries = true, condition = "#result > 0")
+		public Mono<Integer> clear() {
+			return Mono.just(1);
+		}
+	}
+
+
+	public static class Spr14235MonoServiceSync {
+
+		private boolean emptyCalled;
+
+		@Cacheable(value = "itemCache", sync = true)
+		public Mono<TestBean> findById(String id) {
+			if (id.isEmpty()) {
+				assertThat(emptyCalled).isFalse();
+				emptyCalled = true;
+				return Mono.empty();
+			}
+			return Mono.just(new TestBean(id));
+		}
+
+		@CachePut(cacheNames = "itemCache", key = "#item.name")
+		public TestBean insertItem(TestBean item) {
+			return item;
+		}
+	}
+
+
+	public static class Spr14235FluxService {
+
+		private int counter = 0;
+
+		private boolean emptyCalled;
+
+		@Cacheable(value = "itemCache", unless = "#result[0].name == 'tb2'")
+		public Flux<TestBean> findById(String id) {
+			return Flux.just(new TestBean(id), new TestBean(id + (counter++)));
+		}
+
+		@Cacheable(value = "itemCache")
+		public Flux<TestBean> findByIdEmpty(String id) {
+			assertThat(emptyCalled).isFalse();
+			emptyCalled = true;
+			return Flux.empty();
+		}
+
+		@CachePut(cacheNames = "itemCache", key = "#id")
+		public Flux<TestBean> insertItem(String id, List<TestBean> item) {
+			return Flux.fromIterable(item);
+		}
+
+		@CacheEvict(cacheNames = "itemCache", allEntries = true, condition = "#result == {1, 2, 3}")
+		public Flux<Integer> clear() {
+			return Flux.just(1, 2, 3);
+		}
+	}
+
+
+	public static class Spr14235FluxServiceSync {
+
+		private int counter = 0;
+
+		private boolean emptyCalled;
+
+		@Cacheable(value = "itemCache", sync = true)
+		public Flux<TestBean> findById(String id) {
+			if (id.isEmpty()) {
+				assertThat(emptyCalled).isFalse();
+				emptyCalled = true;
+				return Flux.empty();
+			}
+			return Flux.just(new TestBean(id), new TestBean(id + (counter++)));
+		}
+
+		@CachePut(cacheNames = "itemCache", key = "#id")
+		public List<TestBean> insertItem(String id, List<TestBean> item) {
+			return item;
+		}
+	}
+
+
+	@Configuration
+	@EnableCaching
+	public static class Spr14235Config {
+
+		@Bean
+		public CacheManager cacheManager() {
+			return new ConcurrentMapCacheManager();
+		}
+	}
+
+
+	public static class Spr14853Service {
+
+		@Cacheable(value = "itemCache", sync = true)
+		public Optional<TestBean> findById(String id) {
+			return Optional.of(new TestBean(id));
+		}
+
+		@CachePut(cacheNames = "itemCache", key = "#item.name")
+		public TestBean insertItem(TestBean item) {
+			return item;
+		}
+	}
+
+
+	@Configuration
+	@EnableCaching
+	public static class Spr14853Config {
+
+		@Bean
+		public CacheManager cacheManager() {
+			return new ConcurrentMapCacheManager();
+		}
+
+		@Bean
+		public Spr14853Service service() {
+			return new Spr14853Service();
+		}
+	}
+
+
+	public interface Spr15271Interface {
+
+		@Cacheable(value = "itemCache", sync = true)
+		Optional<TestBean> findById(String id);
+
+		@CachePut(cacheNames = "itemCache", key = "#item.name")
+		TestBean insertItem(TestBean item);
+	}
+
+
+	public static class Spr15271Service implements Spr15271Interface {
+
+		@Override
+		public Optional<TestBean> findById(String id) {
+			return Optional.of(new TestBean(id));
+		}
+
+		@Override
+		public TestBean insertItem(TestBean item) {
+			return item;
+		}
+	}
+
+
+	@Configuration
+	@EnableCaching
+	public static class Spr15271ConfigA {
+
+		@Bean
+		public CacheManager cacheManager() {
+			return new ConcurrentMapCacheManager();
+		}
+
+		@Bean
+		public Spr15271Interface service() {
+			return new Spr15271Service();
+		}
+	}
+
+
+	@Configuration
+	@EnableCaching(proxyTargetClass = true)
+	public static class Spr15271ConfigB {
+
+		@Bean
+		public CacheManager cacheManager() {
+			return new ConcurrentMapCacheManager();
+		}
+
+		@Bean
+		public Spr15271Interface service() {
+			return new Spr15271Service();
 		}
 	}
 

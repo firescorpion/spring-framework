@@ -1,24 +1,15 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet;
 
 import java.util.Map;
 
-import org.springframework.http.HttpStatus;
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.http.HttpStatusCode;
 import org.springframework.ui.ModelMap;
 import org.springframework.util.CollectionUtils;
 
@@ -45,16 +36,16 @@ import org.springframework.util.CollectionUtils;
  */
 public class ModelAndView {
 
-	/** View instance or view name String */
-	private Object view;
+	/** View instance or view name String. */
+	private @Nullable Object view;
 
-	/** Model Map */
-	private ModelMap model;
+	/** Model Map. */
+	private @Nullable ModelMap model;
 
-	/** Optional HTTP status for the response */
-	private HttpStatus status;
+	/** Optional HTTP status for the response. */
+	private @Nullable HttpStatusCode status;
 
-	/** Indicates whether or not this instance has been cleared with a call to {@link #clear()} */
+	/** Indicates whether this instance has been cleared with a call to {@link #clear()}. */
 	private boolean cleared = false;
 
 
@@ -81,7 +72,7 @@ public class ModelAndView {
 	/**
 	 * Convenient constructor when there is no model data to expose.
 	 * Can also be used in conjunction with {@code addObject}.
-	 * @param view View object to render
+	 * @param view the View object to render
 	 * @see #addObject
 	 */
 	public ModelAndView(View view) {
@@ -89,14 +80,14 @@ public class ModelAndView {
 	}
 
 	/**
-	 * Creates new ModelAndView given a view name and a model.
+	 * Create a new ModelAndView given a view name and a model.
 	 * @param viewName name of the View to render, to be resolved
 	 * by the DispatcherServlet's ViewResolver
-	 * @param model Map of model names (Strings) to model objects
+	 * @param model a Map of model names (Strings) to model objects
 	 * (Objects). Model entries may not be {@code null}, but the
 	 * model Map may be {@code null} if there is no model data.
 	 */
-	public ModelAndView(String viewName, Map<String, ?> model) {
+	public ModelAndView(String viewName, @Nullable Map<String, ?> model) {
 		this.view = viewName;
 		if (model != null) {
 			getModelMap().addAllAttributes(model);
@@ -104,16 +95,16 @@ public class ModelAndView {
 	}
 
 	/**
-	 * Creates new ModelAndView given a View object and a model.
-	 * <emphasis>Note: the supplied model data is copied into the internal
+	 * Create a new ModelAndView given a View object and a model.
+	 * <em>Note: the supplied model data is copied into the internal
 	 * storage of this class. You should not consider to modify the supplied
-	 * Map after supplying it to this class</emphasis>
-	 * @param view View object to render
-	 * @param model Map of model names (Strings) to model objects
+	 * Map after supplying it to this class</em>
+	 * @param view the View object to render
+	 * @param model a Map of model names (Strings) to model objects
 	 * (Objects). Model entries may not be {@code null}, but the
 	 * model Map may be {@code null} if there is no model data.
 	 */
-	public ModelAndView(View view, Map<String, ?> model) {
+	public ModelAndView(View view, @Nullable Map<String, ?> model) {
 		this.view = view;
 		if (model != null) {
 			getModelMap().addAllAttributes(model);
@@ -121,16 +112,30 @@ public class ModelAndView {
 	}
 
 	/**
-	 * Creates new ModelAndView given a view name, model, and status.
+	 * Create a new ModelAndView given a view name and HTTP status.
 	 * @param viewName name of the View to render, to be resolved
 	 * by the DispatcherServlet's ViewResolver
-	 * @param model Map of model names (Strings) to model objects
+	 * @param status an HTTP status code to use for the response
+	 * (to be set just prior to View rendering)
+	 * @since 4.3.8
+	 */
+	public ModelAndView(String viewName, HttpStatusCode status) {
+		this.view = viewName;
+		this.status = status;
+	}
+
+	/**
+	 * Create a new ModelAndView given a view name, model, and HTTP status.
+	 * @param viewName name of the View to render, to be resolved
+	 * by the DispatcherServlet's ViewResolver
+	 * @param model a Map of model names (Strings) to model objects
 	 * (Objects). Model entries may not be {@code null}, but the
 	 * model Map may be {@code null} if there is no model data.
-	 * @param status an alternative status code to use for the response.
+	 * @param status an HTTP status code to use for the response
+	 * (to be set just prior to View rendering)
 	 * @since 4.3
 	 */
-	public ModelAndView(String viewName, Map<String, ?> model, HttpStatus status) {
+	public ModelAndView(@Nullable String viewName, @Nullable Map<String, ?> model, @Nullable HttpStatusCode status) {
 		this.view = viewName;
 		if (model != null) {
 			getModelMap().addAllAttributes(model);
@@ -152,7 +157,7 @@ public class ModelAndView {
 
 	/**
 	 * Convenient constructor to take a single model object.
-	 * @param view View object to render
+	 * @param view the View object to render
 	 * @param modelName name of the single entry in the model
 	 * @param modelObject the single model object
 	 */
@@ -167,7 +172,7 @@ public class ModelAndView {
 	 * DispatcherServlet via a ViewResolver. Will override any
 	 * pre-existing view name or View.
 	 */
-	public void setViewName(String viewName) {
+	public void setViewName(@Nullable String viewName) {
 		this.view = viewName;
 	}
 
@@ -175,15 +180,15 @@ public class ModelAndView {
 	 * Return the view name to be resolved by the DispatcherServlet
 	 * via a ViewResolver, or {@code null} if we are using a View object.
 	 */
-	public String getViewName() {
-		return (this.view instanceof String ? (String) this.view : null);
+	public @Nullable String getViewName() {
+		return (this.view instanceof String name ? name : null);
 	}
 
 	/**
 	 * Set a View object for this ModelAndView. Will override any
 	 * pre-existing view name or View.
 	 */
-	public void setView(View view) {
+	public void setView(@Nullable View view) {
 		this.view = view;
 	}
 
@@ -191,12 +196,12 @@ public class ModelAndView {
 	 * Return the View object, or {@code null} if we are using a view name
 	 * to be resolved by the DispatcherServlet via a ViewResolver.
 	 */
-	public View getView() {
-		return (this.view instanceof View ? (View) this.view : null);
+	public @Nullable View getView() {
+		return (this.view instanceof View v ? v : null);
 	}
 
 	/**
-	 * Indicate whether or not this {@code ModelAndView} has a view, either
+	 * Indicate whether this {@code ModelAndView} has a view, either
 	 * as a view name or as a direct {@link View} instance.
 	 */
 	public boolean hasView() {
@@ -216,7 +221,7 @@ public class ModelAndView {
 	 * Return the model map. May return {@code null}.
 	 * Called by DispatcherServlet for evaluation of the model.
 	 */
-	protected Map<String, Object> getModelInternal() {
+	protected @Nullable Map<String, Object> getModelInternal() {
 		return this.model;
 	}
 
@@ -240,9 +245,10 @@ public class ModelAndView {
 
 	/**
 	 * Set the HTTP status to use for the response.
+	 * <p>The response status is set just prior to View rendering.
 	 * @since 4.3
 	 */
-	public void setStatus(HttpStatus status) {
+	public void setStatus(@Nullable HttpStatusCode status) {
 		this.status = status;
 	}
 
@@ -250,19 +256,19 @@ public class ModelAndView {
 	 * Return the configured HTTP status for the response, if any.
 	 * @since 4.3
 	 */
-	public HttpStatus getStatus() {
+	public @Nullable HttpStatusCode getStatus() {
 		return this.status;
 	}
 
 
 	/**
 	 * Add an attribute to the model.
-	 * @param attributeName name of the object to add to the model
-	 * @param attributeValue object to add to the model (never {@code null})
+	 * @param attributeName name of the object to add to the model (never {@code null})
+	 * @param attributeValue object to add to the model (can be {@code null})
 	 * @see ModelMap#addAttribute(String, Object)
 	 * @see #getModelMap()
 	 */
-	public ModelAndView addObject(String attributeName, Object attributeValue) {
+	public ModelAndView addObject(String attributeName, @Nullable Object attributeValue) {
 		getModelMap().addAttribute(attributeName, attributeValue);
 		return this;
 	}
@@ -280,11 +286,11 @@ public class ModelAndView {
 
 	/**
 	 * Add all attributes contained in the provided Map to the model.
-	 * @param modelMap a Map of attributeName -> attributeValue pairs
+	 * @param modelMap a Map of attributeName &rarr; attributeValue pairs
 	 * @see ModelMap#addAllAttributes(Map)
 	 * @see #getModelMap()
 	 */
-	public ModelAndView addAllObjects(Map<String, ?> modelMap) {
+	public ModelAndView addAllObjects(@Nullable Map<String, ?> modelMap) {
 		getModelMap().addAllAttributes(modelMap);
 		return this;
 	}
@@ -329,15 +335,11 @@ public class ModelAndView {
 	 */
 	@Override
 	public String toString() {
-		StringBuilder sb = new StringBuilder("ModelAndView: ");
-		if (isReference()) {
-			sb.append("reference to view with name '").append(this.view).append("'");
-		}
-		else {
-			sb.append("materialized View is [").append(this.view).append(']');
-		}
-		sb.append("; model is ").append(this.model);
-		return sb.toString();
+		return "ModelAndView [view=" + formatView() + "; model=" + this.model + "]";
+	}
+
+	private String formatView() {
+		return isReference() ? "\"" + this.view + "\"" : "[" + this.view + "]";
 	}
 
 }

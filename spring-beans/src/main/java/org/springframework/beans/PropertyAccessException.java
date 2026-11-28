@@ -1,24 +1,13 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans;
 
 import java.beans.PropertyChangeEvent;
 
-import org.springframework.core.ErrorCoded;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Superclass for exceptions related to a property access,
@@ -28,9 +17,9 @@ import org.springframework.core.ErrorCoded;
  * @author Juergen Hoeller
  */
 @SuppressWarnings("serial")
-public abstract class PropertyAccessException extends BeansException implements ErrorCoded {
+public abstract class PropertyAccessException extends BeansException {
 
-	private transient PropertyChangeEvent propertyChangeEvent;
+	private final @Nullable PropertyChangeEvent propertyChangeEvent;
 
 
 	/**
@@ -39,7 +28,7 @@ public abstract class PropertyAccessException extends BeansException implements 
 	 * @param msg the detail message
 	 * @param cause the root cause
 	 */
-	public PropertyAccessException(PropertyChangeEvent propertyChangeEvent, String msg, Throwable cause) {
+	public PropertyAccessException(PropertyChangeEvent propertyChangeEvent, String msg, @Nullable Throwable cause) {
 		super(msg, cause);
 		this.propertyChangeEvent = propertyChangeEvent;
 	}
@@ -49,8 +38,9 @@ public abstract class PropertyAccessException extends BeansException implements 
 	 * @param msg the detail message
 	 * @param cause the root cause
 	 */
-	public PropertyAccessException(String msg, Throwable cause) {
+	public PropertyAccessException(String msg, @Nullable Throwable cause) {
 		super(msg, cause);
+		this.propertyChangeEvent = null;
 	}
 
 
@@ -59,22 +49,27 @@ public abstract class PropertyAccessException extends BeansException implements 
 	 * <p>May be {@code null}; only available if an actual bean property
 	 * was affected.
 	 */
-	public PropertyChangeEvent getPropertyChangeEvent() {
+	public @Nullable PropertyChangeEvent getPropertyChangeEvent() {
 		return this.propertyChangeEvent;
 	}
 
 	/**
 	 * Return the name of the affected property, if available.
 	 */
-	public String getPropertyName() {
+	public @Nullable String getPropertyName() {
 		return (this.propertyChangeEvent != null ? this.propertyChangeEvent.getPropertyName() : null);
 	}
 
 	/**
 	 * Return the affected value that was about to be set, if any.
 	 */
-	public Object getValue() {
+	public @Nullable Object getValue() {
 		return (this.propertyChangeEvent != null ? this.propertyChangeEvent.getNewValue() : null);
 	}
+
+	/**
+	 * Return a corresponding error code for this type of exception.
+	 */
+	public abstract String getErrorCode();
 
 }

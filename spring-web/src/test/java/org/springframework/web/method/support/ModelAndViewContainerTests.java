@@ -1,27 +1,16 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.method.support;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.ui.ModelMap;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Test fixture for {@link ModelAndViewContainer}.
@@ -29,60 +18,49 @@ import static org.junit.Assert.*;
  * @author Rossen Stoyanchev
  * @since 3.1
  */
-public class ModelAndViewContainerTests {
+class ModelAndViewContainerTests {
 
 	private ModelAndViewContainer mavContainer;
 
 
-	@Before
-	public void setup() {
+	@BeforeEach
+	void setup() {
 		this.mavContainer = new ModelAndViewContainer();
 	}
 
 
 	@Test
-	public void getModel() {
+	void getModel() {
 		this.mavContainer.addAttribute("name", "value");
-		assertEquals(1, this.mavContainer.getModel().size());
-		assertEquals("value", this.mavContainer.getModel().get("name"));
+		assertThat(this.mavContainer.getModel()).hasSize(1);
+		assertThat(this.mavContainer.getModel().get("name")).isEqualTo("value");
 	}
 
 	@Test
-	public void redirectScenarioWithRedirectModel() {
+	void redirectScenarioWithRedirectModel() {
 		this.mavContainer.addAttribute("name1", "value1");
 		this.mavContainer.setRedirectModel(new ModelMap("name2", "value2"));
 		this.mavContainer.setRedirectModelScenario(true);
 
-		assertEquals(1, this.mavContainer.getModel().size());
-		assertEquals("value2", this.mavContainer.getModel().get("name2"));
+		assertThat(this.mavContainer.getModel()).hasSize(1);
+		assertThat(this.mavContainer.getModel().get("name2")).isEqualTo("value2");
 	}
 
 	@Test
-	public void redirectScenarioWithoutRedirectModel() {
+	void ignoreDefaultModel() {
 		this.mavContainer.addAttribute("name", "value");
 		this.mavContainer.setRedirectModelScenario(true);
 
-		assertEquals(1, this.mavContainer.getModel().size());
-		assertEquals("value", this.mavContainer.getModel().get("name"));
-	}
-
-	@Test
-	public void ignoreDefaultModel() {
-		this.mavContainer.setIgnoreDefaultModelOnRedirect(true);
-		this.mavContainer.addAttribute("name", "value");
-		this.mavContainer.setRedirectModelScenario(true);
-
-		assertTrue(this.mavContainer.getModel().isEmpty());
+		assertThat(this.mavContainer.getModel()).isEmpty();
 	}
 
 	@Test  // SPR-14045
-	public void ignoreDefaultModelAndWithoutRedirectModel() {
-		this.mavContainer.setIgnoreDefaultModelOnRedirect(true);
+	void ignoreDefaultModelAndWithoutRedirectModel() {
 		this.mavContainer.setRedirectModelScenario(true);
 		this.mavContainer.addAttribute("name", "value");
 
-		assertEquals(1, this.mavContainer.getModel().size());
-		assertEquals("value", this.mavContainer.getModel().get("name"));
+		assertThat(this.mavContainer.getModel()).hasSize(1);
+		assertThat(this.mavContainer.getModel().get("name")).isEqualTo("value");
 	}
 
 

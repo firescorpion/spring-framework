@@ -1,281 +1,275 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.converter;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
-import javax.xml.transform.Source;
-import javax.xml.transform.stream.StreamSource;
+import java.util.Map;
 
-import org.apache.commons.fileupload.FileItem;
-import org.apache.commons.fileupload.FileItemFactory;
-import org.apache.commons.fileupload.FileUpload;
-import org.apache.commons.fileupload.RequestContext;
-import org.apache.commons.fileupload.disk.DiskFileItemFactory;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.Resource;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
+import org.springframework.core.ResolvableType;
 import org.springframework.http.MediaType;
-import org.springframework.http.MockHttpInputMessage;
-import org.springframework.http.MockHttpOutputMessage;
-import org.springframework.http.converter.support.AllEncompassingFormHttpMessageConverter;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.testfixture.http.MockHttpInputMessage;
+import org.springframework.web.testfixture.http.MockHttpOutputMessage;
 
-import static org.hamcrest.CoreMatchers.*;
-import static org.hamcrest.CoreMatchers.endsWith;
-import static org.hamcrest.CoreMatchers.startsWith;
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED;
+import static org.springframework.http.MediaType.MULTIPART_FORM_DATA;
+import static org.springframework.http.MediaType.MULTIPART_MIXED;
+import static org.springframework.http.MediaType.MULTIPART_RELATED;
 
 /**
+ * Tests for {@link FormHttpMessageConverter}.
+ *
  * @author Arjen Poutsma
  * @author Rossen Stoyanchev
+ * @author Sam Brannen
+ * @author Sebastien Deleuze
+ * @author Brian Clozel
  */
-public class FormHttpMessageConverterTests {
+class FormHttpMessageConverterTests {
 
-	private final FormHttpMessageConverter converter = new AllEncompassingFormHttpMessageConverter();
+	private static final ResolvableType LINKED_MULTI_VALUE_MAP =
+			ResolvableType.forClassWithGenerics(LinkedMultiValueMap.class, String.class, String.class);
 
+	private static final ResolvableType MULTI_VALUE_MAP =
+			ResolvableType.forClassWithGenerics(MultiValueMap.class, String.class, String.class);
+
+	private static final ResolvableType MAP =
+			ResolvableType.forClassWithGenerics(Map.class, String.class, String.class);
+
+	private final FormHttpMessageConverter converter = new FormHttpMessageConverter();
 
 	@Test
-	public void canRead() {
-		assertTrue(this.converter.canRead(MultiValueMap.class,
-				new MediaType("application", "x-www-form-urlencoded")));
-		assertFalse(this.converter.canRead(MultiValueMap.class,
-				new MediaType("multipart", "form-data")));
+	void cannotReadToMapsWhenMediaTypeMissing() {
+		assertCannotRead(MAP, null);
+		assertCannotRead(MULTI_VALUE_MAP, null);
+		assertCannotRead(LINKED_MULTI_VALUE_MAP, null);
+		// without generics
+		assertCannotRead(ResolvableType.forClass(Map.class), null);
+		assertCannotRead(ResolvableType.forClass(MultiValueMap.class), null);
+		assertCannotRead(ResolvableType.forClass(LinkedMultiValueMap.class), null);
 	}
 
 	@Test
-	public void canWrite() {
-		assertTrue(this.converter.canWrite(MultiValueMap.class,
-				new MediaType("application", "x-www-form-urlencoded")));
-		assertTrue(this.converter.canWrite(MultiValueMap.class,
-				new MediaType("multipart", "form-data")));
-		assertTrue(this.converter.canWrite(MultiValueMap.class,
-				new MediaType("multipart", "form-data", StandardCharsets.UTF_8)));
-		assertTrue(this.converter.canWrite(MultiValueMap.class, MediaType.ALL));
+	void canReadToMapTypes() {
+		assertCanRead(MAP, APPLICATION_FORM_URLENCODED);
+		assertCanRead(MULTI_VALUE_MAP, APPLICATION_FORM_URLENCODED);
+		assertCanRead(LINKED_MULTI_VALUE_MAP, APPLICATION_FORM_URLENCODED);
+		// without generics
+		assertCanRead(ResolvableType.forClass(Map.class), APPLICATION_FORM_URLENCODED);
+		assertCanRead(ResolvableType.forClass(MultiValueMap.class), APPLICATION_FORM_URLENCODED);
+		assertCanRead(ResolvableType.forClass(LinkedMultiValueMap.class), APPLICATION_FORM_URLENCODED);
 	}
 
 	@Test
-	public void readForm() throws Exception {
+	void cannotReadMultipart() {
+		// Without custom multipart types supported
+		assertCannotReadMultipart();
+
+		// Should still be the case with custom multipart types supported
+		assertCannotReadMultipart();
+	}
+
+	@Test
+	void canWrite() {
+		assertCanWrite(APPLICATION_FORM_URLENCODED);
+		assertCannotWrite(MediaType.ALL);
+	}
+
+
+	@Test
+	void canWriteMapTypes() {
+		assertCanWrite(MAP, APPLICATION_FORM_URLENCODED);
+		assertCanWrite(MULTI_VALUE_MAP, APPLICATION_FORM_URLENCODED);
+		assertCanWrite(LINKED_MULTI_VALUE_MAP, APPLICATION_FORM_URLENCODED);
+		// without generics
+		assertCanWrite(ResolvableType.forClass(Map.class), APPLICATION_FORM_URLENCODED);
+		assertCanWrite(ResolvableType.forClass(MultiValueMap.class), APPLICATION_FORM_URLENCODED);
+		assertCanWrite(ResolvableType.forClass(LinkedMultiValueMap.class), APPLICATION_FORM_URLENCODED);
+	}
+
+	@Test
+	void cannotWriteMultipart() {
+		assertCannotWrite(MULTIPART_FORM_DATA);
+		assertCannotWrite(MULTIPART_MIXED);
+		assertCannotWrite(MULTIPART_RELATED);
+		assertCannotWrite(new MediaType("multipart", "form-data", UTF_8));
+		assertCannotWrite(null);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void readFormAsMultiValueMap() throws Exception {
 		String body = "name+1=value+1&name+2=value+2%2B1&name+2=value+2%2B2&name+3";
 		MockHttpInputMessage inputMessage = new MockHttpInputMessage(body.getBytes(StandardCharsets.ISO_8859_1));
-		inputMessage.getHeaders().setContentType(new MediaType("application", "x-www-form-urlencoded", StandardCharsets.ISO_8859_1));
-		MultiValueMap<String, String> result = this.converter.read(null, inputMessage);
+		inputMessage.getHeaders().setContentType(
+				new MediaType("application", "x-www-form-urlencoded", StandardCharsets.ISO_8859_1));
+		Object result = this.converter.read(ResolvableType.forClass(MultiValueMap.class), inputMessage, null);
 
-		assertEquals("Invalid result", 3, result.size());
-		assertEquals("Invalid result", "value 1", result.getFirst("name 1"));
-		List<String> values = result.get("name 2");
-		assertEquals("Invalid result", 2, values.size());
-		assertEquals("Invalid result", "value 2+1", values.get(0));
-		assertEquals("Invalid result", "value 2+2", values.get(1));
-		assertNull("Invalid result", result.getFirst("name 3"));
+		assertThat(result).isInstanceOf(MultiValueMap.class);
+		MultiValueMap<String, String> form = (MultiValueMap<String, String>) result;
+		assertThat(form).as("Invalid result").hasSize(3);
+		assertThat(form.getFirst("name 1")).as("Invalid result").isEqualTo("value 1");
+		List<String> values = form.get("name 2");
+		assertThat(values).as("Invalid result").containsExactly("value 2+1", "value 2+2");
+		assertThat(form.getFirst("name 3")).as("Invalid result").isNull();
 	}
 
 	@Test
-	public void writeForm() throws IOException {
+	@SuppressWarnings("unchecked")
+	void readFormAsMap() throws Exception {
+		String body = "name+1=value+1&name+2=value+2&name+3";
+		MockHttpInputMessage inputMessage = new MockHttpInputMessage(body.getBytes(StandardCharsets.ISO_8859_1));
+		inputMessage.getHeaders().setContentType(
+				new MediaType("application", "x-www-form-urlencoded", StandardCharsets.ISO_8859_1));
+		Object result = this.converter.read(ResolvableType.forClass(Map.class), inputMessage, null);
+
+		assertThat(result).isInstanceOf(Map.class);
+		Map<String, String> form = (Map<String, String>) result;
+		assertThat(form).as("Invalid result").hasSize(3);
+		assertThat(form.get("name 1")).as("Invalid result").isEqualTo("value 1");
+		assertThat(form.get("name 2")).as("Invalid result").isEqualTo("value 2");
+		assertThat(form.get("name 3")).as("Invalid result").isNull();
+	}
+
+	@Test
+	void readInvalidFormWithValueThatWontUrlDecode() {
+		//java.net.URLDecoder doesn't like negative integer values after a % character
+		String body = "name+1=value+1&name+2=value+2%" + ((char)-1);
+		assertInvalidFormIsRejectedWithSpecificException(body);
+	}
+
+	@Test
+	void readInvalidFormWithNameThatWontUrlDecode() {
+		//java.net.URLDecoder doesn't like negative integer values after a % character
+		String body = "name+1=value+1&name+2%" + ((char)-1) + "=value+2";
+		assertInvalidFormIsRejectedWithSpecificException(body);
+	}
+
+	@Test
+	void readInvalidFormWithNameWithNoValueThatWontUrlDecode() {
+		//java.net.URLDecoder doesn't like negative integer values after a % character
+		String body = "name+1=value+1&name+2%" + ((char)-1);
+		assertInvalidFormIsRejectedWithSpecificException(body);
+	}
+
+	@Test
+	void writeFormFromMultiValueMap() throws IOException {
 		MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
 		body.set("name 1", "value 1");
 		body.add("name 2", "value 2+1");
 		body.add("name 2", "value 2+2");
 		body.add("name 3", null);
 		MockHttpOutputMessage outputMessage = new MockHttpOutputMessage();
-		this.converter.write(body, MediaType.APPLICATION_FORM_URLENCODED, outputMessage);
+		this.converter.write(body, APPLICATION_FORM_URLENCODED, outputMessage);
 
-		assertEquals("Invalid result", "name+1=value+1&name+2=value+2%2B1&name+2=value+2%2B2&name+3",
-				outputMessage.getBodyAsString(StandardCharsets.UTF_8));
-		assertEquals("Invalid content-type", new MediaType("application", "x-www-form-urlencoded"),
-				outputMessage.getHeaders().getContentType());
-		assertEquals("Invalid content-length", outputMessage.getBodyAsBytes().length,
-				outputMessage.getHeaders().getContentLength());
+		assertThat(outputMessage.getBodyAsString(UTF_8))
+				.as("Invalid result").isEqualTo("name+1=value+1&name+2=value+2%2B1&name+2=value+2%2B2&name+3");
+		assertThat(outputMessage.getHeaders().getContentType())
+				.as("Invalid content-type").isEqualTo(APPLICATION_FORM_URLENCODED);
+		assertThat(outputMessage.getHeaders().getContentLength())
+				.as("Invalid content-length").isEqualTo(outputMessage.getBodyAsBytes().length);
 	}
 
 	@Test
-	public void writeMultipart() throws Exception {
-		MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
-		parts.add("name 1", "value 1");
-		parts.add("name 2", "value 2+1");
-		parts.add("name 2", "value 2+2");
-		parts.add("name 3", null);
-
-		Resource logo = new ClassPathResource("/org/springframework/http/converter/logo.jpg");
-		parts.add("logo", logo);
-
-		// SPR-12108
-		Resource utf8 = new ClassPathResource("/org/springframework/http/converter/logo.jpg") {
-			@Override
-			public String getFilename() {
-				return "Hall\u00F6le.jpg";
-			}
-		};
-		parts.add("utf8", utf8);
-
-		Source xml = new StreamSource(new StringReader("<root><child/></root>"));
-		HttpHeaders entityHeaders = new HttpHeaders();
-		entityHeaders.setContentType(MediaType.TEXT_XML);
-		HttpEntity<Source> entity = new HttpEntity<>(xml, entityHeaders);
-		parts.add("xml", entity);
-
+	void writeFormFromMap() throws IOException {
+		Map<String, String> body = new HashMap<>();
+		body.put("name 1", "value 1");
+		body.put("name 2", "value 2");
 		MockHttpOutputMessage outputMessage = new MockHttpOutputMessage();
-		this.converter.setMultipartCharset(StandardCharsets.UTF_8);
-		this.converter.write(parts, new MediaType("multipart", "form-data", StandardCharsets.UTF_8), outputMessage);
+		this.converter.write(body, APPLICATION_FORM_URLENCODED, outputMessage);
 
-		final MediaType contentType = outputMessage.getHeaders().getContentType();
-		assertNotNull("No boundary found", contentType.getParameter("boundary"));
-
-		// see if Commons FileUpload can read what we wrote
-		FileItemFactory fileItemFactory = new DiskFileItemFactory();
-		FileUpload fileUpload = new FileUpload(fileItemFactory);
-		RequestContext requestContext = new MockHttpOutputMessageRequestContext(outputMessage);
-		List<FileItem> items = fileUpload.parseRequest(requestContext);
-		assertEquals(6, items.size());
-		FileItem item = items.get(0);
-		assertTrue(item.isFormField());
-		assertEquals("name 1", item.getFieldName());
-		assertEquals("value 1", item.getString());
-
-		item = items.get(1);
-		assertTrue(item.isFormField());
-		assertEquals("name 2", item.getFieldName());
-		assertEquals("value 2+1", item.getString());
-
-		item = items.get(2);
-		assertTrue(item.isFormField());
-		assertEquals("name 2", item.getFieldName());
-		assertEquals("value 2+2", item.getString());
-
-		item = items.get(3);
-		assertFalse(item.isFormField());
-		assertEquals("logo", item.getFieldName());
-		assertEquals("logo.jpg", item.getName());
-		assertEquals("image/jpeg", item.getContentType());
-		assertEquals(logo.getFile().length(), item.getSize());
-
-		item = items.get(4);
-		assertFalse(item.isFormField());
-		assertEquals("utf8", item.getFieldName());
-		assertEquals("Hall\u00F6le.jpg", item.getName());
-		assertEquals("image/jpeg", item.getContentType());
-		assertEquals(logo.getFile().length(), item.getSize());
-
-		item = items.get(5);
-		assertEquals("xml", item.getFieldName());
-		assertEquals("text/xml", item.getContentType());
-		verify(outputMessage.getBody(), never()).close();
+		assertThat(outputMessage.getBodyAsString(UTF_8))
+				.as("Invalid result").isEqualTo("name+2=value+2&name+1=value+1");
+		assertThat(outputMessage.getHeaders().getContentType())
+				.as("Invalid content-type").isEqualTo(APPLICATION_FORM_URLENCODED);
+		assertThat(outputMessage.getHeaders().getContentLength())
+				.as("Invalid content-length").isEqualTo(outputMessage.getBodyAsBytes().length);
 	}
-
-	// SPR-13309
 
 	@Test
-	public void writeMultipartOrder() throws Exception {
-		MyBean myBean = new MyBean();
-		myBean.setString("foo");
-
-		MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
-		parts.add("part1", myBean);
-
-		HttpHeaders entityHeaders = new HttpHeaders();
-		entityHeaders.setContentType(MediaType.TEXT_XML);
-		HttpEntity<MyBean> entity = new HttpEntity<>(myBean, entityHeaders);
-		parts.add("part2", entity);
-
+	void writeFormFromMultiValueMapWithNonStringValues() throws IOException {
+		MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+		body.add("string", "value 1");
+		body.add("int", 1);
+		body.add("long", 10L);
+		body.add("boolean", true);
+		body.add("null", null);
 		MockHttpOutputMessage outputMessage = new MockHttpOutputMessage();
-		this.converter.setMultipartCharset(StandardCharsets.UTF_8);
-		this.converter.write(parts, new MediaType("multipart", "form-data", StandardCharsets.UTF_8), outputMessage);
+		this.converter.write(body, APPLICATION_FORM_URLENCODED, outputMessage);
 
-		final MediaType contentType = outputMessage.getHeaders().getContentType();
-		assertNotNull("No boundary found", contentType.getParameter("boundary"));
-
-		// see if Commons FileUpload can read what we wrote
-		FileItemFactory fileItemFactory = new DiskFileItemFactory();
-		FileUpload fileUpload = new FileUpload(fileItemFactory);
-		RequestContext requestContext = new MockHttpOutputMessageRequestContext(outputMessage);
-		List<FileItem> items = fileUpload.parseRequest(requestContext);
-		assertEquals(2, items.size());
-
-		FileItem item = items.get(0);
-		assertTrue(item.isFormField());
-		assertEquals("part1", item.getFieldName());
-		assertEquals("{\"string\":\"foo\"}", item.getString());
-
-		item = items.get(1);
-		assertTrue(item.isFormField());
-		assertEquals("part2", item.getFieldName());
-
-		// With developer builds we get: <MyBean><string>foo</string></MyBean>
-		// But on CI server we get: <MyBean xmlns=""><string>foo</string></MyBean>
-		// So... we make a compromise:
-		assertThat(item.getString(),
-				allOf(startsWith("<MyBean"), endsWith("><string>foo</string></MyBean>")));
+		assertThat(outputMessage.getBodyAsString(UTF_8))
+				.isEqualTo("string=value+1&int=1&long=10&boolean=true&null");
+		assertThat(outputMessage.getHeaders().getContentType()).isEqualTo(APPLICATION_FORM_URLENCODED);
 	}
 
+	@Test
+	void writeFormFromMapWithNonStringValues() throws IOException {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("string", "value 1");
+		body.put("int", 1);
+		body.put("boolean", true);
+		MockHttpOutputMessage outputMessage = new MockHttpOutputMessage();
+		this.converter.write(body, APPLICATION_FORM_URLENCODED, outputMessage);
 
-	private static class MockHttpOutputMessageRequestContext implements RequestContext {
-
-		private final MockHttpOutputMessage outputMessage;
-
-
-		private MockHttpOutputMessageRequestContext(MockHttpOutputMessage outputMessage) {
-			this.outputMessage = outputMessage;
-		}
-
-
-		@Override
-		public String getCharacterEncoding() {
-			MediaType type = this.outputMessage.getHeaders().getContentType();
-			return (type != null && type.getCharset() != null ? type.getCharset().name() : null);
-		}
-
-		@Override
-		public String getContentType() {
-			MediaType type = this.outputMessage.getHeaders().getContentType();
-			return (type != null ? type.toString() : null);
-		}
-
-		@Override
-		@Deprecated
-		public int getContentLength() {
-			return this.outputMessage.getBodyAsBytes().length;
-		}
-
-		@Override
-		public InputStream getInputStream() throws IOException {
-			return new ByteArrayInputStream(this.outputMessage.getBodyAsBytes());
-		}
+		assertThat(outputMessage.getBodyAsString(UTF_8))
+				.isEqualTo("string=value+1&int=1&boolean=true");
 	}
 
-	public static class MyBean {
+	private void assertCanRead(ResolvableType type, MediaType mediaType) {
+		assertThat(this.converter.canRead(type, mediaType)).as(type.toClass().getSimpleName() + " : " + mediaType).isTrue();
+	}
 
-		private String string;
+	private void assertCannotReadMultipart() {
+		assertCannotRead(new MediaType("multipart", "*"));
+		assertCannotRead(MULTIPART_FORM_DATA);
+		assertCannotRead(MULTIPART_MIXED);
+		assertCannotRead(MULTIPART_RELATED);
+	}
 
-		public String getString() {
-			return this.string;
-		}
+	private void assertCannotRead(MediaType mediaType) {
+		assertCannotRead(MULTI_VALUE_MAP, mediaType);
+	}
 
-		public void setString(String string) {
-			this.string = string;
-		}
+	private void assertCannotRead(ResolvableType type, MediaType mediaType) {
+		assertThat(this.converter.canRead(type, mediaType)).as(type + " : " + mediaType).isFalse();
+	}
+
+	private void assertCanWrite(ResolvableType type, MediaType mediaType) {
+		assertThat(this.converter.canWrite(type, LinkedMultiValueMap.class, mediaType))
+				.as(type + " : " + mediaType).isTrue();
+	}
+
+	private void assertCanWrite(MediaType mediaType) {
+		assertCanWrite(MULTI_VALUE_MAP, mediaType);
+	}
+
+	private void assertCannotWrite(MediaType mediaType) {
+		assertThat(this.converter.canWrite(MULTI_VALUE_MAP, MultiValueMap.class, mediaType))
+				.as(MultiValueMap.class.getSimpleName() + " : " + mediaType).isFalse();
+	}
+
+	private void assertInvalidFormIsRejectedWithSpecificException(String body) {
+		MockHttpInputMessage inputMessage = new MockHttpInputMessage(body.getBytes(StandardCharsets.ISO_8859_1));
+		inputMessage.getHeaders().setContentType(
+				new MediaType("application", "x-www-form-urlencoded", StandardCharsets.ISO_8859_1));
+
+		assertThatThrownBy(() -> this.converter.read(MULTI_VALUE_MAP, inputMessage, null))
+				.isInstanceOf(HttpMessageNotReadableException.class)
+				.hasCauseInstanceOf(IllegalArgumentException.class)
+				.hasMessage("Could not decode HTTP form payload");
 	}
 
 }

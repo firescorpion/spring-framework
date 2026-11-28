@@ -1,42 +1,30 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.handler;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Test fixture for {@link PerConnectionWebSocketHandler}.
  *
  * @author Rossen Stoyanchev
  */
-public class PerConnectionWebSocketHandlerTests {
+class PerConnectionWebSocketHandlerTests {
 
 
 	@Test
-	public void afterConnectionEstablished() throws Exception {
+	void afterConnectionEstablished() throws Exception {
 
-		@SuppressWarnings("resource")
 		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
 		context.refresh();
 
@@ -47,13 +35,13 @@ public class PerConnectionWebSocketHandlerTests {
 		WebSocketSession session = new TestWebSocketSession();
 		handler.afterConnectionEstablished(session);
 
-		assertEquals(1, EchoHandler.initCount);
-		assertEquals(0, EchoHandler.destroyCount);
+		assertThat(EchoHandler.initCount).isEqualTo(1);
+		assertThat(EchoHandler.destroyCount).isEqualTo(0);
 
 		handler.afterConnectionClosed(session, CloseStatus.NORMAL);
 
-		assertEquals(1, EchoHandler.initCount);
-		assertEquals(1, EchoHandler.destroyCount);
+		assertThat(EchoHandler.initCount).isEqualTo(1);
+		assertThat(EchoHandler.destroyCount).isEqualTo(1);
 	}
 
 
@@ -69,7 +57,7 @@ public class PerConnectionWebSocketHandlerTests {
 		}
 
 		@Override
-		public void destroy() throws Exception {
+		public void destroy() {
 			destroyCount++;
 		}
 

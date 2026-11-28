@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.scheduling.quartz;
@@ -25,10 +14,10 @@ import org.quartz.spi.TriggerFiredBundle;
 import org.springframework.util.ReflectionUtils;
 
 /**
- * JobFactory implementation that supports {@link java.lang.Runnable}
+ * {@link JobFactory} implementation that supports {@link java.lang.Runnable}
  * objects as well as standard Quartz {@link org.quartz.Job} instances.
  *
- * <p>Compatible with Quartz 2.1.4 and higher, as of Spring 4.1.
+ * <p>Compatible with Quartz 2.1.4 and higher.
  *
  * @author Juergen Hoeller
  * @since 2.0
@@ -43,7 +32,7 @@ public class AdaptableJobFactory implements JobFactory {
 			Object jobObject = createJobInstance(bundle);
 			return adaptJob(jobObject);
 		}
-		catch (Exception ex) {
+		catch (Throwable ex) {
 			throw new SchedulerException("Job instantiation failed", ex);
 		}
 	}
@@ -71,14 +60,15 @@ public class AdaptableJobFactory implements JobFactory {
 	 * @see DelegatingJob
 	 */
 	protected Job adaptJob(Object jobObject) throws Exception {
-		if (jobObject instanceof Job) {
-			return (Job) jobObject;
+		if (jobObject instanceof Job job) {
+			return job;
 		}
-		else if (jobObject instanceof Runnable) {
-			return new DelegatingJob((Runnable) jobObject);
+		else if (jobObject instanceof Runnable runnable) {
+			return new DelegatingJob(runnable);
 		}
 		else {
-			throw new IllegalArgumentException("Unable to execute job class [" + jobObject.getClass().getName() +
+			throw new IllegalArgumentException(
+					"Unable to execute job class [" + jobObject.getClass().getName() +
 					"]: only [org.quartz.Job] and [java.lang.Runnable] supported.");
 		}
 	}

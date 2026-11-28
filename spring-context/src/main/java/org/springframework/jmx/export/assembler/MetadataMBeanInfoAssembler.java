@@ -1,26 +1,19 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jmx.export.assembler;
 
 import java.beans.PropertyDescriptor;
 import java.lang.reflect.Method;
+import java.util.Objects;
+
 import javax.management.Descriptor;
 import javax.management.MBeanParameterInfo;
 import javax.management.modelmbean.ModelMBeanNotificationInfo;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.BeanUtils;
@@ -34,18 +27,17 @@ import org.springframework.jmx.export.metadata.ManagedNotification;
 import org.springframework.jmx.export.metadata.ManagedOperation;
 import org.springframework.jmx.export.metadata.ManagedOperationParameter;
 import org.springframework.jmx.export.metadata.ManagedResource;
-import org.springframework.jmx.support.MetricType;
 import org.springframework.util.Assert;
 import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 
 /**
- * Implementation of the {@link MBeanInfoAssembler}
- * interface that reads the management interface information from source level metadata.
+ * Implementation of the {@link MBeanInfoAssembler} interface that reads
+ * the management interface information from source level metadata.
  *
  * <p>Uses the {@link JmxAttributeSource} strategy interface, so that
  * metadata can be read using any supported implementation. Out of the box,
- * Spring provides an implementation based on JDK 1.5+ annotations,
+ * Spring provides an implementation based on annotations:
  * {@code AnnotationJmxAttributeSource}.
  *
  * @author Rob Harrop
@@ -58,7 +50,7 @@ import org.springframework.util.StringUtils;
 public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssembler
 		implements AutodetectCapableMBeanInfoAssembler, InitializingBean {
 
-	private JmxAttributeSource attributeSource;
+	private @Nullable JmxAttributeSource attributeSource;
 
 
 	/**
@@ -96,6 +88,11 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 		}
 	}
 
+	private JmxAttributeSource obtainAttributeSource() {
+		Assert.state(this.attributeSource != null, "No JmxAttributeSource set");
+		return this.attributeSource;
+	}
+
 
 	/**
 	 * Throws an IllegalArgumentException if it encounters a JDK dynamic proxy.
@@ -111,14 +108,14 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	}
 
 	/**
-	 * Used for autodetection of beans. Checks to see if the bean's class has a
-	 * {@code ManagedResource} attribute. If so it will add it list of included beans.
+	 * Used for auto-detection of beans. Checks to see if the bean's class has a
+	 * {@code ManagedResource} attribute. If so, it will add it to the list of included beans.
 	 * @param beanClass the class of the bean
 	 * @param beanName the name of the bean in the bean factory
 	 */
 	@Override
 	public boolean includeBean(Class<?> beanClass, String beanName) {
-		return (this.attributeSource.getManagedResource(getClassToExpose(beanClass)) != null);
+		return (obtainAttributeSource().getManagedResource(getClassToExpose(beanClass)) != null);
 	}
 
 	/**
@@ -152,26 +149,21 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	@Override
 	protected boolean includeOperation(Method method, String beanKey) {
 		PropertyDescriptor pd = BeanUtils.findPropertyForMethod(method);
-		if (pd != null) {
-			if (hasManagedAttribute(method)) {
-				return true;
-			}
-		}
-		return hasManagedOperation(method);
+		return (pd != null && hasManagedAttribute(method)) || hasManagedOperation(method);
 	}
 
 	/**
 	 * Checks to see if the given Method has the {@code ManagedAttribute} attribute.
 	 */
 	private boolean hasManagedAttribute(Method method) {
-		return (this.attributeSource.getManagedAttribute(method) != null);
+		return (obtainAttributeSource().getManagedAttribute(method) != null);
 	}
 
 	/**
 	 * Checks to see if the given Method has the {@code ManagedMetric} attribute.
 	 */
 	private boolean hasManagedMetric(Method method) {
-		return (this.attributeSource.getManagedMetric(method) != null);
+		return (obtainAttributeSource().getManagedMetric(method) != null);
 	}
 
 	/**
@@ -179,7 +171,7 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	 * @param method the method to check
 	 */
 	private boolean hasManagedOperation(Method method) {
-		return (this.attributeSource.getManagedOperation(method) != null);
+		return (obtainAttributeSource().getManagedOperation(method) != null);
 	}
 
 
@@ -189,7 +181,7 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	 */
 	@Override
 	protected String getDescription(Object managedBean, String beanKey) {
-		ManagedResource mr = this.attributeSource.getManagedResource(getClassToExpose(managedBean));
+		ManagedResource mr = obtainAttributeSource().getManagedResource(getClassToExpose(managedBean));
 		return (mr != null ? mr.getDescription() : "");
 	}
 
@@ -204,9 +196,9 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 		Method writeMethod = propertyDescriptor.getWriteMethod();
 
 		ManagedAttribute getter =
-				(readMethod != null ? this.attributeSource.getManagedAttribute(readMethod) : null);
+				(readMethod != null ? obtainAttributeSource().getManagedAttribute(readMethod) : null);
 		ManagedAttribute setter =
-				(writeMethod != null ? this.attributeSource.getManagedAttribute(writeMethod) : null);
+				(writeMethod != null ? obtainAttributeSource().getManagedAttribute(writeMethod) : null);
 
 		if (getter != null && StringUtils.hasText(getter.getDescription())) {
 			return getter.getDescription();
@@ -215,7 +207,7 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 			return setter.getDescription();
 		}
 
-		ManagedMetric metric = (readMethod != null ? this.attributeSource.getManagedMetric(readMethod) : null);
+		ManagedMetric metric = (readMethod != null ? obtainAttributeSource().getManagedMetric(readMethod) : null);
 		if (metric != null && StringUtils.hasText(metric.getDescription())) {
 			return metric.getDescription();
 		}
@@ -231,18 +223,18 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	protected String getOperationDescription(Method method, String beanKey) {
 		PropertyDescriptor pd = BeanUtils.findPropertyForMethod(method);
 		if (pd != null) {
-			ManagedAttribute ma = this.attributeSource.getManagedAttribute(method);
+			ManagedAttribute ma = obtainAttributeSource().getManagedAttribute(method);
 			if (ma != null && StringUtils.hasText(ma.getDescription())) {
 				return ma.getDescription();
 			}
-			ManagedMetric metric = this.attributeSource.getManagedMetric(method);
+			ManagedMetric metric = obtainAttributeSource().getManagedMetric(method);
 			if (metric != null && StringUtils.hasText(metric.getDescription())) {
 				return metric.getDescription();
 			}
 			return method.getName();
 		}
 		else {
-			ManagedOperation mo = this.attributeSource.getManagedOperation(method);
+			ManagedOperation mo = obtainAttributeSource().getManagedOperation(method);
 			if (mo != null && StringUtils.hasText(mo.getDescription())) {
 				return mo.getDescription();
 			}
@@ -257,7 +249,7 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	 */
 	@Override
 	protected MBeanParameterInfo[] getOperationParameters(Method method, String beanKey) {
-		ManagedOperationParameter[] params = this.attributeSource.getManagedOperationParameters(method);
+		@Nullable ManagedOperationParameter[] params = obtainAttributeSource().getManagedOperationParameters(method);
 		if (ObjectUtils.isEmpty(params)) {
 			return super.getOperationParameters(method, beanKey);
 		}
@@ -265,7 +257,7 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 		MBeanParameterInfo[] parameterInfo = new MBeanParameterInfo[params.length];
 		Class<?>[] methodParameters = method.getParameterTypes();
 		for (int i = 0; i < params.length; i++) {
-			ManagedOperationParameter param = params[i];
+			ManagedOperationParameter param = Objects.requireNonNull(params[i]);
 			parameterInfo[i] =
 					new MBeanParameterInfo(param.getName(), methodParameters[i].getName(), param.getDescription());
 		}
@@ -278,14 +270,14 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	 */
 	@Override
 	protected ModelMBeanNotificationInfo[] getNotificationInfo(Object managedBean, String beanKey) {
-		ManagedNotification[] notificationAttributes =
-				this.attributeSource.getManagedNotifications(getClassToExpose(managedBean));
+		@Nullable ManagedNotification[] notificationAttributes =
+				obtainAttributeSource().getManagedNotifications(getClassToExpose(managedBean));
 		ModelMBeanNotificationInfo[] notificationInfos =
 				new ModelMBeanNotificationInfo[notificationAttributes.length];
 
 		for (int i = 0; i < notificationAttributes.length; i++) {
 			ManagedNotification attribute = notificationAttributes[i];
-			notificationInfos[i] = JmxMetadataUtils.convertToModelMBeanNotificationInfo(attribute);
+			notificationInfos[i] = JmxMetadataUtils.convertToModelMBeanNotificationInfo(Objects.requireNonNull(attribute));
 		}
 
 		return notificationInfos;
@@ -299,7 +291,7 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	 */
 	@Override
 	protected void populateMBeanDescriptor(Descriptor desc, Object managedBean, String beanKey) {
-		ManagedResource mr = this.attributeSource.getManagedResource(getClassToExpose(managedBean));
+		ManagedResource mr = obtainAttributeSource().getManagedResource(getClassToExpose(managedBean));
 		if (mr == null) {
 			throw new InvalidMetadataException(
 					"No ManagedResource attribute found for class: " + getClassToExpose(managedBean));
@@ -333,17 +325,22 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	 * to the attribute descriptor.
 	 */
 	@Override
-	protected void populateAttributeDescriptor(Descriptor desc, Method getter, Method setter, String beanKey) {
-		if (getter != null && hasManagedMetric(getter)) {
-			populateMetricDescriptor(desc, this.attributeSource.getManagedMetric(getter));
+	protected void populateAttributeDescriptor(
+			Descriptor desc, @Nullable Method getter, @Nullable Method setter, String beanKey) {
+
+		if (getter != null) {
+			ManagedMetric metric = obtainAttributeSource().getManagedMetric(getter);
+			if (metric != null) {
+				populateMetricDescriptor(desc, metric);
+				return;
+			}
 		}
-		else {
-			ManagedAttribute gma =
-				(getter == null) ? ManagedAttribute.EMPTY : this.attributeSource.getManagedAttribute(getter);
-			ManagedAttribute sma =
-				(setter == null) ? ManagedAttribute.EMPTY : this.attributeSource.getManagedAttribute(setter);
-			populateAttributeDescriptor(desc,gma,sma);
-		}
+
+		ManagedAttribute gma = (getter != null ? obtainAttributeSource().getManagedAttribute(getter) : null);
+		ManagedAttribute sma = (setter != null ? obtainAttributeSource().getManagedAttribute(setter) : null);
+		populateAttributeDescriptor(desc,
+				(gma != null ? gma : ManagedAttribute.EMPTY),
+				(sma != null ? sma : ManagedAttribute.EMPTY));
 	}
 
 	private void populateAttributeDescriptor(Descriptor desc, ManagedAttribute gma, ManagedAttribute sma) {
@@ -384,8 +381,7 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 			desc.setField(FIELD_METRIC_CATEGORY, metric.getCategory());
 		}
 
-		String metricType = (metric.getMetricType() == null) ? MetricType.GAUGE.toString() : metric.getMetricType().toString();
-		desc.setField(FIELD_METRIC_TYPE, metricType);
+		desc.setField(FIELD_METRIC_TYPE, metric.getMetricType().toString());
 	}
 
 	/**
@@ -395,7 +391,7 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	 */
 	@Override
 	protected void populateOperationDescriptor(Descriptor desc, Method method, String beanKey) {
-		ManagedOperation mo = this.attributeSource.getManagedOperation(method);
+		ManagedOperation mo = obtainAttributeSource().getManagedOperation(method);
 		if (mo != null) {
 			applyCurrencyTimeLimit(desc, mo.getCurrencyTimeLimit());
 		}
@@ -404,14 +400,14 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	/**
 	 * Determines which of two {@code int} values should be used as the value
 	 * for an attribute descriptor. In general, only the getter or the setter will
-	 * be have a non-negative value so we use that value. In the event that both values
+	 * have a non-negative value, so we use that value. In the event that both values
 	 * are non-negative, we use the greater of the two. This method can be used to
 	 * resolve any {@code int} valued descriptor where there are two possible values.
 	 * @param getter the int value associated with the getter for this attribute
 	 * @param setter the int associated with the setter for this attribute
 	 */
 	private int resolveIntDescriptor(int getter, int setter) {
-		return (getter >= setter ? getter : setter);
+		return Math.max(getter, setter);
 	}
 
 	/**
@@ -422,7 +418,7 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	 * @param setter the Object value associated with the set method
 	 * @return the appropriate Object to use as the value for the descriptor
 	 */
-	private Object resolveObjectDescriptor(Object getter, Object setter) {
+	private @Nullable Object resolveObjectDescriptor(@Nullable Object getter, @Nullable Object setter) {
 		return (getter != null ? getter : setter);
 	}
 
@@ -436,7 +432,7 @@ public class MetadataMBeanInfoAssembler extends AbstractReflectiveMBeanInfoAssem
 	 * @param setter the String value associated with the set method
 	 * @return the appropriate String to use as the value for the descriptor
 	 */
-	private String resolveStringDescriptor(String getter, String setter) {
+	private @Nullable String resolveStringDescriptor(@Nullable String getter, @Nullable String setter) {
 		return (StringUtils.hasLength(getter) ? getter : setter);
 	}
 

@@ -1,56 +1,44 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.support;
 
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.EventListener;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import javax.servlet.DispatcherType;
-import javax.servlet.Filter;
-import javax.servlet.FilterRegistration.Dynamic;
-import javax.servlet.Servlet;
-import javax.servlet.ServletContextEvent;
-import javax.servlet.ServletContextListener;
-import javax.servlet.ServletException;
-import javax.servlet.ServletRegistration;
 
-import org.junit.Before;
-import org.junit.Test;
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterRegistration.Dynamic;
+import jakarta.servlet.Servlet;
+import jakarta.servlet.ServletContextEvent;
+import jakarta.servlet.ServletContextListener;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRegistration;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.mock.web.test.MockServletConfig;
-import org.springframework.mock.web.test.MockServletContext;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import org.springframework.web.filter.DelegatingFilterProxy;
 import org.springframework.web.filter.HiddenHttpMethodFilter;
 import org.springframework.web.servlet.DispatcherServlet;
+import org.springframework.web.testfixture.servlet.MockFilterRegistration;
+import org.springframework.web.testfixture.servlet.MockServletConfig;
+import org.springframework.web.testfixture.servlet.MockServletContext;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Test case for {@link AbstractAnnotationConfigDispatcherServletInitializer}.
  *
  * @author Arjen Poutsma
  */
-public class AnnotationConfigDispatcherServletInitializerTests {
+class AnnotationConfigDispatcherServletInitializerTests {
 
 	private static final String SERVLET_NAME = "myservlet";
 
@@ -71,8 +59,8 @@ public class AnnotationConfigDispatcherServletInitializerTests {
 	private Map<String, MockFilterRegistration> filterRegistrations;
 
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setUp() {
 		servletContext = new MyMockServletContext();
 		initializer = new MyAnnotationConfigDispatcherServletInitializer();
 		servlets = new LinkedHashMap<>(1);
@@ -82,45 +70,44 @@ public class AnnotationConfigDispatcherServletInitializerTests {
 	}
 
 	@Test
-	public void register() throws ServletException {
+	void register() throws ServletException {
 		initializer.onStartup(servletContext);
 
-		assertEquals(1, servlets.size());
-		assertNotNull(servlets.get(SERVLET_NAME));
+		assertThat(servlets).hasSize(1);
+		assertThat(servlets.get(SERVLET_NAME)).isNotNull();
 
 		DispatcherServlet servlet = (DispatcherServlet) servlets.get(SERVLET_NAME);
 		WebApplicationContext wac = servlet.getWebApplicationContext();
 		((AnnotationConfigWebApplicationContext) wac).refresh();
 
-		assertTrue(wac.containsBean("bean"));
-		assertTrue(wac.getBean("bean") instanceof MyBean);
+		assertThat(wac.containsBean("bean")).isTrue();
+		assertThat(wac.getBean("bean")).isInstanceOf(MyBean.class);
 
-		assertEquals(1, servletRegistrations.size());
-		assertNotNull(servletRegistrations.get(SERVLET_NAME));
+		assertThat(servletRegistrations).hasSize(1);
+		assertThat(servletRegistrations.get(SERVLET_NAME)).isNotNull();
 
 		MockServletRegistration servletRegistration = servletRegistrations.get(SERVLET_NAME);
 
-		assertEquals(Collections.singleton(SERVLET_MAPPING), servletRegistration.getMappings());
-		assertEquals(1, servletRegistration.getLoadOnStartup());
-		assertEquals(ROLE_NAME, servletRegistration.getRunAsRole());
-		assertTrue(servletRegistration.isAsyncSupported());
+		assertThat(servletRegistration.getMappings()).isEqualTo(Collections.singleton(SERVLET_MAPPING));
+		assertThat(servletRegistration.getLoadOnStartup()).isEqualTo(1);
+		assertThat(servletRegistration.getRunAsRole()).isEqualTo(ROLE_NAME);
+		assertThat(servletRegistration.isAsyncSupported()).isTrue();
 
-		assertEquals(4, filterRegistrations.size());
-		assertNotNull(filterRegistrations.get("hiddenHttpMethodFilter"));
-		assertNotNull(filterRegistrations.get("delegatingFilterProxy"));
-		assertNotNull(filterRegistrations.get("delegatingFilterProxy#0"));
-		assertNotNull(filterRegistrations.get("delegatingFilterProxy#1"));
+		assertThat(filterRegistrations).hasSize(4);
+		assertThat(filterRegistrations.get("hiddenHttpMethodFilter")).isNotNull();
+		assertThat(filterRegistrations.get("delegatingFilterProxy")).isNotNull();
+		assertThat(filterRegistrations.get("delegatingFilterProxy#0")).isNotNull();
+		assertThat(filterRegistrations.get("delegatingFilterProxy#1")).isNotNull();
 
-		for (MockFilterRegistration filterRegistration : filterRegistrations.values()) {
-			assertTrue(filterRegistration.isAsyncSupported());
-			assertEquals(EnumSet.of(DispatcherType.REQUEST, DispatcherType.FORWARD, DispatcherType.INCLUDE, DispatcherType.ASYNC),
-					filterRegistration.getMappings().get(SERVLET_NAME));
+		for (MockFilterRegistration registration : filterRegistrations.values()) {
+			assertThat(registration.isAsyncSupported()).isTrue();
+			assertThat(registration.getServletNameMappings().iterator().next()).isEqualTo(SERVLET_NAME);
 		}
 
 	}
 
 	@Test
-	public void asyncSupportedFalse() throws ServletException {
+	void asyncSupportedFalse() throws ServletException {
 		initializer = new MyAnnotationConfigDispatcherServletInitializer() {
 			@Override
 			protected boolean isAsyncSupported() {
@@ -131,18 +118,17 @@ public class AnnotationConfigDispatcherServletInitializerTests {
 		initializer.onStartup(servletContext);
 
 		MockServletRegistration servletRegistration = servletRegistrations.get(SERVLET_NAME);
-		assertFalse(servletRegistration.isAsyncSupported());
+		assertThat(servletRegistration.isAsyncSupported()).isFalse();
 
-		for (MockFilterRegistration filterRegistration : filterRegistrations.values()) {
-			assertFalse(filterRegistration.isAsyncSupported());
-			assertEquals(EnumSet.of(DispatcherType.REQUEST, DispatcherType.FORWARD, DispatcherType.INCLUDE),
-					filterRegistration.getMappings().get(SERVLET_NAME));
+		for (MockFilterRegistration registration : filterRegistrations.values()) {
+			assertThat(registration.isAsyncSupported()).isFalse();
+			assertThat(registration.getServletNameMappings().iterator().next()).isEqualTo(SERVLET_NAME);
 		}
 	}
 
 	// SPR-11357
 	@Test
-	public void rootContextOnly() throws ServletException {
+	void rootContextOnly() throws ServletException {
 		initializer = new MyAnnotationConfigDispatcherServletInitializer() {
 			@Override
 			protected Class<?>[] getRootConfigClasses() {
@@ -162,12 +148,12 @@ public class AnnotationConfigDispatcherServletInitializerTests {
 		WebApplicationContext wac = servlet.getWebApplicationContext();
 		((AnnotationConfigWebApplicationContext) wac).refresh();
 
-		assertTrue(wac.containsBean("bean"));
-		assertTrue(wac.getBean("bean") instanceof MyBean);
+		assertThat(wac.containsBean("bean")).isTrue();
+		assertThat(wac.getBean("bean")).isInstanceOf(MyBean.class);
 	}
 
 	@Test
-	public void noFilters() throws ServletException {
+	void noFilters() throws ServletException {
 		initializer = new MyAnnotationConfigDispatcherServletInitializer() {
 			@Override
 			protected Filter[] getServletFilters() {
@@ -177,7 +163,7 @@ public class AnnotationConfigDispatcherServletInitializerTests {
 
 		initializer.onStartup(servletContext);
 
-		assertEquals(0, filterRegistrations.size());
+		assertThat(filterRegistrations).isEmpty();
 	}
 
 
@@ -207,7 +193,7 @@ public class AnnotationConfigDispatcherServletInitializerTests {
 				return null;
 			}
 			filters.put(filterName, filter);
-			MockFilterRegistration registration = new MockFilterRegistration();
+			MockFilterRegistration registration = new MockFilterRegistration(filter.getClass().getName(), filterName);
 			filterRegistrations.put(filterName, registration);
 			return registration;
 		}

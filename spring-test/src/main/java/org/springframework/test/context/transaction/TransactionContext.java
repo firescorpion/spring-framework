@@ -1,23 +1,15 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.context.transaction;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.test.context.TestContext;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -49,13 +41,14 @@ class TransactionContext {
 
 	private boolean flaggedForRollback;
 
-	private TransactionStatus transactionStatus;
+	private @Nullable TransactionStatus transactionStatus;
 
-	private volatile int transactionsStarted = 0;
+	private final AtomicInteger transactionsStarted = new AtomicInteger();
 
 
 	TransactionContext(TestContext testContext, PlatformTransactionManager transactionManager,
 			TransactionDefinition transactionDefinition, boolean defaultRollback) {
+
 		this.testContext = testContext;
 		this.transactionManager = transactionManager;
 		this.transactionDefinition = transactionDefinition;
@@ -63,7 +56,8 @@ class TransactionContext {
 		this.flaggedForRollback = defaultRollback;
 	}
 
-	TransactionStatus getTransactionStatus() {
+
+	@Nullable TransactionStatus getTransactionStatus() {
 		return this.transactionStatus;
 	}
 
@@ -77,46 +71,51 @@ class TransactionContext {
 	}
 
 	void setFlaggedForRollback(boolean flaggedForRollback) {
-		Assert.state(this.transactionStatus != null, () -> String.format(
-				"Failed to set rollback flag for test context %s: transaction does not exist.", this.testContext));
+		Assert.state(this.transactionStatus != null, () ->
+				"Failed to set rollback flag - transaction does not exist: " + this.testContext);
 		this.flaggedForRollback = flaggedForRollback;
 	}
 
 	/**
-	 * Start a new transaction for the configured {@linkplain #getTestContext test context}.
+	 * Start a new transaction for the configured test context.
 	 * <p>Only call this method if {@link #endTransaction} has been called or if no
 	 * transaction has been previously started.
 	 * @throws TransactionException if starting the transaction fails
 	 */
 	void startTransaction() {
 		Assert.state(this.transactionStatus == null,
-				"Cannot start a new transaction without ending the existing transaction first.");
+				"Cannot start a new transaction without ending the existing transaction first");
+
 		this.flaggedForRollback = this.defaultRollback;
 		this.transactionStatus = this.transactionManager.getTransaction(this.transactionDefinition);
-		++this.transactionsStarted;
-		if (logger.isInfoEnabled()) {
-			logger.info(String.format(
-				"Began transaction (%s) for test context %s; transaction manager [%s]; rollback [%s]",
-				this.transactionsStarted, this.testContext, this.transactionManager, flaggedForRollback));
+		int transactionsStarted = this.transactionsStarted.incrementAndGet();
+
+		if (logger.isTraceEnabled()) {
+			logger.trace("Began transaction (%d) for test context %s; transaction manager [%s]; rollback [%s]"
+					.formatted(transactionsStarted, this.testContext, this.transactionManager, this.flaggedForRollback));
+		}
+		else if (logger.isDebugEnabled()) {
+			logger.debug("Began transaction (%d) for test class [%s]; test method [%s]; transaction manager [%s]; rollback [%s]"
+					.formatted(transactionsStarted, this.testContext.getTestClass().getName(),
+						this.testContext.getTestMethod().getName(), this.transactionManager, this.flaggedForRollback));
 		}
 	}
 
 	/**
-	 * Immediately force a <em>commit</em> or <em>rollback</em> of the transaction
-	 * for the configured {@linkplain #getTestContext test context}, according to
-	 * the {@linkplain #isFlaggedForRollback rollback flag}.
+	 * Immediately force a <em>commit</em> or <em>rollback</em> of the transaction for the
+	 * configured test context, according to the {@linkplain #isFlaggedForRollback rollback flag}.
 	 */
 	void endTransaction() {
 		if (logger.isTraceEnabled()) {
 			logger.trace(String.format(
-				"Ending transaction for test context %s; transaction status [%s]; rollback [%s]", this.testContext,
-				this.transactionStatus, flaggedForRollback));
+					"Ending transaction for test context %s; transaction status [%s]; rollback [%s]",
+					this.testContext, this.transactionStatus, this.flaggedForRollback));
 		}
-		Assert.state(this.transactionStatus != null, () -> String.format(
-				"Failed to end transaction for test context %s: transaction does not exist.", this.testContext));
+		Assert.state(this.transactionStatus != null,
+				() -> "Failed to end transaction - transaction does not exist: " + this.testContext);
 
 		try {
-			if (flaggedForRollback) {
+			if (this.flaggedForRollback) {
 				this.transactionManager.rollback(this.transactionStatus);
 			}
 			else {
@@ -127,9 +126,16 @@ class TransactionContext {
 			this.transactionStatus = null;
 		}
 
-		if (logger.isInfoEnabled()) {
-			logger.info(String.format("%s transaction for test context %s.", (flaggedForRollback ? "Rolled back"
-					: "Committed"), this.testContext));
+		int transactionsStarted = this.transactionsStarted.get();
+		if (logger.isTraceEnabled()) {
+			logger.trace("%s transaction (%d) for test context: %s"
+					.formatted((this.flaggedForRollback ? "Rolled back" : "Committed"),
+						transactionsStarted, this.testContext));
+		}
+		else if (logger.isDebugEnabled()) {
+			logger.debug("%s transaction (%d) for test class [%s]; test method [%s]"
+					.formatted((this.flaggedForRollback ? "Rolled back" : "Committed"), transactionsStarted,
+						this.testContext.getTestClass().getName(), this.testContext.getTestMethod().getName()));
 		}
 	}
 

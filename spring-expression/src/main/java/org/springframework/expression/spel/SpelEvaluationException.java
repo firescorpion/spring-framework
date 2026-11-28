@@ -1,28 +1,24 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
+
 package org.springframework.expression.spel;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.expression.EvaluationException;
 
 /**
- * Root exception for Spring EL related exceptions. Rather than holding a hard coded
- * string indicating the problem, it records a message key and the inserts for the
- * message. See {@link SpelMessage} for the list of all possible messages that can occur.
+ * Root exception for Spring EL related exceptions.
+ *
+ * <p>Rather than holding a hard-coded string indicating the problem, it records
+ * a message key and the inserts for the message.
+ *
+ * <p>See {@link SpelMessage} for the list of all possible messages that can occur.
  *
  * @author Andy Clement
+ * @author Juergen Hoeller
  * @since 3.0
  */
 @SuppressWarnings("serial")
@@ -30,68 +26,52 @@ public class SpelEvaluationException extends EvaluationException {
 
 	private final SpelMessage message;
 
-	private final Object[] inserts;
+	private final @Nullable Object[] inserts;
 
 
-	public SpelEvaluationException(SpelMessage message, Object... inserts) {
-		super(message.formatMessage(0, inserts)); // TODO poor position information, can the callers not really supply something?
+	public SpelEvaluationException(SpelMessage message, @Nullable Object... inserts) {
+		super(message.formatMessage(inserts));
 		this.message = message;
 		this.inserts = inserts;
 	}
 
-	public SpelEvaluationException(int position, SpelMessage message, Object... inserts) {
-		super(position, message.formatMessage(position, inserts));
+	public SpelEvaluationException(int position, SpelMessage message, @Nullable Object... inserts) {
+		super(position, message.formatMessage(inserts));
 		this.message = message;
 		this.inserts = inserts;
 	}
 
-	public SpelEvaluationException(int position, Throwable cause,
-			SpelMessage message, Object... inserts) {
-		super(position,message.formatMessage(position,inserts),cause);
+	public SpelEvaluationException(int position, @Nullable Throwable cause, SpelMessage message, @Nullable Object... inserts) {
+		super(position, message.formatMessage(inserts), cause);
 		this.message = message;
 		this.inserts = inserts;
 	}
 
-	public SpelEvaluationException(Throwable cause, SpelMessage message, Object... inserts) {
-		super(message.formatMessage(0,inserts),cause);
+	public SpelEvaluationException(@Nullable Throwable cause, SpelMessage message, @Nullable Object... inserts) {
+		super(message.formatMessage(inserts), cause);
 		this.message = message;
 		this.inserts = inserts;
 	}
 
-
-	/**
-	 * @return a formatted message with inserts applied
-	 */
-	@Override
-	public String getMessage() {
-		if (this.message != null) {
-			return this.message.formatMessage(this.position, this.inserts);
-		}
-		else {
-			return super.getMessage();
-		}
-	}
-
-	/**
-	 * @return the message code
-	 */
-	public SpelMessage getMessageCode() {
-		return this.message;
-	}
 
 	/**
 	 * Set the position in the related expression which gave rise to this exception.
-	 *
-	 * @param position the position in the expression that gave rise to the exception
 	 */
 	public void setPosition(int position) {
 		this.position = position;
 	}
 
 	/**
-	 * @return the message inserts
+	 * Return the message code.
 	 */
-	public Object[] getInserts() {
+	public SpelMessage getMessageCode() {
+		return this.message;
+	}
+
+	/**
+	 * Return the message inserts.
+	 */
+	public @Nullable Object @Nullable [] getInserts() {
 		return this.inserts;
 	}
 

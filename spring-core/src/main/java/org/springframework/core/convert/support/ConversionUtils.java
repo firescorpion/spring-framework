@@ -1,26 +1,17 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.convert.support;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.convert.ConversionFailedException;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.core.convert.TypeDescriptor;
 import org.springframework.core.convert.converter.GenericConverter;
-import org.springframework.util.Assert;
+import org.springframework.util.ClassUtils;
 
 /**
  * Internal utilities for the conversion package.
@@ -31,8 +22,9 @@ import org.springframework.util.Assert;
  */
 abstract class ConversionUtils {
 
-	public static Object invokeConverter(GenericConverter converter, Object source, TypeDescriptor sourceType,
-			TypeDescriptor targetType) {
+	public static @Nullable Object invokeConverter(GenericConverter converter, @Nullable Object source,
+			TypeDescriptor sourceType, TypeDescriptor targetType) {
+
 		try {
 			return converter.convert(source, sourceType, targetType);
 		}
@@ -44,7 +36,9 @@ abstract class ConversionUtils {
 		}
 	}
 
-	public static boolean canConvertElements(TypeDescriptor sourceElementType, TypeDescriptor targetElementType, ConversionService conversionService) {
+	public static boolean canConvertElements(@Nullable TypeDescriptor sourceElementType,
+			@Nullable TypeDescriptor targetElementType, ConversionService conversionService) {
+
 		if (targetElementType == null) {
 			// yes
 			return true;
@@ -57,22 +51,25 @@ abstract class ConversionUtils {
 			// yes
 			return true;
 		}
-		else if (sourceElementType.getType().isAssignableFrom(targetElementType.getType())) {
-			// maybe;
+		if (ClassUtils.isAssignable(sourceElementType.getType(), targetElementType.getType())) {
+			// maybe
 			return true;
 		}
-		else {
-			// no;
-			return false;
-		}
+		// no
+		return false;
 	}
 
-	public static Class<?> getEnumType(Class<?> targetType) {
+	/**
+	 * Resolve the enum type for the supplied target type.
+	 * @param targetType the target type for which to resolve the enum type
+	 * @return the resolved enum type, or {@code null} if the supplied target type
+	 * does not refer to an enum
+	 */
+	public static @Nullable Class<?> resolveEnumType(Class<?> targetType) {
 		Class<?> enumType = targetType;
 		while (enumType != null && !enumType.isEnum()) {
 			enumType = enumType.getSuperclass();
 		}
-		Assert.notNull(enumType, () -> "The target type " + targetType.getName() + " does not refer to an enum");
 		return enumType;
 	}
 

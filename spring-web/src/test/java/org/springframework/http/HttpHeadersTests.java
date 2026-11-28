@@ -1,246 +1,328 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http;
 
 import java.net.InetSocketAddress;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Base64;
 import java.util.Calendar;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.GregorianCalendar;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map.Entry;
+import java.util.Set;
 import java.util.TimeZone;
 
-import org.hamcrest.Matchers;
-import org.junit.Test;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import static org.hamcrest.Matchers.*;
-import static org.junit.Assert.*;
+import static java.util.stream.Collectors.toList;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.entry;
 
 /**
- * Unit tests for {@link org.springframework.http.HttpHeaders}.
+ * Tests for {@link org.springframework.http.HttpHeaders}.
  *
  * @author Arjen Poutsma
  * @author Sebastien Deleuze
  * @author Brian Clozel
+ * @author Juergen Hoeller
+ * @author Sam Brannen
  */
-public class HttpHeadersTests {
+class HttpHeadersTests {
 
-	private final HttpHeaders headers = new HttpHeaders();
-
+	final HttpHeaders headers = new HttpHeaders();
 
 	@Test
-	public void getFirst() {
-		headers.add(HttpHeaders.CACHE_CONTROL, "max-age=1000, public");
-		headers.add(HttpHeaders.CACHE_CONTROL, "s-maxage=1000");
-		assertThat(headers.getFirst(HttpHeaders.CACHE_CONTROL), is("max-age=1000, public"));
+	void constructorUnwrapsReadonly() {
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		HttpHeaders readOnly = HttpHeaders.readOnlyHttpHeaders(headers);
+		assertThat(readOnly.getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+		HttpHeaders writable = new HttpHeaders(readOnly);
+		writable.setContentType(MediaType.TEXT_PLAIN);
+		// content-type value is cached by ReadOnlyHttpHeaders
+		assertThat(readOnly.getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+		assertThat(writable.getContentType()).isEqualTo(MediaType.TEXT_PLAIN);
+		// The HttpHeaders "copy constructor" creates an HttpHeaders instance
+		// that mutates the state of the original HttpHeaders instance.
+		assertThat(headers.getContentType()).isEqualTo(MediaType.TEXT_PLAIN);
 	}
 
 	@Test
-	public void accept() {
+	void writableHttpHeadersUnwrapsMultiple() {
+		HttpHeaders originalExchangeHeaders = HttpHeaders.readOnlyHttpHeaders(new HttpHeaders());
+		HttpHeaders firewallHeaders = new HttpHeaders(originalExchangeHeaders);
+		HttpHeaders writable = new HttpHeaders(firewallHeaders);
+		writable.setContentType(MediaType.APPLICATION_JSON);
+	}
+
+	@Test
+	void copyOfCopiesHeaders() {
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.add("X-Project", "Spring");
+		headers.add("X-Project", "Framework");
+		HttpHeaders readOnly = HttpHeaders.readOnlyHttpHeaders(headers);
+		assertThat(readOnly.getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+
+		HttpHeaders writable = HttpHeaders.copyOf(readOnly);
+		writable.setContentType(MediaType.TEXT_PLAIN);
+		// content-type value is cached by ReadOnlyHttpHeaders
+		assertThat(readOnly.getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+		assertThat(writable.getContentType()).isEqualTo(MediaType.TEXT_PLAIN);
+		assertThat(writable.get("X-Project")).contains("Spring", "Framework");
+	}
+
+	@Test
+	void getOrEmpty() {
+		String key = "FOO";
+
+		assertThat(headers.get(key)).isNull();
+		assertThat(headers.getOrEmpty(key)).isEmpty();
+
+		headers.add(key, "bar");
+		assertThat(headers.getOrEmpty(key)).containsExactly("bar");
+
+		headers.remove(key);
+		assertThat(headers.get(key)).isNull();
+		assertThat(headers.getOrEmpty(key)).isEmpty();
+	}
+
+	@Test
+	void getFirst() {
+		headers.add(HttpHeaders.CACHE_CONTROL, "max-age=1000, public");
+		headers.add(HttpHeaders.CACHE_CONTROL, "s-maxage=1000");
+		assertThat(headers.getFirst(HttpHeaders.CACHE_CONTROL)).isEqualTo("max-age=1000, public");
+	}
+
+	@Test
+	void accept() {
 		MediaType mediaType1 = new MediaType("text", "html");
 		MediaType mediaType2 = new MediaType("text", "plain");
 		List<MediaType> mediaTypes = new ArrayList<>(2);
 		mediaTypes.add(mediaType1);
 		mediaTypes.add(mediaType2);
 		headers.setAccept(mediaTypes);
-		assertEquals("Invalid Accept header", mediaTypes, headers.getAccept());
-		assertEquals("Invalid Accept header", "text/html, text/plain", headers.getFirst("Accept"));
+		assertThat(headers.getAccept()).as("Invalid Accept header").isEqualTo(mediaTypes);
+		assertThat(headers.getFirst("Accept")).as("Invalid Accept header").isEqualTo("text/html, text/plain");
 	}
 
 	@Test  // SPR-9655
-	public void acceptWithMultipleHeaderValues() {
+	void acceptWithMultipleHeaderValues() {
 		headers.add("Accept", "text/html");
 		headers.add("Accept", "text/plain");
-		List<MediaType> expected = Arrays.asList(new MediaType("text", "html"), new MediaType("text", "plain"));
-		assertEquals("Invalid Accept header", expected, headers.getAccept());
+		List<MediaType> expected = List.of(new MediaType("text", "html"), new MediaType("text", "plain"));
+		assertThat(headers.getAccept()).as("Invalid Accept header").isEqualTo(expected);
 	}
 
 	@Test  // SPR-14506
-	public void acceptWithMultipleCommaSeparatedHeaderValues() {
+	void acceptWithMultipleCommaSeparatedHeaderValues() {
 		headers.add("Accept", "text/html,text/pdf");
 		headers.add("Accept", "text/plain,text/csv");
-		List<MediaType> expected = Arrays.asList(new MediaType("text", "html"), new MediaType("text", "pdf"),
+		List<MediaType> expected = List.of(new MediaType("text", "html"), new MediaType("text", "pdf"),
 				new MediaType("text", "plain"), new MediaType("text", "csv"));
-		assertEquals("Invalid Accept header", expected, headers.getAccept());
+		assertThat(headers.getAccept()).as("Invalid Accept header").isEqualTo(expected);
 	}
 
 	@Test
-	public void acceptCharsets() {
+	void acceptCharsets() {
 		Charset charset1 = StandardCharsets.UTF_8;
 		Charset charset2 = StandardCharsets.ISO_8859_1;
-		List<Charset> charsets = new ArrayList<>(2);
-		charsets.add(charset1);
-		charsets.add(charset2);
+		List<Charset> charsets = List.of(charset1, charset2);
 		headers.setAcceptCharset(charsets);
-		assertEquals("Invalid Accept header", charsets, headers.getAcceptCharset());
-		assertEquals("Invalid Accept header", "utf-8, iso-8859-1", headers.getFirst("Accept-Charset"));
+		assertThat(headers.getAcceptCharset()).as("Invalid Accept header").isEqualTo(charsets);
+		assertThat(headers.getFirst("Accept-Charset")).as("Invalid Accept header").isEqualTo("utf-8, iso-8859-1");
 	}
 
 	@Test
-	public void acceptCharsetWildcard() {
+	void acceptCharsetWildcard() {
 		headers.set("Accept-Charset", "ISO-8859-1,utf-8;q=0.7,*;q=0.7");
-		assertEquals("Invalid Accept header", Arrays.asList(StandardCharsets.ISO_8859_1, StandardCharsets.UTF_8),
-				headers.getAcceptCharset());
+		assertThat(headers.getAcceptCharset()).as("Invalid Accept header").isEqualTo(List.of(StandardCharsets.ISO_8859_1, StandardCharsets.UTF_8));
 	}
 
 	@Test
-	public void allow() {
-		EnumSet<HttpMethod> methods = EnumSet.of(HttpMethod.GET, HttpMethod.POST);
+	void allow() {
+		Set<HttpMethod> methods = new LinkedHashSet<>(List.of(HttpMethod.GET, HttpMethod.POST));
 		headers.setAllow(methods);
-		assertEquals("Invalid Allow header", methods, headers.getAllow());
-		assertEquals("Invalid Allow header", "GET,POST", headers.getFirst("Allow"));
+		assertThat(headers.getAllow()).as("Invalid Allow header").isEqualTo(methods);
+		assertThat(headers.getFirst("Allow")).as("Invalid Allow header").isEqualTo("GET,POST");
 	}
 
 	@Test
-	public void contentLength() {
+	void contentLength() {
 		long length = 42L;
 		headers.setContentLength(length);
-		assertEquals("Invalid Content-Length header", length, headers.getContentLength());
-		assertEquals("Invalid Content-Length header", "42", headers.getFirst("Content-Length"));
+		assertThat(headers.getContentLength()).as("Invalid Content-Length header").isEqualTo(length);
+		assertThat(headers.getFirst("Content-Length")).as("Invalid Content-Length header").isEqualTo("42");
 	}
 
 	@Test
-	public void contentType() {
+	void setContentLengthWithNegativeValue() {
+		assertThatIllegalArgumentException().isThrownBy(() ->
+				headers.setContentLength(-1));
+	}
+
+	@Test
+	void getContentLengthReturnsMinusOneForAbsentHeader() {
+		assertThat(headers.getContentLength()).isEqualTo(-1);
+	}
+
+	@Test
+	void contentType() {
 		MediaType contentType = new MediaType("text", "html", StandardCharsets.UTF_8);
 		headers.setContentType(contentType);
-		assertEquals("Invalid Content-Type header", contentType, headers.getContentType());
-		assertEquals("Invalid Content-Type header", "text/html;charset=UTF-8", headers.getFirst("Content-Type"));
+		assertThat(headers.getContentType()).as("Invalid Content-Type header").isEqualTo(contentType);
+		assertThat(headers.getFirst("Content-Type")).as("Invalid Content-Type header").isEqualTo("text/html;charset=UTF-8");
 	}
 
 	@Test
-	public void location() throws URISyntaxException {
-		URI location = new URI("http://www.example.com/hotels");
+	void location() {
+		URI location = URI.create("https://www.example.com/hotels");
 		headers.setLocation(location);
-		assertEquals("Invalid Location header", location, headers.getLocation());
-		assertEquals("Invalid Location header", "http://www.example.com/hotels", headers.getFirst("Location"));
+		assertThat(headers.getLocation()).as("Invalid Location header").isEqualTo(location);
+		assertThat(headers.getFirst("Location")).as("Invalid Location header").isEqualTo("https://www.example.com/hotels");
 	}
 
 	@Test
-	public void eTag() {
+	void eTag() {
 		String eTag = "\"v2.6\"";
 		headers.setETag(eTag);
-		assertEquals("Invalid ETag header", eTag, headers.getETag());
-		assertEquals("Invalid ETag header", "\"v2.6\"", headers.getFirst("ETag"));
+		assertThat(headers.getETag()).as("Invalid ETag header").isEqualTo(eTag);
+		assertThat(headers.getFirst("ETag")).as("Invalid ETag header").isEqualTo("\"v2.6\"");
 	}
 
 	@Test
-	public void host() {
+	void host() {
 		InetSocketAddress host = InetSocketAddress.createUnresolved("localhost", 8080);
 		headers.setHost(host);
-		assertEquals("Invalid Host header", host, headers.getHost());
-		assertEquals("Invalid Host header", "localhost:8080", headers.getFirst("Host"));
+		assertThat(headers.getHost()).as("Invalid Host header").isEqualTo(host);
+		assertThat(headers.getFirst("Host")).as("Invalid Host header").isEqualTo("localhost:8080");
 	}
 
 	@Test
-	public void hostNoPort() {
+	void hostNoPort() {
 		InetSocketAddress host = InetSocketAddress.createUnresolved("localhost", 0);
 		headers.setHost(host);
-		assertEquals("Invalid Host header", host, headers.getHost());
-		assertEquals("Invalid Host header", "localhost", headers.getFirst("Host"));
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void illegalETag() {
-		String eTag = "v2.6";
-		headers.setETag(eTag);
-		assertEquals("Invalid ETag header", eTag, headers.getETag());
-		assertEquals("Invalid ETag header", "\"v2.6\"", headers.getFirst("ETag"));
+		assertThat(headers.getHost()).as("Invalid Host header").isEqualTo(host);
+		assertThat(headers.getFirst("Host")).as("Invalid Host header").isEqualTo("localhost");
 	}
 
 	@Test
-	public void ifMatch() {
+	void ipv6Host() {
+		InetSocketAddress host = InetSocketAddress.createUnresolved("[::1]", 0);
+		headers.setHost(host);
+		assertThat(headers.getHost()).as("Invalid Host header").isEqualTo(host);
+		assertThat(headers.getFirst("Host")).as("Invalid Host header").isEqualTo("[::1]");
+	}
+
+	@Test // gh-33716
+	void hostDeletion() {
+		InetSocketAddress host = InetSocketAddress.createUnresolved("localhost", 8080);
+		headers.setHost(host);
+		headers.setHost(null);
+		assertThat(headers.getHost()).as("Host is not deleted").isEqualTo(null);
+		assertThat(headers.getFirst("Host")).as("Host is not deleted").isEqualTo(null);
+	}
+
+	@Test
+	void eTagWithoutQuotes() {
+		headers.setETag("v2.6");
+		assertThat(headers.getETag()).isEqualTo("\"v2.6\"");
+	}
+
+	@Test
+	void weakETagWithoutLeadingQuote() {
+		headers.setETag("W/v2.6\"");
+		assertThat(headers.getETag()).isEqualTo("\"W/v2.6\"\"");
+	}
+
+	@Test
+	void ifMatch() {
 		String ifMatch = "\"v2.6\"";
 		headers.setIfMatch(ifMatch);
-		assertEquals("Invalid If-Match header", ifMatch, headers.getIfMatch().get(0));
-		assertEquals("Invalid If-Match header", "\"v2.6\"", headers.getFirst("If-Match"));
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void ifMatchIllegalHeader() {
-		headers.setIfMatch("Illegal");
-		headers.getIfMatch();
+		assertThat(headers.getIfMatch()).containsExactly(ifMatch);
+		assertThat(headers.getFirst("If-Match")).as("Invalid If-Match header").isEqualTo("\"v2.6\"");
 	}
 
 	@Test
-	public void ifMatchMultipleHeaders() {
+	void ifMatchIllegalHeader() {
+		headers.setIfMatch("Illegal");
+		assertThatIllegalArgumentException().isThrownBy(headers::getIfMatch);
+	}
+
+	@Test
+	void ifMatchMultipleHeaders() {
 		headers.add(HttpHeaders.IF_MATCH, "\"v2,0\"");
 		headers.add(HttpHeaders.IF_MATCH, "W/\"v2,1\", \"v2,2\"");
-		assertEquals("Invalid If-Match header", "\"v2,0\"", headers.get(HttpHeaders.IF_MATCH).get(0));
-		assertEquals("Invalid If-Match header", "W/\"v2,1\", \"v2,2\"", headers.get(HttpHeaders.IF_MATCH).get(1));
-		assertThat(headers.getIfMatch(), Matchers.contains("\"v2,0\"", "W/\"v2,1\"", "\"v2,2\""));
+		assertThat(headers.get(HttpHeaders.IF_MATCH)).containsExactly("\"v2,0\"", "W/\"v2,1\", \"v2,2\"");
+		assertThat(headers.getIfMatch()).contains("\"v2,0\"", "W/\"v2,1\"", "\"v2,2\"");
 	}
 
 	@Test
-	public void ifNoneMatch() {
+	void ifNoneMatch() {
 		String ifNoneMatch = "\"v2.6\"";
 		headers.setIfNoneMatch(ifNoneMatch);
-		assertEquals("Invalid If-None-Match header", ifNoneMatch, headers.getIfNoneMatch().get(0));
-		assertEquals("Invalid If-None-Match header", "\"v2.6\"", headers.getFirst("If-None-Match"));
+		assertThat(headers.getIfNoneMatch()).containsExactly(ifNoneMatch);
+		assertThat(headers.getFirst("If-None-Match")).as("Invalid If-None-Match header").isEqualTo("\"v2.6\"");
 	}
 
 	@Test
-	public void ifNoneMatchWildCard() {
+	void ifNoneMatchWildCard() {
 		String ifNoneMatch = "*";
 		headers.setIfNoneMatch(ifNoneMatch);
-		assertEquals("Invalid If-None-Match header", ifNoneMatch, headers.getIfNoneMatch().get(0));
-		assertEquals("Invalid If-None-Match header", "*", headers.getFirst("If-None-Match"));
+		assertThat(headers.getIfNoneMatch()).containsExactly(ifNoneMatch);
+		assertThat(headers.getFirst("If-None-Match")).as("Invalid If-None-Match header").isEqualTo("*");
 	}
 
 	@Test
-	public void ifNoneMatchList() {
+	void ifNoneMatchList() {
 		String ifNoneMatch1 = "\"v2.6\"";
 		String ifNoneMatch2 = "\"v2.7\", \"v2.8\"";
 		List<String> ifNoneMatchList = new ArrayList<>(2);
 		ifNoneMatchList.add(ifNoneMatch1);
 		ifNoneMatchList.add(ifNoneMatch2);
 		headers.setIfNoneMatch(ifNoneMatchList);
-		assertThat(headers.getIfNoneMatch(), Matchers.contains("\"v2.6\"", "\"v2.7\"", "\"v2.8\""));
-		assertEquals("Invalid If-None-Match header", "\"v2.6\", \"v2.7\", \"v2.8\"", headers.getFirst("If-None-Match"));
+		assertThat(headers.getIfNoneMatch()).contains("\"v2.6\"", "\"v2.7\"", "\"v2.8\"");
+		assertThat(headers.getFirst("If-None-Match")).as("Invalid If-None-Match header").isEqualTo("\"v2.6\", \"v2.7\", \"v2.8\"");
 	}
 
 	@Test
-	public void date() {
+	void date() {
 		Calendar calendar = new GregorianCalendar(2008, 11, 18, 11, 20);
 		calendar.setTimeZone(TimeZone.getTimeZone("CET"));
 		long date = calendar.getTimeInMillis();
 		headers.setDate(date);
-		assertEquals("Invalid Date header", date, headers.getDate());
-		assertEquals("Invalid Date header", "Thu, 18 Dec 2008 10:20:00 GMT", headers.getFirst("date"));
+		assertThat(headers.getDate()).as("Invalid Date header").isEqualTo(date);
+		assertThat(headers.getFirst("date")).as("Invalid Date header").isEqualTo("Thu, 18 Dec 2008 10:20:00 GMT");
 
 		// RFC 850
 		headers.set("Date", "Thu, 18 Dec 2008 10:20:00 GMT");
-		assertEquals("Invalid Date header", date, headers.getDate());
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void dateInvalid() {
-		headers.set("Date", "Foo Bar Baz");
-		headers.getDate();
+		assertThat(headers.getDate()).as("Invalid Date header").isEqualTo(date);
 	}
 
 	@Test
-	public void dateOtherLocale() {
+	void dateInvalid() {
+		headers.set("Date", "Foo Bar Baz");
+		assertThatIllegalArgumentException().isThrownBy(headers::getDate);
+	}
+
+	@Test
+	@SuppressWarnings("deprecation")  // for Locale constructors on JDK 19
+	void dateOtherLocale() {
 		Locale defaultLocale = Locale.getDefault();
 		try {
 			Locale.setDefault(new Locale("nl", "nl"));
@@ -248,8 +330,8 @@ public class HttpHeadersTests {
 			calendar.setTimeZone(TimeZone.getTimeZone("CET"));
 			long date = calendar.getTimeInMillis();
 			headers.setDate(date);
-			assertEquals("Invalid Date header", "Thu, 18 Dec 2008 10:20:00 GMT", headers.getFirst("date"));
-			assertEquals("Invalid Date header", date, headers.getDate());
+			assertThat(headers.getFirst("date")).as("Invalid Date header").isEqualTo("Thu, 18 Dec 2008 10:20:00 GMT");
+			assertThat(headers.getDate()).as("Invalid Date header").isEqualTo(date);
 		}
 		finally {
 			Locale.setDefault(defaultLocale);
@@ -257,188 +339,525 @@ public class HttpHeadersTests {
 	}
 
 	@Test
-	public void lastModified() {
+	void lastModified() {
 		Calendar calendar = new GregorianCalendar(2008, 11, 18, 11, 20);
 		calendar.setTimeZone(TimeZone.getTimeZone("CET"));
 		long date = calendar.getTimeInMillis();
 		headers.setLastModified(date);
-		assertEquals("Invalid Last-Modified header", date, headers.getLastModified());
-		assertEquals("Invalid Last-Modified header", "Thu, 18 Dec 2008 10:20:00 GMT",
-				headers.getFirst("last-modified"));
+		assertThat(headers.getLastModified()).as("Invalid Last-Modified header").isEqualTo(date);
+		assertThat(headers.getFirst("last-modified")).as("Invalid Last-Modified header").isEqualTo("Thu, 18 Dec 2008 10:20:00 GMT");
 	}
 
 	@Test
-	public void expires() {
+	void expiresLong() {
 		Calendar calendar = new GregorianCalendar(2008, 11, 18, 11, 20);
 		calendar.setTimeZone(TimeZone.getTimeZone("CET"));
 		long date = calendar.getTimeInMillis();
 		headers.setExpires(date);
-		assertEquals("Invalid Expires header", date, headers.getExpires());
-		assertEquals("Invalid Expires header", "Thu, 18 Dec 2008 10:20:00 GMT", headers.getFirst("expires"));
-	}
-
-	@Test  // SPR-10648 (example is from INT-3063)
-	public void expiresInvalidDate() {
-		headers.set("Expires", "-1");
-		assertEquals(-1, headers.getExpires());
+		assertThat(headers.getExpires()).as("Invalid Expires header").isEqualTo(date);
+		assertThat(headers.getFirst("expires")).as("Invalid Expires header").isEqualTo("Thu, 18 Dec 2008 10:20:00 GMT");
 	}
 
 	@Test
-	public void ifModifiedSince() {
+	void expiresZonedDateTime() {
+		ZonedDateTime zonedDateTime = ZonedDateTime.of(2008, 12, 18, 10, 20, 0, 0, ZoneOffset.UTC);
+		headers.setExpires(zonedDateTime);
+		assertThat(headers.getExpires()).as("Invalid Expires header").isEqualTo(zonedDateTime.toInstant().toEpochMilli());
+		assertThat(headers.getFirst("expires")).as("Invalid Expires header").isEqualTo("Thu, 18 Dec 2008 10:20:00 GMT");
+	}
+
+	@Test  // SPR-10648 (example is from INT-3063)
+	void expiresInvalidDate() {
+		headers.set("Expires", "-1");
+		assertThat(headers.getExpires()).isEqualTo(-1);
+	}
+
+	@Test
+	void ifModifiedSince() {
 		Calendar calendar = new GregorianCalendar(2008, 11, 18, 11, 20);
 		calendar.setTimeZone(TimeZone.getTimeZone("CET"));
 		long date = calendar.getTimeInMillis();
 		headers.setIfModifiedSince(date);
-		assertEquals("Invalid If-Modified-Since header", date, headers.getIfModifiedSince());
-		assertEquals("Invalid If-Modified-Since header", "Thu, 18 Dec 2008 10:20:00 GMT",
-				headers.getFirst("if-modified-since"));
+		assertThat(headers.getIfModifiedSince()).as("Invalid If-Modified-Since header").isEqualTo(date);
+		assertThat(headers.getFirst("if-modified-since")).as("Invalid If-Modified-Since header").isEqualTo("Thu, 18 Dec 2008 10:20:00 GMT");
 	}
 
 	@Test  // SPR-14144
-	public void invalidIfModifiedSinceHeader() {
+	void invalidIfModifiedSinceHeader() {
 		headers.set(HttpHeaders.IF_MODIFIED_SINCE, "0");
-		assertEquals(-1, headers.getIfModifiedSince());
+		assertThat(headers.getIfModifiedSince()).isEqualTo(-1);
 
 		headers.set(HttpHeaders.IF_MODIFIED_SINCE, "-1");
-		assertEquals(-1, headers.getIfModifiedSince());
+		assertThat(headers.getIfModifiedSince()).isEqualTo(-1);
 
 		headers.set(HttpHeaders.IF_MODIFIED_SINCE, "XXX");
-		assertEquals(-1, headers.getIfModifiedSince());
+		assertThat(headers.getIfModifiedSince()).isEqualTo(-1);
 	}
 
 	@Test
-	public void pragma() {
+	void pragma() {
 		String pragma = "no-cache";
 		headers.setPragma(pragma);
-		assertEquals("Invalid Pragma header", pragma, headers.getPragma());
-		assertEquals("Invalid Pragma header", "no-cache", headers.getFirst("pragma"));
+		assertThat(headers.getPragma()).as("Invalid Pragma header").isEqualTo(pragma);
+		assertThat(headers.getFirst("pragma")).as("Invalid Pragma header").isEqualTo("no-cache");
 	}
 
 	@Test
-	public void cacheControl() {
-		String cacheControl = "no-cache";
-		headers.setCacheControl(cacheControl);
-		assertEquals("Invalid Cache-Control header", cacheControl, headers.getCacheControl());
-		assertEquals("Invalid Cache-Control header", "no-cache", headers.getFirst("cache-control"));
+	void cacheControl() {
+		headers.setCacheControl("no-cache");
+		assertThat(headers.getCacheControl()).as("Invalid Cache-Control header").isEqualTo("no-cache");
+		assertThat(headers.getFirst("cache-control")).as("Invalid Cache-Control header").isEqualTo("no-cache");
 	}
 
 	@Test
-	public void cacheControlAllValues() {
+	void cacheControlBuilder() {
+		headers.setCacheControl(CacheControl.noCache());
+		assertThat(headers.getCacheControl()).as("Invalid Cache-Control header").isEqualTo("no-cache");
+		assertThat(headers.getFirst("cache-control")).as("Invalid Cache-Control header").isEqualTo("no-cache");
+	}
+
+	@Test
+	void cacheControlEmpty() {
+		headers.setCacheControl(CacheControl.empty());
+		assertThat(headers.getCacheControl()).as("Invalid Cache-Control header").isNull();
+		assertThat(headers.getFirst("cache-control")).as("Invalid Cache-Control header").isNull();
+	}
+
+	@Test
+	void cacheControlAllValues() {
 		headers.add(HttpHeaders.CACHE_CONTROL, "max-age=1000, public");
 		headers.add(HttpHeaders.CACHE_CONTROL, "s-maxage=1000");
-		assertThat(headers.getCacheControl(), is("max-age=1000, public, s-maxage=1000"));
+		assertThat(headers.getCacheControl()).isEqualTo("max-age=1000, public, s-maxage=1000");
 	}
 
 	@Test
-	public void contentDisposition() {
-		headers.setContentDispositionFormData("name", null);
-		assertEquals("Invalid Content-Disposition header", "form-data; name=\"name\"",
-				headers.getFirst("Content-Disposition"));
+	void contentDisposition() {
+		ContentDisposition disposition = headers.getContentDisposition();
+		assertThat(disposition).isNotNull();
+		assertThat(headers.getContentDisposition()).as("Invalid Content-Disposition header").isEqualTo(ContentDisposition.empty());
 
-		headers.setContentDispositionFormData("name", "filename");
-		assertEquals("Invalid Content-Disposition header", "form-data; name=\"name\"; filename=\"filename\"",
-				headers.getFirst("Content-Disposition"));
-
-		headers.setContentDispositionFormData("name", "中文.txt", StandardCharsets.UTF_8);
-		assertEquals("Invalid Content-Disposition header",
-				"form-data; name=\"name\"; filename*=UTF-8''%E4%B8%AD%E6%96%87.txt",
-				headers.getFirst("Content-Disposition"));
+		disposition = ContentDisposition.attachment().name("foo").filename("foo.txt").build();
+		headers.setContentDisposition(disposition);
+		assertThat(headers.getContentDisposition()).as("Invalid Content-Disposition header").isEqualTo(disposition);
 	}
 
 	@Test  // SPR-11917
-	public void getAllowEmptySet() {
-		headers.setAllow(Collections.<HttpMethod> emptySet());
-		assertThat(headers.getAllow(), Matchers.emptyCollectionOf(HttpMethod.class));
+	void getAllowEmptySet() {
+		headers.setAllow(Collections.emptySet());
+		assertThat(headers.getAllow()).isEmpty();
 	}
 
 	@Test
-	public void accessControlAllowCredentials() {
-		assertFalse(headers.getAccessControlAllowCredentials());
+	void accessControlAllowCredentials() {
+		assertThat(headers.getAccessControlAllowCredentials()).isFalse();
 		headers.setAccessControlAllowCredentials(false);
-		assertFalse(headers.getAccessControlAllowCredentials());
+		assertThat(headers.getAccessControlAllowCredentials()).isFalse();
 		headers.setAccessControlAllowCredentials(true);
-		assertTrue(headers.getAccessControlAllowCredentials());
+		assertThat(headers.getAccessControlAllowCredentials()).isTrue();
 	}
 
 	@Test
-	public void accessControlAllowHeaders() {
+	void accessControlAllowHeaders() {
 		List<String> allowedHeaders = headers.getAccessControlAllowHeaders();
-		assertThat(allowedHeaders, Matchers.emptyCollectionOf(String.class));
-		headers.setAccessControlAllowHeaders(Arrays.asList("header1", "header2"));
+		assertThat(allowedHeaders).isEmpty();
+		headers.setAccessControlAllowHeaders(List.of("header1", "header2"));
 		allowedHeaders = headers.getAccessControlAllowHeaders();
-		assertEquals(allowedHeaders, Arrays.asList("header1", "header2"));
+		assertThat(List.of("header1", "header2")).isEqualTo(allowedHeaders);
 	}
 
 	@Test
-	public void accessControlAllowHeadersMultipleValues() {
+	void accessControlAllowHeadersMultipleValues() {
 		List<String> allowedHeaders = headers.getAccessControlAllowHeaders();
-		assertThat(allowedHeaders, Matchers.emptyCollectionOf(String.class));
+		assertThat(allowedHeaders).isEmpty();
 		headers.add(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, "header1, header2");
 		headers.add(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, "header3");
 		allowedHeaders = headers.getAccessControlAllowHeaders();
-		assertEquals(Arrays.asList("header1", "header2", "header3"), allowedHeaders);
+		assertThat(allowedHeaders).isEqualTo(List.of("header1", "header2", "header3"));
 	}
 
 	@Test
-	public void accessControlAllowMethods() {
+	void accessControlAllowMethods() {
 		List<HttpMethod> allowedMethods = headers.getAccessControlAllowMethods();
-		assertThat(allowedMethods, Matchers.emptyCollectionOf(HttpMethod.class));
-		headers.setAccessControlAllowMethods(Arrays.asList(HttpMethod.GET, HttpMethod.POST));
+		assertThat(allowedMethods).isEmpty();
+		headers.setAccessControlAllowMethods(List.of(HttpMethod.GET, HttpMethod.POST));
 		allowedMethods = headers.getAccessControlAllowMethods();
-		assertEquals(allowedMethods, Arrays.asList(HttpMethod.GET, HttpMethod.POST));
+		assertThat(List.of(HttpMethod.GET, HttpMethod.POST)).isEqualTo(allowedMethods);
 	}
 
 	@Test
-	public void accessControlAllowOrigin() {
-		assertNull(headers.getAccessControlAllowOrigin());
+	void accessControlAllowOrigin() {
+		assertThat(headers.getAccessControlAllowOrigin()).isNull();
 		headers.setAccessControlAllowOrigin("*");
-		assertEquals("*", headers.getAccessControlAllowOrigin());
+		assertThat(headers.getAccessControlAllowOrigin()).isEqualTo("*");
 	}
 
 	@Test
-	public void accessControlExposeHeaders() {
+	void accessControlExposeHeaders() {
 		List<String> exposedHeaders = headers.getAccessControlExposeHeaders();
-		assertThat(exposedHeaders, Matchers.emptyCollectionOf(String.class));
-		headers.setAccessControlExposeHeaders(Arrays.asList("header1", "header2"));
+		assertThat(exposedHeaders).isEmpty();
+		headers.setAccessControlExposeHeaders(List.of("header1", "header2"));
 		exposedHeaders = headers.getAccessControlExposeHeaders();
-		assertEquals(exposedHeaders, Arrays.asList("header1", "header2"));
+		assertThat(List.of("header1", "header2")).isEqualTo(exposedHeaders);
 	}
 
 	@Test
-	public void accessControlMaxAge() {
-		assertEquals(-1, headers.getAccessControlMaxAge());
+	void accessControlMaxAge() {
+		assertThat(headers.getAccessControlMaxAge()).isEqualTo(-1);
 		headers.setAccessControlMaxAge(3600);
-		assertEquals(3600, headers.getAccessControlMaxAge());
+		assertThat(headers.getAccessControlMaxAge()).isEqualTo(3600);
 	}
 
 	@Test
-	public void accessControlRequestHeaders() {
+	void accessControlRequestHeaders() {
 		List<String> requestHeaders = headers.getAccessControlRequestHeaders();
-		assertThat(requestHeaders, Matchers.emptyCollectionOf(String.class));
-		headers.setAccessControlRequestHeaders(Arrays.asList("header1", "header2"));
+		assertThat(requestHeaders).isEmpty();
+		headers.setAccessControlRequestHeaders(List.of("header1", "header2"));
 		requestHeaders = headers.getAccessControlRequestHeaders();
-		assertEquals(requestHeaders, Arrays.asList("header1", "header2"));
+		assertThat(List.of("header1", "header2")).isEqualTo(requestHeaders);
 	}
 
 	@Test
-	public void accessControlRequestMethod() {
-		assertNull(headers.getAccessControlRequestMethod());
+	void accessControlRequestMethod() {
+		assertThat(headers.getAccessControlRequestMethod()).isNull();
 		headers.setAccessControlRequestMethod(HttpMethod.POST);
-		assertEquals(HttpMethod.POST, headers.getAccessControlRequestMethod());
+		assertThat(headers.getAccessControlRequestMethod()).isEqualTo(HttpMethod.POST);
 	}
 
-	@Test  // SPR-14547
-	public void encodeHeaderFieldParam() {
-		String result = HttpHeaders.encodeHeaderFieldParam("test.txt", StandardCharsets.US_ASCII);
-		assertEquals("test.txt", result);
+	@Test
+	void acceptLanguage() {
+		String headerValue = "fr-ch, fr;q=0.9, en-*;q=0.8, de;q=0.7, *-us;q=0.6, *;q=0.5";
+		headers.setAcceptLanguage(Locale.LanguageRange.parse(headerValue));
+		assertThat(headers.getFirst(HttpHeaders.ACCEPT_LANGUAGE)).isEqualTo(headerValue);
 
-		result = HttpHeaders.encodeHeaderFieldParam("中文.txt", StandardCharsets.UTF_8);
-		assertEquals("UTF-8''%E4%B8%AD%E6%96%87.txt", result);
+		List<Locale.LanguageRange> expectedRanges = List.of(
+				new Locale.LanguageRange("fr-ch"),
+				new Locale.LanguageRange("fr", 0.9),
+				new Locale.LanguageRange("en-*", 0.8),
+				new Locale.LanguageRange("de", 0.7),
+				new Locale.LanguageRange("*-us", 0.6),
+				new Locale.LanguageRange("*", 0.5)
+		);
+		assertThat(headers.getAcceptLanguage()).isEqualTo(expectedRanges);
+		assertThat(headers.getAcceptLanguageAsLocales()).containsExactly(
+				Locale.forLanguageTag("fr-ch"),
+				Locale.forLanguageTag("fr"),
+				Locale.forLanguageTag("en"),
+				Locale.forLanguageTag("de"));
+
+		headers.setAcceptLanguageAsLocales(Collections.singletonList(Locale.FRANCE));
+		assertThat(headers.getAcceptLanguageAsLocales()).first().isEqualTo(Locale.FRANCE);
 	}
 
-	@Test(expected = IllegalArgumentException.class)
-	public void encodeHeaderFieldParamInvalidCharset() {
-		HttpHeaders.encodeHeaderFieldParam("test", StandardCharsets.UTF_16);
+	@Test // gh-32259
+	void acceptLanguageTrailingSemicolon() {
+		String headerValue = "en-us,en;,nl;";
+		headers.set(HttpHeaders.ACCEPT_LANGUAGE, headerValue);
+		assertThat(headers.getFirst(HttpHeaders.ACCEPT_LANGUAGE)).isEqualTo(headerValue);
+
+		List<Locale.LanguageRange> expectedRanges = List.of(
+				new Locale.LanguageRange("en-us"),
+				new Locale.LanguageRange("en"),
+				new Locale.LanguageRange("nl")
+		);
+		assertThat(headers.getAcceptLanguage()).isEqualTo(expectedRanges);
+	}
+
+	@Test // SPR-15603
+	void acceptLanguageWithEmptyValue() {
+		this.headers.set(HttpHeaders.ACCEPT_LANGUAGE, "");
+		assertThat(this.headers.getAcceptLanguageAsLocales()).isEqualTo(Collections.emptyList());
+	}
+
+	@Test
+	void contentLanguage() {
+		headers.setContentLanguage(Locale.FRANCE);
+		assertThat(headers.getContentLanguage()).isEqualTo(Locale.FRANCE);
+		assertThat(headers.getFirst(HttpHeaders.CONTENT_LANGUAGE)).isEqualTo("fr-FR");
+	}
+
+	@Test
+	void contentLanguageSerialized() {
+		headers.set(HttpHeaders.CONTENT_LANGUAGE, "de, en_CA");
+		assertThat(headers.getContentLanguage()).as("Expected one (first) locale").isEqualTo(Locale.GERMAN);
+	}
+
+	@Test
+	void firstDate() {
+		headers.setDate(HttpHeaders.DATE, 1496370120000L);
+		assertThat(headers.getFirstDate(HttpHeaders.DATE)).isEqualTo(1496370120000L);
+
+		headers.clear();
+
+		headers.add(HttpHeaders.DATE, "Fri, 02 Jun 2017 02:22:00 GMT");
+		headers.add(HttpHeaders.DATE, "Sat, 18 Dec 2010 10:20:00 GMT");
+		assertThat(headers.getFirstDate(HttpHeaders.DATE)).isEqualTo(1496370120000L);
+	}
+
+	@Test
+	void firstZonedDateTime() {
+		ZonedDateTime date = ZonedDateTime.of(2017, 6, 2, 2, 22, 0, 0, ZoneOffset.UTC);
+		headers.setZonedDateTime(HttpHeaders.DATE, date);
+		assertThat(headers.getFirst(HttpHeaders.DATE)).isEqualTo("Fri, 02 Jun 2017 02:22:00 GMT");
+		assertThat(headers.getFirstZonedDateTime(HttpHeaders.DATE).isEqual(date)).isTrue();
+
+		headers.clear();
+		headers.add(HttpHeaders.DATE, "Fri, 02 Jun 2017 02:22:00 GMT");
+		headers.add(HttpHeaders.DATE, "Sat, 18 Dec 2010 10:20:00 GMT");
+		assertThat(headers.getFirstZonedDateTime(HttpHeaders.DATE).isEqual(date)).isTrue();
+		assertThat(headers.get(HttpHeaders.DATE)).isEqualTo(List.of("Fri, 02 Jun 2017 02:22:00 GMT",
+				"Sat, 18 Dec 2010 10:20:00 GMT"));
+
+		// obsolete RFC 850 format
+		headers.clear();
+		headers.set(HttpHeaders.DATE, "Friday, 02-Jun-17 02:22:00 GMT");
+		assertThat(headers.getFirstZonedDateTime(HttpHeaders.DATE).isEqual(date)).isTrue();
+
+		// ANSI C's asctime() format
+		headers.clear();
+		headers.set(HttpHeaders.DATE, "Fri Jun 02 02:22:00 2017");
+		assertThat(headers.getFirstZonedDateTime(HttpHeaders.DATE).isEqual(date)).isTrue();
+	}
+
+	@Test
+	void basicAuth() {
+		String username = "foo";
+		String password = "bar";
+		headers.setBasicAuth(username, password);
+		String authorization = headers.getFirst(HttpHeaders.AUTHORIZATION);
+		assertThat(authorization).isNotNull();
+		assertThat(authorization).startsWith("Basic ");
+		byte[] result = Base64.getDecoder().decode(authorization.substring(6).getBytes(StandardCharsets.ISO_8859_1));
+		assertThat(new String(result, StandardCharsets.ISO_8859_1)).isEqualTo("foo:bar");
+	}
+
+	@Test
+	void basicAuthIllegalChar() {
+		String username = "foo";
+		String password = "\u03BB";
+		assertThatIllegalArgumentException().isThrownBy(() -> headers.setBasicAuth(username, password));
+	}
+
+	@Test
+	void bearerAuth() {
+		String token = "foo";
+
+		headers.setBearerAuth(token);
+		String authorization = headers.getFirst(HttpHeaders.AUTHORIZATION);
+		assertThat(authorization).isEqualTo("Bearer foo");
+	}
+
+	@ParameterizedTest
+	@CsvSource(value = {
+					"@0,0",
+					"@1,1000",
+					"@10,10000",
+					"@-1,-1000",
+					"@1659578233,1659578233000", // Example from RFC
+					"@-62135596800,-62135596800000", // Example from RFC
+					"@253402214400,253402214400000", // Example from RFC
+	})
+	void rfc9651Dates_valid(String value, long timestampMillis) {
+		headers.set("Deprecation", value);
+		assertThat(headers.getFirstDate("Deprecation")).isEqualTo(timestampMillis);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+					"@",
+					" @1",
+					"@ 1",
+					"@0000-",
+					"@15+",
+					"@12p",
+					"@0x15",
+	})
+	void rfc9651Dates_invalid(String value) {
+		headers.set("Deprecation", value);
+		assertThatIllegalArgumentException().isThrownBy(() -> headers.getFirstDate("Deprecation"));
+	}
+
+
+	@Nested
+	class MapEntriesTests {
+
+		@Test
+		void keySetOperations() {
+			headers.add("Alpha", "apple");
+			headers.add("Bravo", "banana");
+			Set<String> keySet = headers.headerNames();
+
+			// Please DO NOT simplify the following with AssertJ's fluent API.
+			//
+			// We explicitly invoke methods directly on HttpHeaders#keySet()
+			// here to check the behavior of the entire contract.
+
+			// isEmpty() and size()
+			assertThat(keySet).isNotEmpty();
+			assertThat(keySet).hasSize(2);
+
+			// contains()
+			assertThat(keySet.contains("Alpha")).as("Alpha should be present").isTrue();
+			assertThat(keySet.contains("alpha")).as("alpha should be present").isTrue();
+			assertThat(keySet.contains("Bravo")).as("Bravo should be present").isTrue();
+			assertThat(keySet.contains("BRAVO")).as("BRAVO should be present").isTrue();
+			assertThat(keySet.contains("Charlie")).as("Charlie should not be present").isFalse();
+
+			// toArray()
+			assertThat(keySet.toArray()).isEqualTo(new String[] {"Alpha", "Bravo"});
+
+			// spliterator() via stream()
+			assertThat(keySet.stream().collect(toList())).isEqualTo(List.of("Alpha", "Bravo"));
+
+			// iterator()
+			List<String> results = new ArrayList<>();
+			keySet.iterator().forEachRemaining(results::add);
+			assertThat(results).isEqualTo(List.of("Alpha", "Bravo"));
+
+			// remove()
+			assertThat(keySet.remove("Alpha")).isTrue();
+			assertThat(keySet).hasSize(1);
+			assertThat(headers.size()).isOne();
+			assertThat(keySet.remove("Alpha")).isFalse();
+			assertThat(keySet).hasSize(1);
+			assertThat(headers.size()).isOne();
+
+			// clear()
+			keySet.clear();
+			assertThat(keySet).isEmpty();
+			assertThat(keySet).isEmpty();
+			assertThat(headers.isEmpty()).as("isEmpty").isTrue();
+			assertThat(headers.isEmpty()).as("isEmpty").isTrue();
+
+			// Unsupported operations
+			assertThatExceptionOfType(UnsupportedOperationException.class)
+					.isThrownBy(() -> keySet.add("x"));
+			assertThatExceptionOfType(UnsupportedOperationException.class)
+					.isThrownBy(() -> keySet.addAll(Collections.singleton("enigma")));
+		}
+
+		/**
+		 * This method intentionally checks a wider/different range of functionality
+		 * than {@link #removalFromKeySetRemovesEntryFromUnderlyingMap()}.
+		 */
+		@Test // https://github.com/spring-projects/spring-framework/issues/23633
+		void keySetRemovalChecks() {
+			// --- Given ---
+			headers.add("Alpha", "apple");
+			headers.add("Bravo", "banana");
+			assertThat(headers.headerNames()).containsOnly("Alpha", "Bravo");
+
+			// --- When ---
+			boolean removed = headers.headerNames().remove("Alpha");
+
+			// --- Then ---
+
+			// Please DO NOT simplify the following with AssertJ's fluent API.
+			//
+			// We explicitly invoke methods directly on HttpHeaders here to check
+			// the behavior of the entire contract.
+
+			assertThat(removed).isTrue();
+			assertThat(headers.headerNames().remove("Alpha")).isFalse();
+			assertThat(headers.size()).isOne();
+			assertThat(headers.containsHeader("Alpha")).as("Alpha should have been removed").isFalse();
+			assertThat(headers.containsHeader("Bravo")).as("Bravo should be present").isTrue();
+			assertThat(headers.headerNames()).containsOnly("Bravo");
+			assertThat(headers.headerSet()).containsOnly(entry("Bravo", List.of("banana")));
+		}
+
+		@Test
+		void removalFromKeySetRemovesEntryFromUnderlyingMap() {
+			String headerName = "MyHeader";
+			String headerValue = "value";
+
+			assertThat(headers.isEmpty()).as("isEmpty").isTrue();
+			headers.add(headerName, headerValue);
+			assertThat(headers.containsHeader(headerName)).isTrue();
+			headers.headerNames().removeIf(key -> key.equals(headerName));
+			assertThat(headers.isEmpty()).as("isEmpty").isTrue();
+			headers.add(headerName, headerValue);
+			assertThat(headers.get(headerName)).containsExactly(headerValue);
+		}
+
+		@Test
+		void removalFromEntrySetRemovesEntryFromUnderlyingMap() {
+			String headerName = "MyHeader";
+			String headerValue = "value";
+
+			assertThat(headers.isEmpty()).as("isEmpty").isTrue();
+			headers.add(headerName, headerValue);
+			assertThat(headers.containsHeader(headerName)).isTrue();
+			headers.headerSet().removeIf(entry -> entry.getKey().equals(headerName));
+			assertThat(headers.isEmpty()).as("isEmpty").isTrue();
+			headers.add(headerName, headerValue);
+			assertThat(headers.get(headerName)).containsExactly(headerValue);
+		}
+
+		@Test
+		void readOnlyHttpHeadersRetainEntrySetOrder() {
+			headers.add("aardvark", "enigma");
+			headers.add("beaver", "enigma");
+			headers.add("cat", "enigma");
+			headers.add("dog", "enigma");
+			headers.add("elephant", "enigma");
+
+			String[] expectedKeys = new String[] { "aardvark", "beaver", "cat", "dog", "elephant" };
+
+			assertThat(headers.headerSet()).extracting(Entry::getKey).containsExactly(expectedKeys);
+
+			HttpHeaders readOnlyHttpHeaders = HttpHeaders.readOnlyHttpHeaders(headers);
+			assertThat(readOnlyHttpHeaders.headerSet()).extracting(Entry::getKey).containsExactly(expectedKeys);
+		}
+
+		@Test
+		void readOnlyHttpHeadersCopyOrderTest() {
+			headers.add("aardvark", "enigma");
+			headers.add("beaver", "enigma");
+			headers.add("cat", "enigma");
+			headers.add("dog", "enigma");
+			headers.add("elephant", "enigma");
+
+			String[] expectedKeys = new String[] { "aardvark", "beaver", "cat", "dog", "elephant" };
+
+			HttpHeaders readOnlyHttpHeaders = HttpHeaders.readOnlyHttpHeaders(headers);
+
+			HttpHeaders forEachHeaders = new HttpHeaders();
+			readOnlyHttpHeaders.forEach(forEachHeaders::putIfAbsent);
+			assertThat(forEachHeaders.headerSet()).extracting(Entry::getKey).containsExactly(expectedKeys);
+
+			HttpHeaders putAllHeaders = new HttpHeaders();
+			putAllHeaders.putAll(readOnlyHttpHeaders);
+			assertThat(putAllHeaders.headerSet()).extracting(Entry::getKey).containsExactly(expectedKeys);
+
+			HttpHeaders addAllHeaders = new HttpHeaders();
+			addAllHeaders.addAll(readOnlyHttpHeaders);
+			assertThat(addAllHeaders.headerSet()).extracting(Entry::getKey).containsExactly(expectedKeys);
+		}
+
+		@Test // gh-25034
+		void equalsUnwrapsHttpHeaders() {
+			HttpHeaders headers1 = new HttpHeaders();
+			HttpHeaders headers2 = new HttpHeaders(new HttpHeaders(headers1));
+
+			assertThat(headers1).isEqualTo(headers2);
+			assertThat(headers2).isEqualTo(headers1);
+		}
+
+		@Test
+		void getValuesAsList() {
+			HttpHeaders headers = new HttpHeaders();
+			headers.add("Foo", "Bar");
+			headers.add("Foo", "Baz, Qux");
+			headers.add("Quux", "\t\"Corge\", \"Grault\"");
+			headers.add("Garply", " Waldo \"Fred\\!\", \"\tPlugh, Xyzzy! \"");
+			headers.add("Example-Dates", "\"Sat, 04 May 1996\", \"Wed, 14 Sep 2005\"");
+
+			assertThat(headers.getValuesAsList("Foo")).containsExactly("Bar", "Baz", "Qux");
+			assertThat(headers.getValuesAsList("Quux")).containsExactly("Corge", "Grault");
+			assertThat(headers.getValuesAsList("Garply")).containsExactly("Waldo \"Fred\\!\"", "\tPlugh, Xyzzy! ");
+			assertThat(headers.getValuesAsList("Example-Dates")).containsExactly("Sat, 04 May 1996", "Wed, 14 Sep 2005");
+		}
+
 	}
 
 }

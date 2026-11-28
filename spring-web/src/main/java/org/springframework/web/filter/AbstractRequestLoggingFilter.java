@@ -1,33 +1,30 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.filter;
 
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
-import javax.servlet.FilterChain;
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
+import java.util.Enumeration;
+import java.util.function.Predicate;
 
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.util.Assert;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.ContentCachingRequestWrapper;
+import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.util.WebUtils;
 
 /**
@@ -40,10 +37,11 @@ import org.springframework.web.util.WebUtils;
  *
  * <p>Subclasses are passed the message to write to the log in the {@code beforeRequest} and
  * {@code afterRequest} methods. By default, only the URI of the request is logged. However,
- * setting the {@code includeQueryString} property to {@code true} will cause the query string
- * of the request to be included also. The payload (body) of the request can be logged via the
- * {@code includePayload} flag. Note that this will only log that which is read, which might
- * not be the entire payload.
+ * setting the {@code includeQueryString} property to {@code true} will cause the query string of
+ * the request to be included also; this can be further extended through {@code includeClientInfo}
+ * and {@code includeHeaders}. The payload (body content) of the request can be logged via the
+ * {@code includePayload} flag: Note that this will only log the part of the payload which has
+ * actually been read, not necessarily the entire body of the request.
  *
  * <p>Prefixes and suffixes for the before and after messages can be configured using the
  * {@code beforeMessagePrefix}, {@code afterMessagePrefix}, {@code beforeMessageSuffix} and
@@ -58,12 +56,28 @@ import org.springframework.web.util.WebUtils;
  */
 public abstract class AbstractRequestLoggingFilter extends OncePerRequestFilter {
 
+	/**
+	 * The default value prepended to the log message written <i>before</i> a request is
+	 * processed.
+	 */
 	public static final String DEFAULT_BEFORE_MESSAGE_PREFIX = "Before request [";
 
+	/**
+	 * The default value appended to the log message written <i>before</i> a request is
+	 * processed.
+	 */
 	public static final String DEFAULT_BEFORE_MESSAGE_SUFFIX = "]";
 
+	/**
+	 * The default value prepended to the log message written <i>after</i> a request is
+	 * processed.
+	 */
 	public static final String DEFAULT_AFTER_MESSAGE_PREFIX = "After request [";
 
+	/**
+	 * The default value appended to the log message written <i>after</i> a request is
+	 * processed.
+	 */
 	public static final String DEFAULT_AFTER_MESSAGE_SUFFIX = "]";
 
 	private static final int DEFAULT_MAX_PAYLOAD_LENGTH = 50;
@@ -76,6 +90,10 @@ public abstract class AbstractRequestLoggingFilter extends OncePerRequestFilter 
 	private boolean includeHeaders = false;
 
 	private boolean includePayload = false;
+
+	private @Nullable Predicate<String> queryParamPredicate;
+
+	private @Nullable Predicate<String> headerPredicate;
 
 	private int maxPayloadLength = DEFAULT_MAX_PAYLOAD_LENGTH;
 
@@ -136,7 +154,7 @@ public abstract class AbstractRequestLoggingFilter extends OncePerRequestFilter 
 	 * Return whether the request headers should be included in the log message.
 	 * @since 4.3
 	 */
-	public boolean isIncludeHeaders() {
+	protected boolean isIncludeHeaders() {
 		return this.includeHeaders;
 	}
 
@@ -144,6 +162,7 @@ public abstract class AbstractRequestLoggingFilter extends OncePerRequestFilter 
 	 * Set whether the request payload (body) should be included in the log message.
 	 * <p>Should be configured using an {@code <init-param>} for parameter name
 	 * "includePayload" in the filter definition in {@code web.xml}.
+	 * @since 3.0
 	 */
 	public void setIncludePayload(boolean includePayload) {
 		this.includePayload = includePayload;
@@ -151,22 +170,67 @@ public abstract class AbstractRequestLoggingFilter extends OncePerRequestFilter 
 
 	/**
 	 * Return whether the request payload (body) should be included in the log message.
+	 * @since 3.0
 	 */
 	protected boolean isIncludePayload() {
 		return this.includePayload;
 	}
 
 	/**
-	 * Sets the maximum length of the payload body to be included in the log message.
+	 * Configure a predicate for selecting which query parameters should be logged
+	 * if {@link #setIncludeQueryString(boolean)} is set to {@code true}.
+	 * <p>By default this is not set, in which case all query parameters are logged.
+	 * <p>The predicate will be applied once per query parameter name. Thus, if
+	 * there are multiple values for the same query parameter name, the logged query
+	 * string will contain fewer {@code name=value} mappings than the one returned by
+	 * {@link HttpServletRequest#getQueryString()}.
+	 * @param queryParamPredicate the predicate to use
+	 * @since 7.0
+	 */
+	public void setQueryParamPredicate(@Nullable Predicate<String> queryParamPredicate) {
+		this.queryParamPredicate = queryParamPredicate;
+	}
+
+	/**
+	 * The configured {@link #setQueryParamPredicate(Predicate) queryParamPredicate}.
+	 * @since 7.0
+	 */
+	protected @Nullable Predicate<String> getQueryParamPredicate() {
+		return this.queryParamPredicate;
+	}
+
+	/**
+	 * Configure a predicate for selecting which headers should be logged if
+	 * {@link #setIncludeHeaders(boolean)} is set to {@code true}.
+	 * <p>By default this is not set, in which case all headers are logged.
+	 * @param headerPredicate the predicate to use
+	 * @since 5.2
+	 */
+	public void setHeaderPredicate(@Nullable Predicate<String> headerPredicate) {
+		this.headerPredicate = headerPredicate;
+	}
+
+	/**
+	 * The configured {@link #setHeaderPredicate(Predicate) headerPredicate}.
+	 * @since 5.2
+	 */
+	protected @Nullable Predicate<String> getHeaderPredicate() {
+		return this.headerPredicate;
+	}
+
+	/**
+	 * Set the maximum length of the payload body to be included in the log message.
 	 * Default is 50 characters.
+	 * @since 3.0
 	 */
 	public void setMaxPayloadLength(int maxPayloadLength) {
-		Assert.isTrue(maxPayloadLength >= 0, "'maxPayloadLength' should be larger than or equal to 0");
+		Assert.isTrue(maxPayloadLength >= 0, "'maxPayloadLength' must be greater than or equal to 0");
 		this.maxPayloadLength = maxPayloadLength;
 	}
 
 	/**
 	 * Return the maximum length of the payload body to be included in the log message.
+	 * @since 3.0
 	 */
 	protected int getMaxPayloadLength() {
 		return this.maxPayloadLength;
@@ -229,7 +293,7 @@ public abstract class AbstractRequestLoggingFilter extends OncePerRequestFilter 
 		HttpServletRequest requestToUse = request;
 
 		if (isIncludePayload() && isFirstRequest && !(request instanceof ContentCachingRequestWrapper)) {
-			requestToUse = new ContentCachingRequestWrapper(request);
+			requestToUse = new ContentCachingRequestWrapper(request, getMaxPayloadLength());
 		}
 
 		boolean shouldLog = shouldLog(requestToUse);
@@ -273,11 +337,29 @@ public abstract class AbstractRequestLoggingFilter extends OncePerRequestFilter 
 	protected String createMessage(HttpServletRequest request, String prefix, String suffix) {
 		StringBuilder msg = new StringBuilder();
 		msg.append(prefix);
-		msg.append("uri=").append(request.getRequestURI());
+		msg.append(request.getMethod()).append(' ');
+		msg.append(request.getRequestURI());
 
 		if (isIncludeQueryString()) {
 			String queryString = request.getQueryString();
 			if (queryString != null) {
+				if (getQueryParamPredicate() != null) {
+					MultiValueMap<String, String> queryParams = UriComponentsBuilder.fromUriString("?" + queryString)
+							.build()
+							.getQueryParams();
+
+					MultiValueMap<String, String> updatedQueryParams = new LinkedMultiValueMap<>(queryParams);
+					for (String name : queryParams.keySet()) {
+						if (!getQueryParamPredicate().test(name)) {
+							updatedQueryParams.set(name, "masked");
+						}
+					}
+
+					queryString = UriComponentsBuilder.newInstance()
+							.queryParams(updatedQueryParams)
+							.build()
+							.getQuery();
+				}
 				msg.append('?').append(queryString);
 			}
 		}
@@ -285,43 +367,65 @@ public abstract class AbstractRequestLoggingFilter extends OncePerRequestFilter 
 		if (isIncludeClientInfo()) {
 			String client = request.getRemoteAddr();
 			if (StringUtils.hasLength(client)) {
-				msg.append(";client=").append(client);
+				msg.append(", client=").append(client);
 			}
 			HttpSession session = request.getSession(false);
 			if (session != null) {
-				msg.append(";session=").append(session.getId());
+				msg.append(", session=").append(session.getId());
 			}
 			String user = request.getRemoteUser();
 			if (user != null) {
-				msg.append(";user=").append(user);
+				msg.append(", user=").append(user);
 			}
 		}
 
 		if (isIncludeHeaders()) {
-			msg.append(";headers=").append(new ServletServerHttpRequest(request).getHeaders());
+			HttpHeaders headers = new ServletServerHttpRequest(request).getHeaders();
+			if (getHeaderPredicate() != null) {
+				Enumeration<String> names = request.getHeaderNames();
+				while (names.hasMoreElements()) {
+					String header = names.nextElement();
+					if (!getHeaderPredicate().test(header)) {
+						headers.set(header, "masked");
+					}
+				}
+			}
+			msg.append(", headers=").append(headers);
 		}
 
 		if (isIncludePayload()) {
-			ContentCachingRequestWrapper wrapper =
-					WebUtils.getNativeRequest(request, ContentCachingRequestWrapper.class);
-			if (wrapper != null) {
-				byte[] buf = wrapper.getContentAsByteArray();
-				if (buf.length > 0) {
-					int length = Math.min(buf.length, getMaxPayloadLength());
-					String payload;
-					try {
-						payload = new String(buf, 0, length, wrapper.getCharacterEncoding());
-					}
-					catch (UnsupportedEncodingException ex) {
-						payload = "[unknown]";
-					}
-					msg.append(";payload=").append(payload);
-				}
+			String payload = getMessagePayload(request);
+			if (payload != null) {
+				msg.append(", payload=").append(payload);
 			}
 		}
 
 		msg.append(suffix);
 		return msg.toString();
+	}
+
+	/**
+	 * Extracts the message payload portion of the message created by
+	 * {@link #createMessage(HttpServletRequest, String, String)} when
+	 * {@link #isIncludePayload()} returns true.
+	 * @since 5.0.3
+	 */
+	protected @Nullable String getMessagePayload(HttpServletRequest request) {
+		ContentCachingRequestWrapper wrapper =
+				WebUtils.getNativeRequest(request, ContentCachingRequestWrapper.class);
+		if (wrapper != null) {
+			byte[] buf = wrapper.getContentAsByteArray();
+			if (buf.length > 0) {
+				int length = Math.min(buf.length, getMaxPayloadLength());
+				try {
+					return new String(buf, 0, length, wrapper.getCharacterEncoding());
+				}
+				catch (UnsupportedEncodingException ex) {
+					return "[unknown]";
+				}
+			}
+		}
+		return null;
 	}
 
 

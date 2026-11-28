@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.view.groovy;
@@ -20,19 +9,21 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 
 import groovy.text.Template;
 import groovy.text.markup.MarkupTemplateEngine;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanFactoryUtils;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextException;
+import org.springframework.util.Assert;
 import org.springframework.web.servlet.view.AbstractTemplateView;
-import org.springframework.web.util.NestedServletException;
 
 /**
  * An {@link AbstractTemplateView} subclass based on Groovy XML/XHTML markup templates.
@@ -44,12 +35,12 @@ import org.springframework.web.util.NestedServletException;
  * @since 4.1
  * @see GroovyMarkupViewResolver
  * @see GroovyMarkupConfigurer
- * @see <a href="http://groovy-lang.org/templating.html#_the_markuptemplateengine">
+ * @see <a href="https://groovy-lang.org/templating.html#_the_markuptemplateengine">
  * Groovy Markup Template engine documentation</a>
  */
 public class GroovyMarkupView extends AbstractTemplateView {
 
-	private MarkupTemplateEngine engine;
+	private @Nullable MarkupTemplateEngine engine;
 
 
 	/**
@@ -85,7 +76,7 @@ public class GroovyMarkupView extends AbstractTemplateView {
 	 */
 	protected MarkupTemplateEngine autodetectMarkupTemplateEngine() throws BeansException {
 		try {
-			return BeanFactoryUtils.beanOfTypeIncludingAncestors(getApplicationContext(),
+			return BeanFactoryUtils.beanOfTypeIncludingAncestors(obtainApplicationContext(),
 					GroovyMarkupConfig.class, true, false).getTemplateEngine();
 		}
 		catch (NoSuchBeanDefinitionException ex) {
@@ -98,6 +89,7 @@ public class GroovyMarkupView extends AbstractTemplateView {
 
 	@Override
 	public boolean checkResource(Locale locale) throws Exception {
+		Assert.state(this.engine != null, "No MarkupTemplateEngine set");
 		try {
 			this.engine.resolveTemplate(getUrl());
 		}
@@ -111,7 +103,10 @@ public class GroovyMarkupView extends AbstractTemplateView {
 	protected void renderMergedTemplateModel(Map<String, Object> model,
 			HttpServletRequest request, HttpServletResponse response) throws Exception {
 
-		Template template = getTemplate(getUrl());
+		String url = getUrl();
+		Assert.state(url != null, "'url' not set");
+
+		Template template = getTemplate(url);
 		template.make(model).writeTo(new BufferedWriter(response.getWriter()));
 	}
 
@@ -120,12 +115,13 @@ public class GroovyMarkupView extends AbstractTemplateView {
 	 * for the given view URL.
 	 */
 	protected Template getTemplate(String viewUrl) throws Exception {
+		Assert.state(this.engine != null, "No MarkupTemplateEngine set");
 		try {
 			return this.engine.createTemplateByPath(viewUrl);
 		}
 		catch (ClassNotFoundException ex) {
 			Throwable cause = (ex.getCause() != null ? ex.getCause() : ex);
-			throw new NestedServletException(
+			throw new ServletException(
 					"Could not find class while rendering Groovy Markup view with name '" +
 					getUrl() + "': " + ex.getMessage() + "'", cause);
 		}

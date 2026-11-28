@@ -1,28 +1,25 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.web.client;
 
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.http.HttpMethod;
 import org.springframework.http.client.ClientHttpRequest;
@@ -35,73 +32,126 @@ import org.springframework.util.Assert;
  * expectations at the end.
  *
  * <p>Subclasses are responsible for validating each request by matching it to
- * to expectations following the order of declaration or not.
+ * expectations following the order of declaration or not.
  *
  * @author Rossen Stoyanchev
+ * @author Juergen Hoeller
  * @since 4.3
  */
 public abstract class AbstractRequestExpectationManager implements RequestExpectationManager {
 
-	private final List<RequestExpectation> expectations = new LinkedList<>();
+	private final List<RequestExpectation> expectations = new ArrayList<>();
 
-	private final List<ClientHttpRequest> requests = new LinkedList<>();
+	private final List<ClientHttpRequest> requests = new ArrayList<>();
+
+	private final Map<ClientHttpRequest, Throwable> requestFailures = new LinkedHashMap<>();
 
 
+	/**
+	 * Return a read-only list of the expectations.
+	 */
 	protected List<RequestExpectation> getExpectations() {
-		return this.expectations;
+		return Collections.unmodifiableList(this.expectations);
 	}
 
+	/**
+	 * Return a read-only list of requests executed so far.
+	 */
 	protected List<ClientHttpRequest> getRequests() {
-		return this.requests;
+		return Collections.unmodifiableList(this.requests);
 	}
 
 
 	@Override
 	public ResponseActions expectRequest(ExpectedCount count, RequestMatcher matcher) {
-		Assert.state(getRequests().isEmpty(), "Cannot add more expectations after actual requests are made");
+		Assert.state(this.requests.isEmpty(), "Cannot add more expectations after actual requests are made");
 		RequestExpectation expectation = new DefaultRequestExpectation(count, matcher);
-		getExpectations().add(expectation);
+		this.expectations.add(expectation);
 		return expectation;
 	}
 
 	@Override
 	public ClientHttpResponse validateRequest(ClientHttpRequest request) throws IOException {
-		if (getRequests().isEmpty()) {
-			afterExpectationsDeclared();
+		RequestExpectation expectation;
+		synchronized (this.requests) {
+			if (this.requests.isEmpty()) {
+				afterExpectationsDeclared();
+			}
+			try {
+				expectation = matchRequest(request);
+			}
+			catch (Throwable ex) {
+				this.requestFailures.put(request, ex);
+				throw ex;
+			}
+			finally {
+				this.requests.add(request);
+			}
 		}
-		ClientHttpResponse response = validateRequestInternal(request);
-		getRequests().add(request);
-		return response;
+		return expectation.createResponse(request);
 	}
 
 	/**
-	 * Invoked after the phase of declaring expected requests is over. This is
-	 * detected from {@link #validateRequest} on the first actual request.
+	 * Invoked at the time of the first actual request, which effectively means
+	 * the expectations declaration phase is over.
 	 */
 	protected void afterExpectationsDeclared() {
 	}
 
 	/**
-	 * Subclasses must implement the actual validation of the request
-	 * matching it to a declared expectation.
+	 * As of 5.0.3 subclasses should implement this method instead of
+	 * {@code #validateRequestInternal(ClientHttpRequest)} in order to match the
+	 * request to an expectation, leaving the call to create the response as a separate step
+	 * (to be invoked by this class).
+	 * @param request the current request
+	 * @return the matched expectation with its request count updated via
+	 * {@link RequestExpectation#incrementAndValidate()}.
+	 * @since 5.0.3
 	 */
-	protected abstract ClientHttpResponse validateRequestInternal(ClientHttpRequest request) throws IOException;
+	protected RequestExpectation matchRequest(ClientHttpRequest request) throws IOException {
+		throw new UnsupportedOperationException(
+				"It looks like neither the deprecated \"validateRequestInternal\"" +
+				"nor its replacement (this method) are implemented.");
+	}
 
 	@Override
 	public void verify() {
-		if (getExpectations().isEmpty()) {
-			return;
-		}
-		int count = 0;
-		for (RequestExpectation expectation : getExpectations()) {
-			if (!expectation.isSatisfied()) {
-				count++;
-			}
-		}
+		int count = verifyInternal();
 		if (count > 0) {
 			String message = "Further request(s) expected leaving " + count + " unsatisfied expectation(s).\n";
 			throw new AssertionError(message + getRequestDetails());
 		}
+	}
+
+	@Override
+	public void verify(Duration timeout) {
+		Instant endTime = Instant.now().plus(timeout);
+		do {
+			if (verifyInternal() == 0) {
+				return;
+			}
+		}
+		while (Instant.now().isBefore(endTime));
+		verify();
+	}
+
+	private int verifyInternal() {
+		if (this.expectations.isEmpty()) {
+			return 0;
+		}
+		if (!this.requestFailures.isEmpty()) {
+			throw new AssertionError("Some requests did not execute successfully.\n" +
+					this.requestFailures.entrySet().stream()
+							.map(entry -> "Failed request:\n" + entry.getKey() + "\n" + entry.getValue())
+							.collect(Collectors.joining("\n", "\n", "")));
+		}
+		int count = 0;
+		for (RequestExpectation expectation : this.expectations) {
+			if (!expectation.isSatisfied()) {
+				count++;
+			}
+		}
+		return count;
 	}
 
 	/**
@@ -109,11 +159,11 @@ public abstract class AbstractRequestExpectationManager implements RequestExpect
 	 */
 	protected String getRequestDetails() {
 		StringBuilder sb = new StringBuilder();
-		sb.append(getRequests().size()).append(" request(s) executed");
-		if (!getRequests().isEmpty()) {
+		sb.append(this.requests.size()).append(" request(s) executed");
+		if (!this.requests.isEmpty()) {
 			sb.append(":\n");
-			for (ClientHttpRequest request : getRequests()) {
-				sb.append(request.toString()).append("\n");
+			for (ClientHttpRequest request : this.requests) {
+				sb.append(request.toString()).append('\n');
 			}
 		}
 		else {
@@ -123,7 +173,7 @@ public abstract class AbstractRequestExpectationManager implements RequestExpect
 	}
 
 	/**
-	 * Return an {@code AssertionError} that a sub-class can raise for an
+	 * Return an {@code AssertionError} that a subclass can raise for an
 	 * unexpected request.
 	 */
 	protected AssertionError createUnexpectedRequestError(ClientHttpRequest request) {
@@ -137,50 +187,63 @@ public abstract class AbstractRequestExpectationManager implements RequestExpect
 	public void reset() {
 		this.expectations.clear();
 		this.requests.clear();
+		this.requestFailures.clear();
 	}
 
 
 	/**
-	 * Helper class to manage a group of request expectations. It helps with
-	 * operations against the entire group such as finding a match and updating
-	 * (add or remove) based on expected request count.
+	 * Helper class to manage a group of remaining expectations.
 	 */
 	protected static class RequestExpectationGroup {
 
 		private final Set<RequestExpectation> expectations = new LinkedHashSet<>();
 
+		public void addAllExpectations(Collection<RequestExpectation> expectations) {
+			this.expectations.addAll(expectations);
+		}
+
 		public Set<RequestExpectation> getExpectations() {
 			return this.expectations;
 		}
 
-		public void update(RequestExpectation expectation) {
-			if (expectation.hasRemainingCount()) {
-				getExpectations().add(expectation);
-			}
-			else {
-				getExpectations().remove(expectation);
-			}
-		}
-
-		public void updateAll(Collection<RequestExpectation> expectations) {
-			for (RequestExpectation expectation : expectations) {
-				update(expectation);
-			}
-		}
-
-		public RequestExpectation findExpectation(ClientHttpRequest request) throws IOException {
-			for (RequestExpectation expectation : getExpectations()) {
+		/**
+		 * Return a matching expectation, or {@code null} if none match.
+		 */
+		public @Nullable RequestExpectation findExpectation(ClientHttpRequest request) throws IOException {
+			for (RequestExpectation expectation : this.expectations) {
 				try {
 					expectation.match(request);
 					return expectation;
 				}
 				catch (AssertionError error) {
-					// Ignore
+					// We're looking to find a match or return null.
 				}
 			}
 			return null;
 		}
 
+		/**
+		 * Invoke this for an expectation that has been matched.
+		 * <p>The count of the given expectation is incremented, then it is
+		 * either stored if remainingCount &gt; 0 or removed otherwise.
+		 */
+		public void update(RequestExpectation expectation) {
+			expectation.incrementAndValidate();
+			updateInternal(expectation);
+		}
+
+		private void updateInternal(RequestExpectation expectation) {
+			if (expectation.hasRemainingCount()) {
+				this.expectations.add(expectation);
+			}
+			else {
+				this.expectations.remove(expectation);
+			}
+		}
+
+		/**
+		 * Reset all expectations for this group.
+		 */
 		public void reset() {
 			this.expectations.clear();
 		}

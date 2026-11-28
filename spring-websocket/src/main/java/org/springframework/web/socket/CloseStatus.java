@@ -1,20 +1,14 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket;
+
+import java.io.Serializable;
+import java.util.Objects;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
 import org.springframework.util.ObjectUtils;
@@ -29,7 +23,10 @@ import org.springframework.util.ObjectUtils;
  * @author Rossen Stoyanchev
  * @since 4.0
  */
-public final class CloseStatus {
+public final class CloseStatus implements Serializable {
+
+	private static final long serialVersionUID = 5199057709285570947L;
+
 
 	/**
 	 * "1000 indicates a normal closure, meaning that the purpose for which the connection
@@ -47,16 +44,16 @@ public final class CloseStatus {
 	 * "1002 indicates that an endpoint is terminating the connection due to a protocol
 	 * error."
 	 */
-	public static final CloseStatus PROTOCOL_ERROR  = new CloseStatus(1002);
+	public static final CloseStatus PROTOCOL_ERROR = new CloseStatus(1002);
 
 	/**
 	 * "1003 indicates that an endpoint is terminating the connection because it has
-	 * received a type of data it cannot accept (e.g., an endpoint that understands only
+	 * received a type of data it cannot accept (for example, an endpoint that understands only
 	 * text data MAY send this if it receives a binary message)."
 	 */
 	public static final CloseStatus NOT_ACCEPTABLE = new CloseStatus(1003);
 
-	// 10004: Reserved.
+	// 1004: Reserved.
 	// The specific meaning might be defined in the future.
 
 	/**
@@ -69,7 +66,7 @@ public final class CloseStatus {
 	/**
 	 * "1006 is a reserved value and MUST NOT be set as a status code in a Close control
 	 * frame by an endpoint. It is designated for use in applications expecting a status
-	 * code to indicate that the connection was closed abnormally, e.g., without sending
+	 * code to indicate that the connection was closed abnormally, for example, without sending
 	 * or receiving a Close control frame."
 	 */
 	public static final CloseStatus NO_CLOSE_FRAME = new CloseStatus(1006);
@@ -77,14 +74,14 @@ public final class CloseStatus {
 	/**
 	 * "1007 indicates that an endpoint is terminating the connection because it has
 	 * received data within a message that was not consistent with the type of the message
-	 * (e.g., non-UTF-8 [RFC3629] data within a text message)."
+	 * (for example, non-UTF-8 [RFC3629] data within a text message)."
 	 */
 	public static final CloseStatus BAD_DATA = new CloseStatus(1007);
 
 	/**
 	 * "1008 indicates that an endpoint is terminating the connection because it has
 	 * received a message that violates its policy. This is a generic status code that can
-	 * be returned when there is no other more suitable status code (e.g., 1003 or 1009)
+	 * be returned when there is no other more suitable status code (for example, 1003 or 1009)
 	 * or if there is a need to hide specific details about the policy."
 	 */
 	public static final CloseStatus POLICY_VIOLATION = new CloseStatus(1008);
@@ -128,23 +125,24 @@ public final class CloseStatus {
 	 * "1015 is a reserved value and MUST NOT be set as a status code in a Close control
 	 * frame by an endpoint. It is designated for use in applications expecting a status
 	 * code to indicate that the connection was closed due to a failure to perform a TLS
-	 * handshake (e.g., the server certificate can't be verified)."
+	 * handshake (for example, the server certificate can't be verified)."
 	 */
 	public static final CloseStatus TLS_HANDSHAKE_FAILURE = new CloseStatus(1015);
 
 	/**
-	 * A status code for use within the framework the indicate a session has
-	 * become unreliable (e.g. timed out while sending a message) and extra
-	 * care should be exercised, e.g. avoid sending any further data to the
+	 * A status code for use within the framework that indicates a session has
+	 * become unreliable (for example, timed out while sending a message) and extra
+	 * care should be exercised, for example, avoid sending any further data to the
 	 * client that may be done during normal shutdown.
 	 * @since 4.0.3
 	 */
-	public static final CloseStatus SESSION_NOT_RELIABLE = new CloseStatus(4500);
+	public static final CloseStatus SESSION_NOT_RELIABLE =
+			new CloseStatus(4500).withReason("Failed to send message within the configured send limit");
 
 
 	private final int code;
 
-	private final String reason;
+	private final @Nullable String reason;
 
 
 	/**
@@ -160,8 +158,8 @@ public final class CloseStatus {
 	 * @param code the status code
 	 * @param reason the reason
 	 */
-	public CloseStatus(int code, String reason) {
-		Assert.isTrue((code >= 1000 && code < 5000), "Invalid status code");
+	public CloseStatus(int code, @Nullable String reason) {
+		Assert.isTrue((code >= 1000 && code < 5000), () -> "Invalid status code: " + code);
 		this.code = code;
 		this.reason = reason;
 	}
@@ -177,7 +175,7 @@ public final class CloseStatus {
 	/**
 	 * Return the reason, or {@code null} if none.
 	 */
-	public String getReason() {
+	public @Nullable String getReason() {
 		return this.reason;
 	}
 
@@ -197,20 +195,14 @@ public final class CloseStatus {
 	}
 
 	@Override
-	public boolean equals(Object other) {
-		if (this == other) {
-			return true;
-		}
-		if (!(other instanceof CloseStatus)) {
-			return false;
-		}
-		CloseStatus otherStatus = (CloseStatus) other;
-		return (this.code == otherStatus.code && ObjectUtils.nullSafeEquals(this.reason, otherStatus.reason));
+	public boolean equals(@Nullable Object other) {
+		return (this == other || (other instanceof CloseStatus that &&
+				this.code == that.code && ObjectUtils.nullSafeEquals(this.reason, that.reason)));
 	}
 
 	@Override
 	public int hashCode() {
-		return this.code * 29 + ObjectUtils.nullSafeHashCode(this.reason);
+		return Objects.hash(this.code, this.reason);
 	}
 
 	@Override

@@ -1,22 +1,15 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.mvc.method.annotation;
 
+import java.util.Collections;
+import java.util.Map;
+
 import com.fasterxml.jackson.annotation.JsonView;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
@@ -24,6 +17,7 @@ import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.json.MappingJacksonValue;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
+import org.springframework.util.Assert;
 
 /**
  * A {@link ResponseBodyAdvice} implementation that adds support for Jackson's
@@ -31,8 +25,7 @@ import org.springframework.http.server.ServerHttpResponse;
  * or {@code @ExceptionHandler} method.
  *
  * <p>The serialization view specified in the annotation will be passed in to the
- * {@link org.springframework.http.converter.json.MappingJackson2HttpMessageConverter}
- * which will then use it to serialize the response body.
+ * Jackson converters which will then use it to serialize the response body.
  *
  * <p>Note that despite {@code @JsonView} allowing for more than one class to
  * be specified, the use for a response body advice is only supported with
@@ -43,6 +36,7 @@ import org.springframework.http.server.ServerHttpResponse;
  * @see com.fasterxml.jackson.annotation.JsonView
  * @see com.fasterxml.jackson.databind.ObjectMapper#writerWithView(Class)
  */
+@SuppressWarnings("removal")
 public class JsonViewResponseBodyAdvice extends AbstractMappingJacksonResponseBodyAdvice {
 
 	@Override
@@ -54,13 +48,24 @@ public class JsonViewResponseBodyAdvice extends AbstractMappingJacksonResponseBo
 	protected void beforeBodyWriteInternal(MappingJacksonValue bodyContainer, MediaType contentType,
 			MethodParameter returnType, ServerHttpRequest request, ServerHttpResponse response) {
 
-		JsonView annotation = returnType.getMethodAnnotation(JsonView.class);
-		Class<?>[] classes = annotation.value();
+		bodyContainer.setSerializationView(getJsonView(returnType));
+	}
+
+	@Override
+	public @Nullable Map<String, Object> determineWriteHints(@Nullable Object body, MethodParameter returnType, MediaType selectedContentType, Class<? extends HttpMessageConverter<?>> selectedConverterType) {
+		return Collections.singletonMap(JsonView.class.getName(), getJsonView(returnType));
+	}
+
+	private static Class<?> getJsonView(MethodParameter returnType) {
+		JsonView ann = returnType.getMethodAnnotation(JsonView.class);
+		Assert.state(ann != null, "No JsonView annotation");
+
+		Class<?>[] classes = ann.value();
 		if (classes.length != 1) {
 			throw new IllegalArgumentException(
 					"@JsonView only supported for response body advice with exactly 1 class argument: " + returnType);
 		}
-		bodyContainer.setSerializationView(classes[0]);
+		return classes[0];
 	}
 
 }

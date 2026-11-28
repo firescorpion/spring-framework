@@ -1,44 +1,36 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.core.io;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.channels.ReadableByteChannel;
-import java.nio.file.NoSuchFileException;
+import java.nio.channels.WritableByteChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
-import org.hamcrest.Matchers;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.ExpectedException;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import org.springframework.util.FileCopyUtils;
 
-import static org.hamcrest.Matchers.*;
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 /**
- * Unit tests for the {@link PathResource} class.
+ * Tests for {@link PathResource}.
  *
  * @author Philippe Marschall
  * @author Phillip Webb
@@ -47,7 +39,8 @@ import static org.mockito.BDDMockito.*;
  * @author Juergen Hoeller
  * @author Arjen Poutsma
  */
-public class PathResourceTests {
+@SuppressWarnings("removal")
+class PathResourceTests {
 
 	private static final String TEST_DIR =
 			platformPath("src/test/resources/org/springframework/core/io");
@@ -64,263 +57,271 @@ public class PathResourceTests {
 	}
 
 
-	@Rule
-	public ExpectedException thrown = ExpectedException.none();
-
-	@Rule
-	public TemporaryFolder temporaryFolder = new TemporaryFolder();
-
-
 	@Test
-	public void nullPath() throws Exception {
-		thrown.expect(IllegalArgumentException.class);
-		thrown.expectMessage("Path must not be null");
-		new PathResource((Path) null);
+	void nullPath() {
+		assertThatIllegalArgumentException().isThrownBy(() -> new PathResource((Path) null))
+				.withMessageContaining("Path must not be null");
 	}
 
 	@Test
-	public void nullPathString() throws Exception {
-		thrown.expect(IllegalArgumentException.class);
-		thrown.expectMessage("Path must not be null");
-		new PathResource((String) null);
+	void nullPathString() {
+		assertThatIllegalArgumentException().isThrownBy(() -> new PathResource((String) null))
+				.withMessageContaining("Path must not be null");
 	}
 
 	@Test
-	public void nullUri() throws Exception {
-		thrown.expect(IllegalArgumentException.class);
-		thrown.expectMessage("URI must not be null");
-		new PathResource((URI) null);
+	void nullUri() {
+		assertThatIllegalArgumentException().isThrownBy(() -> new PathResource((URI) null))
+				.withMessageContaining("URI must not be null");
 	}
 
 	@Test
-	public void createFromPath() throws Exception {
+	void createFromPath() {
 		Path path = Paths.get(TEST_FILE);
 		PathResource resource = new PathResource(path);
-		assertThat(resource.getPath(), equalTo(TEST_FILE));
+		assertThat(resource.getPath()).isEqualTo(TEST_FILE);
 	}
 
 	@Test
-	public void createFromString() throws Exception {
+	void createFromString() {
 		PathResource resource = new PathResource(TEST_FILE);
-		assertThat(resource.getPath(), equalTo(TEST_FILE));
+		assertThat(resource.getPath()).isEqualTo(TEST_FILE);
 	}
 
 	@Test
-	public void createFromUri() throws Exception {
+	void createFromUri() {
 		File file = new File(TEST_FILE);
 		PathResource resource = new PathResource(file.toURI());
-		assertThat(resource.getPath(), equalTo(file.getAbsoluteFile().toString()));
+		assertThat(resource.getPath()).isEqualTo(file.getAbsoluteFile().toString());
 	}
 
 	@Test
-	public void getPathForFile() throws Exception {
+	void getPathForFile() {
 		PathResource resource = new PathResource(TEST_FILE);
-		assertThat(resource.getPath(), equalTo(TEST_FILE));
+		assertThat(resource.getPath()).isEqualTo(TEST_FILE);
 	}
 
 	@Test
-	public void getPathForDir() throws Exception {
+	void getPathForDir() {
 		PathResource resource = new PathResource(TEST_DIR);
-		assertThat(resource.getPath(), equalTo(TEST_DIR));
+		assertThat(resource.getPath()).isEqualTo(TEST_DIR);
 	}
 
 	@Test
-	public void fileExists() throws Exception {
+	void fileExists() {
 		PathResource resource = new PathResource(TEST_FILE);
-		assertThat(resource.exists(), equalTo(true));
+		assertThat(resource.exists()).isTrue();
 	}
 
 	@Test
-	public void dirExists() throws Exception {
+	void dirExists() {
 		PathResource resource = new PathResource(TEST_DIR);
-		assertThat(resource.exists(), equalTo(true));
+		assertThat(resource.exists()).isTrue();
 	}
 
 	@Test
-	public void fileDoesNotExist() throws Exception {
+	void fileDoesNotExist() {
 		PathResource resource = new PathResource(NON_EXISTING_FILE);
-		assertThat(resource.exists(), equalTo(false));
+		assertThat(resource.exists()).isFalse();
 	}
 
 	@Test
-	public void fileIsReadable() throws Exception {
+	void fileIsReadable() {
 		PathResource resource = new PathResource(TEST_FILE);
-		assertThat(resource.isReadable(), equalTo(true));
+		assertThat(resource.isReadable()).isTrue();
 	}
 
 	@Test
-	public void doesNotExistIsNotReadable() throws Exception {
+	void nonExistingFileIsNotReadable() {
 		PathResource resource = new PathResource(NON_EXISTING_FILE);
-		assertThat(resource.isReadable(), equalTo(false));
+		assertThat(resource.isReadable()).isFalse();
 	}
 
 	@Test
-	public void directoryIsNotReadable() throws Exception {
+	void directoryIsNotReadable() {
 		PathResource resource = new PathResource(TEST_DIR);
-		assertThat(resource.isReadable(), equalTo(false));
+		assertThat(resource.isReadable()).isFalse();
 	}
 
 	@Test
-	public void getInputStream() throws Exception {
+	void getInputStream() throws IOException {
 		PathResource resource = new PathResource(TEST_FILE);
 		byte[] bytes = FileCopyUtils.copyToByteArray(resource.getInputStream());
-		assertThat(bytes.length, greaterThan(0));
+		assertThat(bytes).hasSizeGreaterThan(0);
 	}
 
 	@Test
-	public void getInputStreamForDir() throws Exception {
+	void getInputStreamForDir() {
 		PathResource resource = new PathResource(TEST_DIR);
-		thrown.expect(FileNotFoundException.class);
-		resource.getInputStream();
+		assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(resource::getInputStream);
 	}
 
 	@Test
-	public void getInputStreamDoesNotExist() throws Exception {
+	void getInputStreamForNonExistingFile() {
 		PathResource resource = new PathResource(NON_EXISTING_FILE);
-		thrown.expect(FileNotFoundException.class);
-		resource.getInputStream();
+		assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(resource::getInputStream);
 	}
 
 	@Test
-	public void getUrl() throws Exception {
+	void getUrl() throws IOException {
 		PathResource resource = new PathResource(TEST_FILE);
-		assertThat(resource.getURL().toString(), Matchers.endsWith("core/io/example.properties"));
+		assertThat(resource.getURL().toString()).endsWith("core/io/example.properties");
 	}
 
 	@Test
-	public void getUri() throws Exception {
+	void getUri() throws IOException {
 		PathResource resource = new PathResource(TEST_FILE);
-		assertThat(resource.getURI().toString(), Matchers.endsWith("core/io/example.properties"));
+		assertThat(resource.getURI().toString()).endsWith("core/io/example.properties");
 	}
 
 	@Test
-	public void getFile() throws Exception {
+	void getFile() {
 		PathResource resource = new PathResource(TEST_FILE);
 		File file = new File(TEST_FILE);
-		assertThat(resource.getFile().getAbsoluteFile(), equalTo(file.getAbsoluteFile()));
+		assertThat(resource.getFile().getAbsoluteFile()).isEqualTo(file.getAbsoluteFile());
+		assertThat(resource.getFilePath()).isEqualTo(file.toPath());
 	}
 
 	@Test
-	public void getFileUnsupported() throws Exception {
-		Path path = mock(Path.class);
+	void getFileUnsupported() {
+		Path path = mock();
 		given(path.normalize()).willReturn(path);
 		given(path.toFile()).willThrow(new UnsupportedOperationException());
 		PathResource resource = new PathResource(path);
-		thrown.expect(FileNotFoundException.class);
-		resource.getFile();
+		assertThatExceptionOfType(UnsupportedOperationException.class).isThrownBy(resource::getFile);
 	}
 
 	@Test
-	public void contentLength() throws Exception {
+	void contentLength() throws IOException {
 		PathResource resource = new PathResource(TEST_FILE);
 		File file = new File(TEST_FILE);
-		assertThat(resource.contentLength(), equalTo(file.length()));
+		assertThat(resource.contentLength()).isEqualTo(file.length());
 	}
 
 	@Test
-	public void contentLengthForDirectory() throws Exception {
+	void contentLengthForDirectory() throws IOException {
 		PathResource resource = new PathResource(TEST_DIR);
 		File file = new File(TEST_DIR);
-		assertThat(resource.contentLength(), equalTo(file.length()));
+		assertThat(resource.contentLength()).isEqualTo(file.length());
 	}
 
 	@Test
-	public void lastModified() throws Exception {
+	void lastModified() throws IOException {
 		PathResource resource = new PathResource(TEST_FILE);
 		File file = new File(TEST_FILE);
-		assertThat(resource.lastModified() / 1000, equalTo(file.lastModified() / 1000));
+		assertThat(resource.lastModified() / 1000).isEqualTo(file.lastModified() / 1000);
 	}
 
 	@Test
-	public void createRelativeFromDir() throws Exception {
+	void createRelativeFromDir() {
 		Resource resource = new PathResource(TEST_DIR).createRelative("example.properties");
-		assertThat(resource, equalTo((Resource) new PathResource(TEST_FILE)));
+		assertThat(resource).isEqualTo(new PathResource(TEST_FILE));
 	}
 
 	@Test
-	public void createRelativeFromFile() throws Exception {
+	void createRelativeFromFile() {
 		Resource resource = new PathResource(TEST_FILE).createRelative("../example.properties");
-		assertThat(resource, equalTo((Resource) new PathResource(TEST_FILE)));
+		assertThat(resource).isEqualTo(new PathResource(TEST_FILE));
 	}
 
 	@Test
-	public void filename() throws Exception {
-		Resource resource = new PathResource(TEST_FILE);
-		assertThat(resource.getFilename(), equalTo("example.properties"));
-	}
-
-	@Test
-	public void description() throws Exception {
-		Resource resource = new PathResource(TEST_FILE);
-		assertThat(resource.getDescription(), containsString("path ["));
-		assertThat(resource.getDescription(), containsString(TEST_FILE));
-	}
-
-	@Test
-	public void fileIsWritable() throws Exception {
+	void filename() {
 		PathResource resource = new PathResource(TEST_FILE);
-		assertThat(resource.isWritable(), equalTo(true));
+		assertThat(resource.getFilename()).isEqualTo("example.properties");
 	}
 
 	@Test
-	public void directoryIsNotWritable() throws Exception {
+	void description() {
+		PathResource resource = new PathResource(TEST_FILE);
+		assertThat(resource.getDescription()).contains("path [");
+		assertThat(resource.getDescription()).contains(TEST_FILE);
+	}
+
+	@Test
+	void fileIsWritable() {
+		PathResource resource = new PathResource(TEST_FILE);
+		assertThat(resource.isWritable()).isTrue();
+	}
+
+	@Test
+	void directoryIsNotWritable() {
 		PathResource resource = new PathResource(TEST_DIR);
-		assertThat(resource.isWritable(), equalTo(false));
+		assertThat(resource.isWritable()).isFalse();
 	}
 
 	@Test
-	public void outputStream() throws Exception {
-		PathResource resource = new PathResource(temporaryFolder.newFile("test").toPath());
-		FileCopyUtils.copy("test".getBytes(), resource.getOutputStream());
-		assertThat(resource.contentLength(), equalTo(4L));
+	void equalsAndHashCode() {
+		PathResource resource1 = new PathResource(TEST_FILE);
+		PathResource resource2 = new PathResource(TEST_FILE);
+		PathResource resource3 = new PathResource(TEST_DIR);
+		assertThat(resource1).isEqualTo(resource1);
+		assertThat(resource1).isEqualTo(resource2);
+		assertThat(resource2).isEqualTo(resource1);
+		assertThat(resource1).isNotEqualTo(resource3);
+		assertThat(resource1).hasSameHashCodeAs(resource2);
+		assertThat(resource1).doesNotHaveSameHashCodeAs(resource3);
 	}
 
 	@Test
-	public void doesNotExistOutputStream() throws Exception {
-		File file = temporaryFolder.newFile("test");
+	void getOutputStreamForExistingFile(@TempDir Path temporaryFolder) throws IOException {
+		PathResource resource = new PathResource(temporaryFolder.resolve("test"));
+		FileCopyUtils.copy("test".getBytes(StandardCharsets.UTF_8), resource.getOutputStream());
+		assertThat(resource.contentLength()).isEqualTo(4L);
+	}
+
+	@Test
+	void getOutputStreamForNonExistingFile(@TempDir Path temporaryFolder) throws IOException {
+		File file = temporaryFolder.resolve("test").toFile();
 		file.delete();
 		PathResource resource = new PathResource(file.toPath());
 		FileCopyUtils.copy("test".getBytes(), resource.getOutputStream());
-		assertThat(resource.contentLength(), equalTo(4L));
+		assertThat(resource.contentLength()).isEqualTo(4L);
 	}
 
 	@Test
-	public void directoryOutputStream() throws Exception {
+	void getOutputStreamForDirectory() {
 		PathResource resource = new PathResource(TEST_DIR);
-		thrown.expect(FileNotFoundException.class);
-		resource.getOutputStream();
+		assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(resource::getOutputStream);
 	}
 
 	@Test
-	public void getReadableByteChannel() throws Exception {
+	void getReadableByteChannel() throws IOException {
 		PathResource resource = new PathResource(TEST_FILE);
-		ReadableByteChannel channel = null;
-		try {
-			channel = resource.readableChannel();
+		try (ReadableByteChannel channel = resource.readableChannel()) {
 			ByteBuffer buffer = ByteBuffer.allocate((int) resource.contentLength());
 			channel.read(buffer);
 			buffer.rewind();
-			assertThat(buffer.limit(), greaterThan(0));
-		}
-		finally {
-			if (channel != null) {
-				channel.close();
-			}
+			assertThat(buffer.limit()).isGreaterThan(0);
 		}
 	}
 
 	@Test
-	public void getReadableByteChannelForDir() throws Exception {
+	void getReadableByteChannelForDir() throws IOException {
 		PathResource resource = new PathResource(TEST_DIR);
-		thrown.expect(NoSuchFileException.class);
-		resource.readableChannel();
+		try {
+			resource.readableChannel();
+		}
+		catch (AccessDeniedException ex) {
+			// on Windows
+		}
 	}
 
 	@Test
-	public void getReadableByteChannelDoesNotExist() throws Exception {
+	void getReadableByteChannelForNonExistingFile() {
 		PathResource resource = new PathResource(NON_EXISTING_FILE);
-		thrown.expect(NoSuchFileException.class);
-		resource.readableChannel();
+		assertThatExceptionOfType(FileNotFoundException.class).isThrownBy(resource::readableChannel);
+	}
+
+	@Test
+	void getWritableChannel(@TempDir Path temporaryFolder) throws IOException {
+		Path testPath = temporaryFolder.resolve("test");
+		Files.createFile(testPath);
+		PathResource resource = new PathResource(testPath);
+		ByteBuffer buffer = ByteBuffer.wrap("test".getBytes(StandardCharsets.UTF_8));
+		try (WritableByteChannel channel = resource.writableChannel()) {
+			channel.write(buffer);
+		}
+		assertThat(resource.contentLength()).isEqualTo(4L);
 	}
 
 }

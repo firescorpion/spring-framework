@@ -1,20 +1,11 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.core.namedparam;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.jdbc.support.JdbcUtils;
 
@@ -62,7 +53,7 @@ public interface SqlParameterSource {
 	 * @return the value of the specified parameter
 	 * @throws IllegalArgumentException if there is no value for the requested parameter
 	 */
-	Object getValue(String paramName) throws IllegalArgumentException;
+	@Nullable Object getValue(String paramName) throws IllegalArgumentException;
 
 	/**
 	 * Determine the SQL type for the specified named parameter.
@@ -71,7 +62,9 @@ public interface SqlParameterSource {
 	 * or {@code TYPE_UNKNOWN} if not known
 	 * @see #TYPE_UNKNOWN
 	 */
-	int getSqlType(String paramName);
+	default int getSqlType(String paramName) {
+		return TYPE_UNKNOWN;
+	}
 
 	/**
 	 * Determine the type name for the specified named parameter.
@@ -79,6 +72,21 @@ public interface SqlParameterSource {
 	 * @return the type name of the specified parameter,
 	 * or {@code null} if not known
 	 */
-	String getTypeName(String paramName);
+	default @Nullable String getTypeName(String paramName) {
+		return null;
+	}
+
+	/**
+	 * Enumerate all available parameter names if possible.
+	 * <p>This is an optional operation, primarily for use with
+	 * {@link org.springframework.jdbc.core.simple.SimpleJdbcInsert}
+	 * and {@link org.springframework.jdbc.core.simple.SimpleJdbcCall}.
+	 * @return the array of parameter names, or {@code null} if not determinable
+	 * @since 5.0.3
+	 * @see SqlParameterSourceUtils#extractCaseInsensitiveParameterNames
+	 */
+	default String @Nullable [] getParameterNames() {
+		return null;
+	}
 
 }

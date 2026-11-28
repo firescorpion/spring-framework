@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.scripting.bsh;
@@ -19,6 +8,7 @@ package org.springframework.scripting.bsh;
 import java.io.IOException;
 
 import bsh.EvalError;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.BeanClassLoaderAware;
 import org.springframework.scripting.ScriptCompilationException;
@@ -41,16 +31,18 @@ import org.springframework.util.ReflectionUtils;
  * @since 2.0
  * @see BshScriptUtils
  * @see org.springframework.scripting.support.ScriptFactoryPostProcessor
+ * @deprecated with no replacement as not actively maintained anymore
  */
+@Deprecated(since = "7.0")
 public class BshScriptFactory implements ScriptFactory, BeanClassLoaderAware {
 
 	private final String scriptSourceLocator;
 
-	private final Class<?>[] scriptInterfaces;
+	private final Class<?> @Nullable [] scriptInterfaces;
 
-	private ClassLoader beanClassLoader = ClassUtils.getDefaultClassLoader();
+	private @Nullable ClassLoader beanClassLoader = ClassUtils.getDefaultClassLoader();
 
-	private Class<?> scriptClass;
+	private @Nullable Class<?> scriptClass;
 
 	private final Object scriptClassMonitor = new Object();
 
@@ -81,7 +73,7 @@ public class BshScriptFactory implements ScriptFactory, BeanClassLoaderAware {
 	 * @param scriptInterfaces the Java interfaces that the scripted object
 	 * is supposed to implement (may be {@code null})
 	 */
-	public BshScriptFactory(String scriptSourceLocator, Class<?>... scriptInterfaces) {
+	public BshScriptFactory(String scriptSourceLocator, Class<?> @Nullable ... scriptInterfaces) {
 		Assert.hasText(scriptSourceLocator, "'scriptSourceLocator' must not be empty");
 		this.scriptSourceLocator = scriptSourceLocator;
 		this.scriptInterfaces = scriptInterfaces;
@@ -100,7 +92,7 @@ public class BshScriptFactory implements ScriptFactory, BeanClassLoaderAware {
 	}
 
 	@Override
-	public Class<?>[] getScriptInterfaces() {
+	public Class<?> @Nullable [] getScriptInterfaces() {
 		return this.scriptInterfaces;
 	}
 
@@ -117,7 +109,7 @@ public class BshScriptFactory implements ScriptFactory, BeanClassLoaderAware {
 	 * @see BshScriptUtils#createBshObject(String, Class[], ClassLoader)
 	 */
 	@Override
-	public Object getScriptedObject(ScriptSource scriptSource, Class<?>... actualInterfaces)
+	public @Nullable Object getScriptedObject(ScriptSource scriptSource, Class<?> @Nullable ... actualInterfaces)
 			throws IOException, ScriptCompilationException {
 
 		Class<?> clazz;
@@ -131,10 +123,10 @@ public class BshScriptFactory implements ScriptFactory, BeanClassLoaderAware {
 					// New script content: Let's check whether it evaluates to a Class.
 					Object result = BshScriptUtils.evaluateBshScript(
 							scriptSource.getScriptAsString(), actualInterfaces, this.beanClassLoader);
-					if (result instanceof Class) {
+					if (result instanceof Class<?> type) {
 						// A Class: We'll cache the Class here and create an instance
-						// outside of the synchronized block.
-						this.scriptClass = (Class<?>) result;
+						// outside the synchronized block.
+						this.scriptClass = type;
 					}
 					else {
 						// Not a Class: OK, we'll simply create BeanShell objects
@@ -175,7 +167,7 @@ public class BshScriptFactory implements ScriptFactory, BeanClassLoaderAware {
 	}
 
 	@Override
-	public Class<?> getScriptedObjectType(ScriptSource scriptSource)
+	public @Nullable Class<?> getScriptedObjectType(ScriptSource scriptSource)
 			throws IOException, ScriptCompilationException {
 
 		synchronized (this.scriptClassMonitor) {

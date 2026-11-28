@@ -1,31 +1,24 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jca.support;
 
 import java.util.Timer;
-import javax.resource.spi.BootstrapContext;
-import javax.resource.spi.UnavailableException;
-import javax.resource.spi.XATerminator;
-import javax.resource.spi.work.WorkContext;
-import javax.resource.spi.work.WorkManager;
-import javax.transaction.TransactionSynchronizationRegistry;
+
+import jakarta.resource.spi.BootstrapContext;
+import jakarta.resource.spi.UnavailableException;
+import jakarta.resource.spi.XATerminator;
+import jakarta.resource.spi.work.WorkContext;
+import jakarta.resource.spi.work.WorkManager;
+import jakarta.transaction.TransactionSynchronizationRegistry;
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.util.Assert;
 
 /**
- * Simple implementation of the JCA 1.7 {@link javax.resource.spi.BootstrapContext}
+ * Simple implementation of the JCA 1.7 {@link jakarta.resource.spi.BootstrapContext}
  * interface, used for bootstrapping a JCA ResourceAdapter in a local environment.
  *
  * <p>Delegates to the given WorkManager and XATerminator, if any. Creates simple
@@ -33,16 +26,16 @@ import javax.transaction.TransactionSynchronizationRegistry;
  *
  * @author Juergen Hoeller
  * @since 2.0.3
- * @see javax.resource.spi.ResourceAdapter#start(javax.resource.spi.BootstrapContext)
+ * @see jakarta.resource.spi.ResourceAdapter#start(jakarta.resource.spi.BootstrapContext)
  * @see ResourceAdapterFactoryBean
  */
 public class SimpleBootstrapContext implements BootstrapContext {
 
-	private WorkManager workManager;
+	private final @Nullable WorkManager workManager;
 
-	private XATerminator xaTerminator;
+	private @Nullable XATerminator xaTerminator;
 
-	private TransactionSynchronizationRegistry transactionSynchronizationRegistry;
+	private @Nullable TransactionSynchronizationRegistry transactionSynchronizationRegistry;
 
 
 	/**
@@ -50,7 +43,7 @@ public class SimpleBootstrapContext implements BootstrapContext {
 	 * with no XATerminator available.
 	 * @param workManager the JCA WorkManager to use (may be {@code null})
 	 */
-	public SimpleBootstrapContext(WorkManager workManager) {
+	public SimpleBootstrapContext(@Nullable WorkManager workManager) {
 		this.workManager = workManager;
 	}
 
@@ -59,7 +52,7 @@ public class SimpleBootstrapContext implements BootstrapContext {
 	 * @param workManager the JCA WorkManager to use (may be {@code null})
 	 * @param xaTerminator the JCA XATerminator to use (may be {@code null})
 	 */
-	public SimpleBootstrapContext(WorkManager workManager, XATerminator xaTerminator) {
+	public SimpleBootstrapContext(@Nullable WorkManager workManager, @Nullable XATerminator xaTerminator) {
 		this.workManager = workManager;
 		this.xaTerminator = xaTerminator;
 	}
@@ -73,8 +66,8 @@ public class SimpleBootstrapContext implements BootstrapContext {
 	 * to use (may be {@code null})
 	 * @since 5.0
 	 */
-	public SimpleBootstrapContext(WorkManager workManager, XATerminator xaTerminator,
-			TransactionSynchronizationRegistry transactionSynchronizationRegistry) {
+	public SimpleBootstrapContext(@Nullable WorkManager workManager, @Nullable XATerminator xaTerminator,
+			@Nullable TransactionSynchronizationRegistry transactionSynchronizationRegistry) {
 
 		this.workManager = workManager;
 		this.xaTerminator = xaTerminator;
@@ -84,14 +77,12 @@ public class SimpleBootstrapContext implements BootstrapContext {
 
 	@Override
 	public WorkManager getWorkManager() {
-		if (this.workManager == null) {
-			throw new IllegalStateException("No WorkManager available");
-		}
+		Assert.state(this.workManager != null, "No WorkManager available");
 		return this.workManager;
 	}
 
 	@Override
-	public XATerminator getXATerminator() {
+	public @Nullable XATerminator getXATerminator() {
 		return this.xaTerminator;
 	}
 
@@ -106,7 +97,7 @@ public class SimpleBootstrapContext implements BootstrapContext {
 	}
 
 	@Override
-	public TransactionSynchronizationRegistry getTransactionSynchronizationRegistry() {
+	public @Nullable TransactionSynchronizationRegistry getTransactionSynchronizationRegistry() {
 		return this.transactionSynchronizationRegistry;
 	}
 

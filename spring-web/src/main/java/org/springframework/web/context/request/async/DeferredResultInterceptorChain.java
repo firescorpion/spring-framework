@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.context.request.async;
@@ -20,6 +9,7 @@ import java.util.List;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.web.context.request.NativeWebRequest;
 
@@ -42,7 +32,9 @@ class DeferredResultInterceptorChain {
 		this.interceptors = interceptors;
 	}
 
-	public void applyBeforeConcurrentHandling(NativeWebRequest request, DeferredResult<?> deferredResult) throws Exception {
+	public void applyBeforeConcurrentHandling(NativeWebRequest request, DeferredResult<?> deferredResult)
+			throws Exception {
+
 		for (DeferredResultProcessingInterceptor interceptor : this.interceptors) {
 			interceptor.beforeConcurrentHandling(request, deferredResult);
 		}
@@ -55,14 +47,16 @@ class DeferredResultInterceptorChain {
 		}
 	}
 
-	public Object applyPostProcess(NativeWebRequest request,  DeferredResult<?> deferredResult, Object concurrentResult) {
+	public @Nullable Object applyPostProcess(NativeWebRequest request, DeferredResult<?> deferredResult,
+			@Nullable Object concurrentResult) {
+
 		try {
 			for (int i = this.preProcessingIndex; i >= 0; i--) {
 				this.interceptors.get(i).postProcess(request, deferredResult, concurrentResult);
 			}
 		}
-		catch (Throwable t) {
-			return t;
+		catch (Throwable ex) {
+			return ex;
 		}
 		return concurrentResult;
 	}
@@ -78,13 +72,32 @@ class DeferredResultInterceptorChain {
 		}
 	}
 
+	/**
+	 * Determine if further error handling should be bypassed.
+	 * @return {@code true} to continue error handling, or false to bypass any further
+	 * error handling
+	 */
+	public boolean triggerAfterError(NativeWebRequest request, DeferredResult<?> deferredResult, Throwable ex)
+			throws Exception {
+
+		for (DeferredResultProcessingInterceptor interceptor : this.interceptors) {
+			if (deferredResult.isSetOrExpired()) {
+				return false;
+			}
+			if (!interceptor.handleError(request, deferredResult, ex)){
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public void triggerAfterCompletion(NativeWebRequest request, DeferredResult<?> deferredResult) {
 		for (int i = this.preProcessingIndex; i >= 0; i--) {
 			try {
 				this.interceptors.get(i).afterCompletion(request, deferredResult);
 			}
-			catch (Throwable t) {
-				logger.error("afterCompletion error", t);
+			catch (Throwable ex) {
+				logger.trace("Ignoring failure in afterCompletion method", ex);
 			}
 		}
 	}

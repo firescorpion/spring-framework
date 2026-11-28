@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.support.incrementer;
@@ -20,12 +9,16 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+
 import javax.sql.DataSource;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.jdbc.support.JdbcUtils;
+import org.springframework.util.Assert;
 
 /**
  * Abstract base class for {@link DataFieldMaxValueIncrementer} implementations
@@ -39,10 +32,10 @@ public abstract class AbstractIdentityColumnMaxValueIncrementer extends Abstract
 
 	private boolean deleteSpecificValues = false;
 
-	/** The current cache of values */
-	private long[] valueCache;
+	/** The current cache of values. */
+	private long @Nullable [] valueCache;
 
-	/** The next id to serve from the value cache */
+	/** The next id to serve from the value cache. */
 	private int nextValueIndex = -1;
 
 
@@ -87,13 +80,13 @@ public abstract class AbstractIdentityColumnMaxValueIncrementer extends Abstract
 			* are performed on the same connection (otherwise we can't be sure that @@identity
 			* returns the correct value)
 			*/
-			Connection con = DataSourceUtils.getConnection(getDataSource());
+			DataSource dataSource = obtainDataSource();
+			Connection con = DataSourceUtils.getConnection(dataSource);
 			Statement stmt = null;
 			try {
 				stmt = con.createStatement();
-				DataSourceUtils.applyTransactionTimeout(stmt, getDataSource());
-				this.valueCache = new long[getCacheSize()];
-				this.nextValueIndex = 0;
+				DataSourceUtils.applyTransactionTimeout(stmt, dataSource);
+				long[] newValues = new long[getCacheSize()];
 				for (int i = 0; i < getCacheSize(); i++) {
 					stmt.executeUpdate(getIncrementStatement());
 					ResultSet rs = stmt.executeQuery(getIdentityStatement());
@@ -101,22 +94,26 @@ public abstract class AbstractIdentityColumnMaxValueIncrementer extends Abstract
 						if (!rs.next()) {
 							throw new DataAccessResourceFailureException("Identity statement failed after inserting");
 						}
-						this.valueCache[i] = rs.getLong(1);
+						newValues[i] = rs.getLong(1);
 					}
 					finally {
 						JdbcUtils.closeResultSet(rs);
 					}
 				}
-				stmt.executeUpdate(getDeleteStatement(this.valueCache));
+				stmt.executeUpdate(getDeleteStatement(newValues));
+				// Only expose the new values once the entire range has been obtained
+				this.valueCache = newValues;
+				this.nextValueIndex = 0;
 			}
 			catch (SQLException ex) {
 				throw new DataAccessResourceFailureException("Could not increment identity", ex);
 			}
 			finally {
 				JdbcUtils.closeStatement(stmt);
-				DataSourceUtils.releaseConnection(con, getDataSource());
+				DataSourceUtils.releaseConnection(con, dataSource);
 			}
 		}
+		Assert.state(this.valueCache != null, "The cache of values can't be null");
 		return this.valueCache[this.nextValueIndex++];
 	}
 
@@ -151,7 +148,7 @@ public abstract class AbstractIdentityColumnMaxValueIncrementer extends Abstract
 			for (int i = 0; i < values.length - 1; i++) {
 				sb.append(", ").append(values[i]);
 			}
-			sb.append(")");
+			sb.append(')');
 		}
 		else {
 			long maxValue = values[values.length - 1];

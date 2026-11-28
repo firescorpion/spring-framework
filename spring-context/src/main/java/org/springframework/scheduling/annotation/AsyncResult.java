@@ -1,60 +1,43 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.scheduling.annotation;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-import org.springframework.util.concurrent.FailureCallback;
-import org.springframework.util.concurrent.ListenableFuture;
-import org.springframework.util.concurrent.ListenableFutureCallback;
-import org.springframework.util.concurrent.SuccessCallback;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A pass-through {@code Future} handle that can be used for method signatures
  * which are declared with a {@code Future} return type for asynchronous execution.
  *
- * <p>As of Spring 4.1, this class implements {@link ListenableFuture}, not just
- * plain {@link java.util.concurrent.Future}, along with the corresponding support
- * in {@code @Async} processing.
- *
- * <p>As of Spring 4.2, this class also supports passing execution exceptions back
- * to the caller.
- *
  * @author Juergen Hoeller
  * @author Rossen Stoyanchev
  * @since 3.0
+ * @param <V> the value type
  * @see Async
  * @see #forValue(Object)
  * @see #forExecutionException(Throwable)
+ * @deprecated as of 6.0, in favor of {@link CompletableFuture}
  */
-public class AsyncResult<V> implements ListenableFuture<V> {
+@Deprecated(since = "6.0")
+public class AsyncResult<V> implements Future<V> {
 
-	private final V value;
+	private final @Nullable V value;
 
-	private final ExecutionException executionException;
+	private final @Nullable Throwable executionException;
 
 
 	/**
 	 * Create a new AsyncResult holder.
 	 * @param value the value to pass through
 	 */
-	public AsyncResult(V value) {
+	public AsyncResult(@Nullable V value) {
 		this(value, null);
 	}
 
@@ -62,7 +45,7 @@ public class AsyncResult<V> implements ListenableFuture<V> {
 	 * Create a new AsyncResult holder.
 	 * @param value the value to pass through
 	 */
-	private AsyncResult(V value, ExecutionException ex) {
+	private AsyncResult(@Nullable V value, @Nullable Throwable ex) {
 		this.value = value;
 		this.executionException = ex;
 	}
@@ -84,37 +67,17 @@ public class AsyncResult<V> implements ListenableFuture<V> {
 	}
 
 	@Override
-	public V get() throws ExecutionException {
+	public @Nullable V get() throws ExecutionException {
 		if (this.executionException != null) {
-			throw this.executionException;
+			throw (this.executionException instanceof ExecutionException execEx ? execEx :
+					new ExecutionException(this.executionException));
 		}
 		return this.value;
 	}
 
 	@Override
-	public V get(long timeout, TimeUnit unit) throws ExecutionException {
+	public @Nullable V get(long timeout, TimeUnit unit) throws ExecutionException {
 		return get();
-	}
-
-	@Override
-	public void addCallback(ListenableFutureCallback<? super V> callback) {
-		addCallback(callback, callback);
-	}
-
-	@Override
-	public void addCallback(SuccessCallback<? super V> successCallback, FailureCallback failureCallback) {
-		try {
-			if (this.executionException != null) {
-				Throwable cause = this.executionException.getCause();
-				failureCallback.onFailure(cause != null ? cause : this.executionException);
-			}
-			else {
-				successCallback.onSuccess(this.value);
-			}
-		}
-		catch (Throwable ex) {
-			// Ignore
-		}
 	}
 
 
@@ -124,7 +87,7 @@ public class AsyncResult<V> implements ListenableFuture<V> {
 	 * @since 4.2
 	 * @see Future#get()
 	 */
-	public static <V> ListenableFuture<V> forValue(V value) {
+	public static <V> Future<V> forValue(V value) {
 		return new AsyncResult<>(value, null);
 	}
 
@@ -136,9 +99,8 @@ public class AsyncResult<V> implements ListenableFuture<V> {
 	 * @since 4.2
 	 * @see ExecutionException
 	 */
-	public static <V> ListenableFuture<V> forExecutionException(Throwable ex) {
-		return new AsyncResult<>(null,
-				(ex instanceof ExecutionException ? (ExecutionException) ex : new ExecutionException(ex)));
+	public static <V> Future<V> forExecutionException(Throwable ex) {
+		return new AsyncResult<>(null, ex);
 	}
 
 }

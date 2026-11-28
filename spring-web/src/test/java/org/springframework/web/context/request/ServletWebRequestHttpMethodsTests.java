@@ -1,340 +1,319 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.context.request;
 
-import static org.junit.Assert.*;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 
-import java.text.SimpleDateFormat;
-import java.util.Arrays;
-import java.util.Date;
-import java.util.Locale;
-import java.util.TimeZone;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.junit.runners.Parameterized.Parameter;
-import org.junit.runners.Parameterized.Parameters;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
+import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
 
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.mock.web.test.MockHttpServletResponse;
+import static java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Parameterized tests for ServletWebRequest
+ * Parameterized tests for {@link ServletWebRequest}.
+ *
  * @author Juergen Hoeller
  * @author Brian Clozel
  * @author Markus Malkusch
+ * @author Sam Brannen
  */
-@RunWith(Parameterized.class)
-public class ServletWebRequestHttpMethodsTests {
+class ServletWebRequestHttpMethodsTests {
 
-	private static final String CURRENT_TIME = "Wed, 09 Apr 2014 09:57:42 GMT";
+	private static final String CURRENT_TIME = "Wed, 9 Apr 2014 09:57:42 GMT";
 
-	private SimpleDateFormat dateFormat;
+	private static final Instant NOW = Instant.now();
 
-	private MockHttpServletRequest servletRequest;
+	private final MockHttpServletRequest servletRequest = new MockHttpServletRequest();
 
-	private MockHttpServletResponse servletResponse;
+	private final MockHttpServletResponse servletResponse = new MockHttpServletResponse();
 
-	private ServletWebRequest request;
+	private final ServletWebRequest request = new ServletWebRequest(servletRequest, servletResponse);
 
-	private Date currentDate;
 
-	@Parameter
-	public String method;
-
-	@Parameters(name = "{0}")
-	static public Iterable<Object[]> safeMethods() {
-		return Arrays.asList(new Object[][] {
-				{"GET"},
-				{"HEAD"}
-		});
-	}
-
-	@Before
-	public void setUp() {
-		currentDate = new Date();
-		dateFormat = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", Locale.US);
-		dateFormat.setTimeZone(TimeZone.getTimeZone("GMT"));
-		servletRequest = new MockHttpServletRequest(method, "http://example.org");
-		servletResponse = new MockHttpServletResponse();
-		request = new ServletWebRequest(servletRequest, servletResponse);
+	@Test
+	void ifMatchWildcardShouldMatchWhenETagPresent() {
+		setUpRequest("PUT");
+		servletRequest.addHeader(HttpHeaders.IF_MATCH, "*");
+		assertThat(request.checkNotModified("\"SomeETag\"")).isFalse();
 	}
 
 	@Test
-	public void checkNotModifiedNon2xxStatus() {
-		long epochTime = currentDate.getTime();
-		servletRequest.addHeader("If-Modified-Since", epochTime);
+	void ifMatchWildcardShouldMatchETagMissing() {
+		setUpRequest("PUT");
+		servletRequest.addHeader(HttpHeaders.IF_MATCH, "*");
+		assertThat(request.checkNotModified("")).isTrue();
+		assertPreconditionFailed();
+	}
+
+	@Test
+	void ifMatchValueShouldMatchWhenETagMatches() {
+		setUpRequest("PUT");
+		servletRequest.addHeader(HttpHeaders.IF_MATCH, "\"first\"");
+		servletRequest.addHeader(HttpHeaders.IF_MATCH, "\"second\"");
+		assertThat(request.checkNotModified("\"second\"")).isFalse();
+	}
+
+	@Test
+	void ifMatchValueShouldRejectWhenETagDoesNotMatch() {
+		setUpRequest("PUT");
+		servletRequest.addHeader(HttpHeaders.IF_MATCH, "\"first\"");
+		assertThat(request.checkNotModified("\"second\"")).isTrue();
+		assertPreconditionFailed();
+	}
+
+	@Test
+	void ifMatchValueShouldUseStrongComparison() {
+		setUpRequest("PUT");
+		String eTag = "\"spring\"";
+		servletRequest.addHeader(HttpHeaders.IF_MATCH, "W/" + eTag);
+		assertThat(request.checkNotModified(eTag)).isTrue();
+		assertPreconditionFailed();
+	}
+
+	@SafeHttpMethodsTest
+	void ifMatchShouldOnlyBeConsideredForUnsafeMethods(String method) {
+		setUpRequest(method);
+		servletRequest.addHeader(HttpHeaders.IF_MATCH, "*");
+		assertThat(request.checkNotModified("\"spring\"")).isFalse();
+	}
+
+	@Test
+	void ifUnModifiedSinceShouldMatchValueWhenLater() {
+		setUpRequest("PUT");
+		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		Instant oneMinuteAgo = now.minus(1, ChronoUnit.MINUTES);
+		servletRequest.addHeader(HttpHeaders.IF_UNMODIFIED_SINCE, now.toEpochMilli());
+		assertThat(request.checkNotModified(oneMinuteAgo.toEpochMilli())).isFalse();
+		assertThat(servletResponse.getStatus()).isEqualTo(200);
+		assertThat(servletResponse.getHeader(HttpHeaders.LAST_MODIFIED)).isNull();
+	}
+
+	@Test
+	void ifUnModifiedSinceShouldNotMatchValueWhenEarlier() {
+		setUpRequest("PUT");
+		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		Instant oneMinuteAgo = now.minus(1, ChronoUnit.MINUTES);
+		servletRequest.addHeader(HttpHeaders.IF_UNMODIFIED_SINCE, oneMinuteAgo.toEpochMilli());
+		assertThat(request.checkNotModified(now.toEpochMilli())).isTrue();
+		assertPreconditionFailed();
+	}
+
+	@SafeHttpMethodsTest
+	void ifUnModifiedSinceShouldSetHeadersWithSafeMethod(String method) {
+		setUpRequest(method);
+		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		Instant oneMinuteAgo = now.minus(1, ChronoUnit.MINUTES);
+		servletRequest.addHeader(HttpHeaders.IF_UNMODIFIED_SINCE, now.toEpochMilli());
+		assertThat(request.checkNotModified(oneMinuteAgo.toEpochMilli())).isFalse();
+		assertOkWithLastModified(oneMinuteAgo);
+	}
+
+	@SafeHttpMethodsTest
+	void ifNoneMatchShouldMatchIdenticalETagValue(String method) {
+		setUpRequest(method);
+		String etag = "\"spring\"";
+		servletRequest.addHeader(HttpHeaders.IF_NONE_MATCH, etag);
+		assertThat(request.checkNotModified(etag)).isTrue();
+		assertNotModified(etag, null);
+	}
+
+	@SafeHttpMethodsTest
+	void ifNoneMatchShouldMatchETagWithSeparatorChar(String method) {
+		setUpRequest(method);
+		String etag = "\"spring,framework\"";
+		servletRequest.addHeader(HttpHeaders.IF_NONE_MATCH, etag);
+		assertThat(request.checkNotModified(etag)).isTrue();
+		assertNotModified(etag, null);
+	}
+
+	@SafeHttpMethodsTest
+	void ifNoneMatchShouldNotMatchDifferentETag(String method) {
+		setUpRequest(method);
+		String etag = "\"framework\"";
+		servletRequest.addHeader(HttpHeaders.IF_NONE_MATCH, "\"spring\"");
+		assertThat(request.checkNotModified(etag)).isFalse();
+		assertOkWithETag(etag);
+	}
+
+	// gh-19127
+	@SafeHttpMethodsTest
+	void ifNoneMatchShouldNotFailForUnquotedETag(String method) {
+		setUpRequest(method);
+		String etag = "\"etagvalue\"";
+		servletRequest.addHeader(HttpHeaders.IF_NONE_MATCH, "missingquotes");
+		assertThat(request.checkNotModified(etag)).isFalse();
+		assertOkWithETag(etag);
+	}
+
+	@SafeHttpMethodsTest
+	void ifNoneMatchShouldMatchPaddedETag(String method) {
+		setUpRequest(method);
+		String etag = "spring";
+		String paddedEtag = String.format("\"%s\"", etag);
+		servletRequest.addHeader(HttpHeaders.IF_NONE_MATCH, paddedEtag);
+		assertThat(request.checkNotModified(etag)).isTrue();
+		assertNotModified(paddedEtag, null);
+	}
+
+	@SafeHttpMethodsTest
+	void ifNoneMatchShouldIgnoreWildcard(String method) {
+		setUpRequest(method);
+		String etag = "\"spring\"";
+		servletRequest.addHeader(HttpHeaders.IF_NONE_MATCH, "*");
+		assertThat(request.checkNotModified(etag)).isFalse();
+		assertOkWithETag(etag);
+	}
+
+	@Test
+	void ifNoneMatchShouldRejectWildcardForUnsafeMethods() {
+		setUpRequest("PUT");
+		servletRequest.addHeader(HttpHeaders.IF_NONE_MATCH, "*");
+		assertThat(request.checkNotModified("\"spring\"")).isTrue();
+		assertPreconditionFailed();
+	}
+
+	@SafeHttpMethodsTest
+	void ifNoneMatchValueShouldUseWeakComparison(String method) {
+		setUpRequest(method);
+		String etag = "\"spring\"";
+		servletRequest.addHeader(HttpHeaders.IF_NONE_MATCH, "W/" + etag);
+		assertThat(request.checkNotModified(etag)).isTrue();
+		assertNotModified(etag, null);
+	}
+
+	@SafeHttpMethodsTest
+	void ifModifiedSinceShouldMatchIfDatesEqual(String method) {
+		setUpRequest(method);
+		servletRequest.addHeader(HttpHeaders.IF_MODIFIED_SINCE, NOW.toEpochMilli());
+		assertThat(request.checkNotModified(NOW.toEpochMilli())).isTrue();
+		assertNotModified(null, NOW);
+	}
+
+	@SafeHttpMethodsTest
+	void ifModifiedSinceShouldNotMatchIfDateAfter(String method) {
+		setUpRequest(method);
+		Instant oneMinuteLater = NOW.plus(1, ChronoUnit.MINUTES);
+		servletRequest.addHeader(HttpHeaders.IF_MODIFIED_SINCE, NOW.toEpochMilli());
+		assertThat(request.checkNotModified(oneMinuteLater.toEpochMilli())).isFalse();
+		assertOkWithLastModified(oneMinuteLater);
+	}
+
+	@SafeHttpMethodsTest
+	void ifModifiedSinceShouldNotOverrideResponseStatus(String method) {
+		setUpRequest(method);
+		servletRequest.addHeader(HttpHeaders.IF_MODIFIED_SINCE, NOW.toEpochMilli());
 		servletResponse.setStatus(304);
-
-		assertFalse(request.checkNotModified(epochTime));
-		assertEquals(304, servletResponse.getStatus());
-		assertNull(servletResponse.getHeader("Last-Modified"));
+		assertThat(request.checkNotModified(NOW.toEpochMilli())).isFalse();
+		assertNotModified(null, null);
 	}
 
-	// SPR-13516
-	@Test
-	public void checkNotModifiedInvalidStatus() {
-		long epochTime = currentDate.getTime();
-		servletRequest.addHeader("If-Modified-Since", epochTime);
+	@SafeHttpMethodsTest
+		// SPR-13516
+	void ifModifiedSinceShouldNotFailForInvalidResponseStatus(String method) {
+		setUpRequest(method);
+		servletRequest.addHeader(HttpHeaders.IF_MODIFIED_SINCE, NOW.toEpochMilli());
 		servletResponse.setStatus(0);
-
-		assertFalse(request.checkNotModified(epochTime));
+		assertThat(request.checkNotModified(NOW.toEpochMilli())).isFalse();
 	}
 
-	@Test // SPR-14559
-	public void checkNotModifiedInvalidIfNoneMatchHeader() {
-		String eTag = "\"etagvalue\"";
-		servletRequest.addHeader("If-None-Match", "missingquotes");
-		assertFalse(request.checkNotModified(eTag));
-		assertEquals(200, servletResponse.getStatus());
-		assertEquals(eTag, servletResponse.getHeader("ETag"));
+	@SafeHttpMethodsTest
+	void ifModifiedSinceShouldNotFailForTimestampWithLengthPart(String method) {
+		setUpRequest(method);
+		long epochTime = ZonedDateTime.parse(CURRENT_TIME, RFC_1123_DATE_TIME).toInstant().toEpochMilli();
+		servletRequest.addHeader(HttpHeaders.IF_MODIFIED_SINCE, "Wed, 09 Apr 2014 09:57:42 GMT; length=13774");
+
+		assertThat(request.checkNotModified(epochTime)).isTrue();
+		assertNotModified(null, Instant.ofEpochMilli(epochTime));
 	}
 
-	@Test
-	public void checkNotModifiedHeaderAlreadySet() {
-		long epochTime = currentDate.getTime();
-		servletRequest.addHeader("If-Modified-Since", epochTime);
-		servletResponse.addHeader("Last-Modified", CURRENT_TIME);
-
-		assertTrue(request.checkNotModified(epochTime));
-		assertEquals(304, servletResponse.getStatus());
-		assertEquals(1, servletResponse.getHeaders("Last-Modified").size());
-		assertEquals(CURRENT_TIME, servletResponse.getHeader("Last-Modified"));
+	@SafeHttpMethodsTest
+	void IfNoneMatchAndIfNotModifiedSinceShouldMatchWhenSameETagAndDate(String method) {
+		setUpRequest(method);
+		String etag = "\"spring\"";
+		servletRequest.addHeader(HttpHeaders.IF_NONE_MATCH, etag);
+		servletRequest.addHeader(HttpHeaders.IF_MODIFIED_SINCE, NOW.toEpochMilli());
+		assertThat(request.checkNotModified(etag, NOW.toEpochMilli())).isTrue();
+		assertNotModified(etag, NOW);
 	}
 
-	@Test
-	public void checkNotModifiedTimestamp() throws Exception {
-		long epochTime = currentDate.getTime();
-		servletRequest.addHeader("If-Modified-Since", epochTime);
-
-		assertTrue(request.checkNotModified(epochTime));
-
-		assertEquals(304, servletResponse.getStatus());
-		assertEquals(dateFormat.format(epochTime), servletResponse.getHeader("Last-Modified"));
+	@SafeHttpMethodsTest
+	void IfNoneMatchAndIfNotModifiedSinceShouldMatchWhenSameETagAndLaterDate(String method) {
+		setUpRequest(method);
+		String etag = "\"spring\"";
+		Instant oneMinuteLater = NOW.plus(1, ChronoUnit.MINUTES);
+		servletRequest.addHeader(HttpHeaders.IF_NONE_MATCH, etag);
+		servletRequest.addHeader(HttpHeaders.IF_MODIFIED_SINCE, oneMinuteLater.toEpochMilli());
+		assertThat(request.checkNotModified(etag, NOW.toEpochMilli())).isTrue();
+		assertNotModified(etag, NOW);
 	}
 
-	@Test
-	public void checkModifiedTimestamp() {
-		long oneMinuteAgo = currentDate.getTime() - (1000 * 60);
-		servletRequest.addHeader("If-Modified-Since", oneMinuteAgo);
-
-		assertFalse(request.checkNotModified(currentDate.getTime()));
-
-		assertEquals(200, servletResponse.getStatus());
-		assertEquals(dateFormat.format(currentDate.getTime()), servletResponse.getHeader("Last-Modified"));
-	}
-
-	@Test
-	public void checkNotModifiedETag() {
-		String eTag = "\"Foo\"";
-		servletRequest.addHeader("If-None-Match", eTag);
-
-		assertTrue(request.checkNotModified(eTag));
-
-		assertEquals(304, servletResponse.getStatus());
-		assertEquals(eTag, servletResponse.getHeader("ETag"));
-	}
-
-	@Test
-	public void checkNotModifiedETagWithSeparatorChars() {
-		String eTag = "\"Foo, Bar\"";
-		servletRequest.addHeader("If-None-Match", eTag);
-
-		assertTrue(request.checkNotModified(eTag));
-
-		assertEquals(304, servletResponse.getStatus());
-		assertEquals(eTag, servletResponse.getHeader("ETag"));
+	@SafeHttpMethodsTest
+	void IfNoneMatchAndIfNotModifiedSinceShouldNotMatchWhenDifferentETag(String method) {
+		setUpRequest(method);
+		String etag = "\"framework\"";
+		Instant oneMinuteLater = NOW.plus(1, ChronoUnit.MINUTES);
+		servletRequest.addHeader(HttpHeaders.IF_NONE_MATCH, "\"spring\"");
+		servletRequest.addHeader(HttpHeaders.IF_MODIFIED_SINCE, oneMinuteLater.toEpochMilli());
+		assertThat(request.checkNotModified(etag, NOW.toEpochMilli())).isFalse();
+		assertOkWithETag(etag);
+		assertOkWithLastModified(NOW);
 	}
 
 
-	@Test
-	public void checkModifiedETag() {
-		String currentETag = "\"Foo\"";
-		String oldEtag = "Bar";
-		servletRequest.addHeader("If-None-Match", oldEtag);
-
-		assertFalse(request.checkNotModified(currentETag));
-
-		assertEquals(200, servletResponse.getStatus());
-		assertEquals(currentETag, servletResponse.getHeader("ETag"));
+	private void setUpRequest(String method) {
+		this.servletRequest.setMethod(method);
+		this.servletRequest.setRequestURI("https://example.org");
 	}
 
-	@Test
-	public void checkNotModifiedUnpaddedETag() {
-		String eTag = "Foo";
-		String paddedEtag = String.format("\"%s\"", eTag);
-		servletRequest.addHeader("If-None-Match", paddedEtag);
-
-		assertTrue(request.checkNotModified(eTag));
-
-		assertEquals(304, servletResponse.getStatus());
-		assertEquals(paddedEtag, servletResponse.getHeader("ETag"));
+	private void assertPreconditionFailed() {
+		assertThat(this.servletResponse.getStatus()).isEqualTo(HttpStatus.PRECONDITION_FAILED.value());
 	}
 
-	@Test
-	public void checkModifiedUnpaddedETag() {
-		String currentETag = "Foo";
-		String oldEtag = "Bar";
-		servletRequest.addHeader("If-None-Match", oldEtag);
-
-		assertFalse(request.checkNotModified(currentETag));
-
-		assertEquals(200, servletResponse.getStatus());
-		assertEquals(String.format("\"%s\"", currentETag), servletResponse.getHeader("ETag"));
+	private void assertNotModified(@Nullable String eTag, @Nullable Instant lastModified) {
+		assertThat(this.servletResponse.getStatus()).isEqualTo(HttpStatus.NOT_MODIFIED.value());
+		if (eTag != null) {
+			assertThat(servletResponse.getHeader(HttpHeaders.ETAG)).isEqualTo(eTag);
+		}
+		if (lastModified != null) {
+			assertThat(servletResponse.getDateHeader(HttpHeaders.LAST_MODIFIED) / 1000)
+					.isEqualTo(lastModified.toEpochMilli() / 1000);
+		}
 	}
 
-	@Test
-	public void checkNotModifiedWildcardIsIgnored() {
-		String eTag = "\"Foo\"";
-		servletRequest.addHeader("If-None-Match", "*");
-
-		assertFalse(request.checkNotModified(eTag));
-
-		assertEquals(200, servletResponse.getStatus());
-		assertEquals(eTag, servletResponse.getHeader("ETag"));
+	private void assertOkWithETag(String eTag) {
+		assertThat(servletResponse.getStatus()).isEqualTo(200);
+		assertThat(servletResponse.getHeader(HttpHeaders.ETAG)).isEqualTo(eTag);
 	}
 
-	@Test
-	public void checkNotModifiedETagAndTimestamp() {
-		String eTag = "\"Foo\"";
-		servletRequest.addHeader("If-None-Match", eTag);
-		servletRequest.addHeader("If-Modified-Since", currentDate.getTime());
-
-		assertTrue(request.checkNotModified(eTag, currentDate.getTime()));
-
-		assertEquals(304, servletResponse.getStatus());
-		assertEquals(eTag, servletResponse.getHeader("ETag"));
-		assertEquals(dateFormat.format(currentDate.getTime()), servletResponse.getHeader("Last-Modified"));
+	private void assertOkWithLastModified(Instant lastModified) {
+		assertThat(servletResponse.getStatus()).isEqualTo(200);
+		assertThat(servletResponse.getDateHeader(HttpHeaders.LAST_MODIFIED) / 1000)
+				.isEqualTo(lastModified.toEpochMilli() / 1000);
 	}
 
-	// SPR-14224
-	@Test
-	public void checkNotModifiedETagAndModifiedTimestamp() {
-		String eTag = "\"Foo\"";
-		servletRequest.addHeader("If-None-Match", eTag);
-		long currentEpoch = currentDate.getTime();
-		long oneMinuteAgo = currentEpoch - (1000 * 60);
-		servletRequest.addHeader("If-Modified-Since", oneMinuteAgo);
 
-		assertTrue(request.checkNotModified(eTag, currentEpoch));
-
-		assertEquals(304, servletResponse.getStatus());
-		assertEquals(eTag, servletResponse.getHeader("ETag"));
-		assertEquals(dateFormat.format(currentEpoch), servletResponse.getHeader("Last-Modified"));
-	}
-
-	@Test
-	public void checkModifiedETagAndNotModifiedTimestamp() throws Exception {
-		String currentETag = "\"Foo\"";
-		String oldEtag = "\"Bar\"";
-		servletRequest.addHeader("If-None-Match", oldEtag);
-		long epochTime = currentDate.getTime();
-		servletRequest.addHeader("If-Modified-Since", epochTime);
-
-		assertFalse(request.checkNotModified(currentETag, epochTime));
-
-		assertEquals(200, servletResponse.getStatus());
-		assertEquals(currentETag, servletResponse.getHeader("ETag"));
-		assertEquals(dateFormat.format(epochTime), servletResponse.getHeader("Last-Modified"));
-	}
-
-	@Test
-	public void checkNotModifiedETagWeakStrong() {
-		String eTag = "\"Foo\"";
-		String weakEtag = String.format("W/%s", eTag);
-		servletRequest.addHeader("If-None-Match", eTag);
-
-		assertTrue(request.checkNotModified(weakEtag));
-
-		assertEquals(304, servletResponse.getStatus());
-		assertEquals(weakEtag, servletResponse.getHeader("ETag"));
-	}
-
-	@Test
-	public void checkNotModifiedETagStrongWeak() {
-		String eTag = "\"Foo\"";
-		servletRequest.addHeader("If-None-Match", String.format("W/%s", eTag));
-
-		assertTrue(request.checkNotModified(eTag));
-
-		assertEquals(304, servletResponse.getStatus());
-		assertEquals(eTag, servletResponse.getHeader("ETag"));
-	}
-
-	@Test
-	public void checkNotModifiedMultipleETags() {
-		String eTag = "\"Bar\"";
-		String multipleETags = String.format("\"Foo\", %s", eTag);
-		servletRequest.addHeader("If-None-Match", multipleETags);
-
-		assertTrue(request.checkNotModified(eTag));
-
-		assertEquals(304, servletResponse.getStatus());
-		assertEquals(eTag, servletResponse.getHeader("ETag"));
-	}
-
-	@Test
-	public void checkNotModifiedTimestampWithLengthPart() throws Exception {
-		long epochTime = dateFormat.parse(CURRENT_TIME).getTime();
-		servletRequest.setMethod("GET");
-		servletRequest.addHeader("If-Modified-Since", "Wed, 09 Apr 2014 09:57:42 GMT; length=13774");
-
-		assertTrue(request.checkNotModified(epochTime));
-
-		assertEquals(304, servletResponse.getStatus());
-		assertEquals(dateFormat.format(epochTime), servletResponse.getHeader("Last-Modified"));
-	}
-
-	@Test
-	public void checkModifiedTimestampWithLengthPart() throws Exception {
-		long epochTime = dateFormat.parse(CURRENT_TIME).getTime();
-		servletRequest.setMethod("GET");
-		servletRequest.addHeader("If-Modified-Since", "Wed, 08 Apr 2014 09:57:42 GMT; length=13774");
-
-		assertFalse(request.checkNotModified(epochTime));
-
-		assertEquals(200, servletResponse.getStatus());
-		assertEquals(dateFormat.format(epochTime), servletResponse.getHeader("Last-Modified"));
-	}
-
-	@Test
-	public void checkNotModifiedTimestampConditionalPut() throws Exception {
-		long currentEpoch = currentDate.getTime();
-		long oneMinuteAgo = currentEpoch - (1000 * 60);
-		servletRequest.setMethod("PUT");
-		servletRequest.addHeader("If-UnModified-Since", currentEpoch);
-
-		assertFalse(request.checkNotModified(oneMinuteAgo));
-		assertEquals(200, servletResponse.getStatus());
-		assertEquals(null, servletResponse.getHeader("Last-Modified"));
-	}
-
-	@Test
-	public void checkNotModifiedTimestampConditionalPutConflict() throws Exception {
-		long currentEpoch = currentDate.getTime();
-		long oneMinuteAgo = currentEpoch - (1000 * 60);
-		servletRequest.setMethod("PUT");
-		servletRequest.addHeader("If-UnModified-Since", oneMinuteAgo);
-
-		assertTrue(request.checkNotModified(currentEpoch));
-		assertEquals(412, servletResponse.getStatus());
-		assertEquals(null, servletResponse.getHeader("Last-Modified"));
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	@ParameterizedTest(name = "[{index}] {0}")
+	@ValueSource(strings = {"GET", "HEAD"})
+	@interface SafeHttpMethodsTest {
 	}
 
 }

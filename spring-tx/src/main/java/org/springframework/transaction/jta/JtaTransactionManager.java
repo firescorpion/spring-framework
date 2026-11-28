@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.transaction.jta;
@@ -19,20 +8,25 @@ package org.springframework.transaction.jta;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.Serializable;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Properties;
+
 import javax.naming.NamingException;
-import javax.transaction.HeuristicMixedException;
-import javax.transaction.HeuristicRollbackException;
-import javax.transaction.InvalidTransactionException;
-import javax.transaction.NotSupportedException;
-import javax.transaction.RollbackException;
-import javax.transaction.Status;
-import javax.transaction.SystemException;
-import javax.transaction.Transaction;
-import javax.transaction.TransactionManager;
-import javax.transaction.TransactionSynchronizationRegistry;
-import javax.transaction.UserTransaction;
+
+import jakarta.transaction.HeuristicMixedException;
+import jakarta.transaction.HeuristicRollbackException;
+import jakarta.transaction.InvalidTransactionException;
+import jakarta.transaction.NotSupportedException;
+import jakarta.transaction.RollbackException;
+import jakarta.transaction.Status;
+import jakarta.transaction.SystemException;
+import jakarta.transaction.Transaction;
+import jakarta.transaction.TransactionManager;
+import jakarta.transaction.TransactionSynchronizationRegistry;
+import jakarta.transaction.UserTransaction;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.jndi.JndiTemplate;
@@ -49,24 +43,26 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.util.Assert;
+import org.springframework.util.ClassUtils;
+import org.springframework.util.ReflectionUtils;
 import org.springframework.util.StringUtils;
 
 /**
  * {@link org.springframework.transaction.PlatformTransactionManager} implementation
  * for JTA, delegating to a backend JTA provider. This is typically used to delegate
- * to a Java EE server's transaction coordinator, but may also be configured with a
+ * to a Jakarta EE server's transaction coordinator, but may also be configured with a
  * local JTA provider which is embedded within the application.
  *
  * <p>This transaction manager is appropriate for handling distributed transactions,
  * i.e. transactions that span multiple resources, and for controlling transactions on
- * application server resources (e.g. JDBC DataSources available in JNDI) in general.
+ * application server resources (for example, JDBC DataSources available in JNDI) in general.
  * For a single JDBC DataSource, DataSourceTransactionManager is perfectly sufficient,
  * and for accessing a single resource with Hibernate (including transactional cache),
  * HibernateTransactionManager is appropriate, for example.
  *
  * <p><b>For typical JTA transactions (REQUIRED, SUPPORTS, MANDATORY, NEVER), a plain
- * JtaTransactionManager definition is all you need, portable across all Java EE servers.</b>
- * This corresponds to the functionality of the JTA UserTransaction, for which Java EE
+ * JtaTransactionManager definition is all you need, portable across all Jakarta EE servers.</b>
+ * This corresponds to the functionality of the JTA UserTransaction, for which Jakarta EE
  * specifies a standard JNDI name ("java:comp/UserTransaction"). There is no need to
  * configure a server-specific TransactionManager lookup for this kind of JTA usage.
  *
@@ -75,30 +71,21 @@ import org.springframework.util.StringUtils;
  * autodetected by JtaTransactionManager, provided that the "autodetectTransactionManager"
  * flag is set to "true" (which it is by default).
  *
- * <p>Note: Support for the JTA TransactionManager interface is not required by Java EE.
- * Almost all Java EE servers expose it, but do so as extension to EE. There might be some
+ * <p>Note: Support for the JTA TransactionManager interface is not required by Jakarta EE.
+ * Almost all Jakarta EE servers expose it, but do so as extension to EE. There might be some
  * issues with compatibility, despite the TransactionManager interface being part of JTA.
- * As a consequence, Spring provides various vendor-specific PlatformTransactionManagers,
- * which are recommended to be used if appropriate: {@link WebLogicJtaTransactionManager}
- * and {@link WebSphereUowTransactionManager}. For all other Java EE servers, the
- * standard JtaTransactionManager is sufficient.
  *
  * <p>This pure JtaTransactionManager class supports timeouts but not per-transaction
  * isolation levels. Custom subclasses may override the {@link #doJtaBegin} method for
- * specific JTA extensions in order to provide this functionality; Spring includes a
- * corresponding {@link WebLogicJtaTransactionManager} class for WebLogic Server. Such
- * adapters for specific Java EE transaction coordinators may also expose transaction
- * names for monitoring; with standard JTA, transaction names will simply be ignored.
+ * specific JTA extensions in order to provide this functionality. Such adapters for
+ * specific Jakarta EE transaction coordinators may also expose transaction names for
+ * monitoring; with standard JTA, transaction names will simply be ignored.
  *
- * <p><b>Consider using Spring's {@code tx:jta-transaction-manager} configuration
- * element for automatically picking the appropriate JTA platform transaction manager
- * (automatically detecting WebLogic and WebSphere).</b>
- *
- * <p>JTA 1.1 adds the TransactionSynchronizationRegistry facility, as public Java EE 5
+ * <p>JTA 1.1 adds the TransactionSynchronizationRegistry facility, as public Jakarta EE
  * API in addition to the standard JTA UserTransaction handle. As of Spring 2.5, this
  * JtaTransactionManager autodetects the TransactionSynchronizationRegistry and uses
  * it for registering Spring-managed synchronizations when participating in an existing
- * JTA transaction (e.g. controlled by EJB CMT). If no TransactionSynchronizationRegistry
+ * JTA transaction (for example, controlled by EJB CMT). If no TransactionSynchronizationRegistry
  * is available, then such synchronizations will be registered via the (non-EE) JTA
  * TransactionManager handle.
  *
@@ -106,21 +93,20 @@ import org.springframework.util.StringUtils;
  *
  * @author Juergen Hoeller
  * @since 24.03.2003
- * @see javax.transaction.UserTransaction
- * @see javax.transaction.TransactionManager
- * @see javax.transaction.TransactionSynchronizationRegistry
+ * @see jakarta.transaction.UserTransaction
+ * @see jakarta.transaction.TransactionManager
+ * @see jakarta.transaction.TransactionSynchronizationRegistry
  * @see #setUserTransactionName
  * @see #setUserTransaction
  * @see #setTransactionManagerName
  * @see #setTransactionManager
- * @see WebLogicJtaTransactionManager
  */
 @SuppressWarnings("serial")
 public class JtaTransactionManager extends AbstractPlatformTransactionManager
 		implements TransactionFactory, InitializingBean, Serializable {
 
 	/**
-	 * Default JNDI location for the JTA UserTransaction. Many Java EE servers
+	 * Default JNDI location for the JTA UserTransaction. Many Jakarta EE servers
 	 * also provide support for the JTA TransactionManager interface there.
 	 * @see #setUserTransactionName
 	 * @see #setAutodetectTransactionManager
@@ -139,18 +125,22 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 					"java:pm/TransactionManager", "java:/TransactionManager"};
 
 	/**
-	 * Standard Java EE 5 JNDI location for the JTA TransactionSynchronizationRegistry.
+	 * Standard Jakarta EE JNDI location for the JTA TransactionSynchronizationRegistry.
 	 * Autodetected when available.
 	 */
 	public static final String DEFAULT_TRANSACTION_SYNCHRONIZATION_REGISTRY_NAME =
 			"java:comp/TransactionSynchronizationRegistry";
 
 
+	// JTA 2.1 UserTransaction#begin(boolean) method available?
+	private static final @Nullable Method beginWithReadOnlyMethod =
+			ClassUtils.getMethodIfAvailable(UserTransaction.class, "begin", boolean.class);
+
 	private transient JndiTemplate jndiTemplate = new JndiTemplate();
 
-	private transient UserTransaction userTransaction;
+	private transient @Nullable UserTransaction userTransaction;
 
-	private String userTransactionName;
+	private @Nullable String userTransactionName;
 
 	private boolean autodetectUserTransaction = true;
 
@@ -158,19 +148,21 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 
 	private boolean userTransactionObtainedFromJndi = false;
 
-	private transient TransactionManager transactionManager;
+	private transient @Nullable TransactionManager transactionManager;
 
-	private String transactionManagerName;
+	private @Nullable String transactionManagerName;
 
 	private boolean autodetectTransactionManager = true;
 
-	private transient TransactionSynchronizationRegistry transactionSynchronizationRegistry;
+	private transient @Nullable TransactionSynchronizationRegistry transactionSynchronizationRegistry;
 
-	private String transactionSynchronizationRegistryName;
+	private @Nullable String transactionSynchronizationRegistryName;
 
 	private boolean autodetectTransactionSynchronizationRegistry = true;
 
 	private boolean allowCustomIsolationLevels = false;
+
+	private boolean enforceReadOnly = false;
 
 
 	/**
@@ -242,39 +234,39 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * Creates a JndiTemplate with the given environment settings.
 	 * @see #setJndiTemplate
 	 */
-	public void setJndiEnvironment(Properties jndiEnvironment) {
+	public void setJndiEnvironment(@Nullable Properties jndiEnvironment) {
 		this.jndiTemplate = new JndiTemplate(jndiEnvironment);
 	}
 
 	/**
 	 * Return the JNDI environment to use for JNDI lookups.
 	 */
-	public Properties getJndiEnvironment() {
+	public @Nullable Properties getJndiEnvironment() {
 		return this.jndiTemplate.getEnvironment();
 	}
 
 
 	/**
 	 * Set the JTA UserTransaction to use as direct reference.
-	 * <p>Typically just used for local JTA setups; in a Java EE environment,
+	 * <p>Typically just used for local JTA setups; in a Jakarta EE environment,
 	 * the UserTransaction will always be fetched from JNDI.
 	 * @see #setUserTransactionName
 	 * @see #setAutodetectUserTransaction
 	 */
-	public void setUserTransaction(UserTransaction userTransaction) {
+	public void setUserTransaction(@Nullable UserTransaction userTransaction) {
 		this.userTransaction = userTransaction;
 	}
 
 	/**
 	 * Return the JTA UserTransaction that this transaction manager uses.
 	 */
-	public UserTransaction getUserTransaction() {
+	public @Nullable UserTransaction getUserTransaction() {
 		return this.userTransaction;
 	}
 
 	/**
 	 * Set the JNDI name of the JTA UserTransaction.
-	 * <p>Note that the UserTransaction will be autodetected at the Java EE
+	 * <p>Note that the UserTransaction will be autodetected at the Jakarta EE
 	 * default location "java:comp/UserTransaction" if not specified explicitly.
 	 * @see #DEFAULT_USER_TRANSACTION_NAME
 	 * @see #setUserTransaction
@@ -286,7 +278,7 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 
 	/**
 	 * Set whether to autodetect the JTA UserTransaction at its default
-	 * JNDI location "java:comp/UserTransaction", as specified by Java EE.
+	 * JNDI location "java:comp/UserTransaction", as specified by Jakarta EE.
 	 * Will proceed without UserTransaction if none found.
 	 * <p>Default is "true", autodetecting the UserTransaction unless
 	 * it has been specified explicitly. Turn this flag off to allow for
@@ -324,14 +316,14 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * @see #setTransactionManagerName
 	 * @see #setAutodetectTransactionManager
 	 */
-	public void setTransactionManager(TransactionManager transactionManager) {
+	public void setTransactionManager(@Nullable TransactionManager transactionManager) {
 		this.transactionManager = transactionManager;
 	}
 
 	/**
 	 * Return the JTA TransactionManager that this transaction manager uses, if any.
 	 */
-	public TransactionManager getTransactionManager() {
+	public @Nullable TransactionManager getTransactionManager() {
 		return this.transactionManager;
 	}
 
@@ -370,27 +362,27 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * <p>A TransactionSynchronizationRegistry allows for interposed registration
 	 * of transaction synchronizations, as an alternative to the regular registration
 	 * methods on the JTA TransactionManager API. Also, it is an official part of the
-	 * Java EE 5 platform, in contrast to the JTA TransactionManager itself.
+	 * Jakarta EE platform, in contrast to the JTA TransactionManager itself.
 	 * <p>Note that the TransactionSynchronizationRegistry will be autodetected in JNDI and
 	 * also from the UserTransaction/TransactionManager object if implemented there as well.
 	 * @see #setTransactionSynchronizationRegistryName
 	 * @see #setAutodetectTransactionSynchronizationRegistry
 	 */
-	public void setTransactionSynchronizationRegistry(TransactionSynchronizationRegistry transactionSynchronizationRegistry) {
+	public void setTransactionSynchronizationRegistry(@Nullable TransactionSynchronizationRegistry transactionSynchronizationRegistry) {
 		this.transactionSynchronizationRegistry = transactionSynchronizationRegistry;
 	}
 
 	/**
 	 * Return the JTA 1.1 TransactionSynchronizationRegistry that this transaction manager uses, if any.
 	 */
-	public TransactionSynchronizationRegistry getTransactionSynchronizationRegistry() {
+	public @Nullable TransactionSynchronizationRegistry getTransactionSynchronizationRegistry() {
 		return this.transactionSynchronizationRegistry;
 	}
 
 	/**
 	 * Set the JNDI name of the JTA 1.1 TransactionSynchronizationRegistry.
 	 * <p>Note that the TransactionSynchronizationRegistry will be autodetected
-	 * at the Java EE 5 default location "java:comp/TransactionSynchronizationRegistry"
+	 * at the Jakarta EE default location "java:comp/TransactionSynchronizationRegistry"
 	 * if not specified explicitly.
 	 * @see #DEFAULT_TRANSACTION_SYNCHRONIZATION_REGISTRY_NAME
 	 */
@@ -417,12 +409,26 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * <p>Default is "false", throwing an exception if a non-default isolation level
 	 * is specified for a transaction. Turn this flag on if affected resource adapters
 	 * check the thread-bound transaction context and apply the specified isolation
-	 * levels individually (e.g. through an IsolationLevelDataSourceAdapter).
+	 * levels individually (for example, through an IsolationLevelDataSourceAdapter).
 	 * @see org.springframework.jdbc.datasource.IsolationLevelDataSourceAdapter
 	 * @see org.springframework.jdbc.datasource.lookup.IsolationLevelDataSourceRouter
 	 */
 	public void setAllowCustomIsolationLevels(boolean allowCustomIsolationLevels) {
 		this.allowCustomIsolationLevels = allowCustomIsolationLevels;
+	}
+
+	/**
+	 * Set whether a read-only transaction should be exposed to the JTA transaction manager,
+	 * enforcing strict read-only access to resources as per the JTA 2.1 specification.
+	 * <p>This requires JTA 2.1. The default is "false". By default, the read-only status
+	 * of a Spring transaction is just exposed to transaction synchronization (for example,
+	 * suppressing a Hibernate flush), while the JTA transaction itself will regularly commit.
+	 * Turn this flag on if your transactional XA resources are known to support the JTA 2.1
+	 * {@code ExtendedXAResource} SPI, operating in a read-only mode with eventual rollback.
+	 * @since 7.1
+	 */
+	public void setEnforceReadOnly(boolean enforceReadOnly) {
+		this.enforceReadOnly = enforceReadOnly;
 	}
 
 
@@ -486,8 +492,8 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	protected void checkUserTransactionAndTransactionManager() throws IllegalStateException {
 		// We at least need the JTA UserTransaction.
 		if (this.userTransaction != null) {
-			if (logger.isInfoEnabled()) {
-				logger.info("Using JTA UserTransaction: " + this.userTransaction);
+			if (logger.isDebugEnabled()) {
+				logger.debug("Using JTA UserTransaction: " + this.userTransaction);
 			}
 		}
 		else {
@@ -497,8 +503,8 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 
 		// For transaction suspension, the JTA TransactionManager is necessary too.
 		if (this.transactionManager != null) {
-			if (logger.isInfoEnabled()) {
-				logger.info("Using JTA TransactionManager: " + this.transactionManager);
+			if (logger.isDebugEnabled()) {
+				logger.debug("Using JTA TransactionManager: " + this.transactionManager);
 			}
 		}
 		else {
@@ -531,8 +537,8 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 		}
 
 		if (this.transactionSynchronizationRegistry != null) {
-			if (logger.isInfoEnabled()) {
-				logger.info("Using JTA TransactionSynchronizationRegistry: " + this.transactionSynchronizationRegistry);
+			if (logger.isDebugEnabled()) {
+				logger.debug("Using JTA TransactionSynchronizationRegistry: " + this.transactionSynchronizationRegistry);
 			}
 		}
 	}
@@ -544,8 +550,8 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * @return a corresponding UserTransaction handle
 	 */
 	protected UserTransaction buildUserTransaction(TransactionManager transactionManager) {
-		if (transactionManager instanceof UserTransaction) {
-			return (UserTransaction) transactionManager;
+		if (transactionManager instanceof UserTransaction ut) {
+			return ut;
 		}
 		else {
 			return new UserTransactionAdapter(transactionManager);
@@ -632,7 +638,7 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * @see #setUserTransaction
 	 * @see #setUserTransactionName
 	 */
-	protected UserTransaction retrieveUserTransaction() throws TransactionSystemException {
+	protected @Nullable UserTransaction retrieveUserTransaction() throws TransactionSystemException {
 		return null;
 	}
 
@@ -645,7 +651,7 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * @see #setTransactionManager
 	 * @see #setTransactionManagerName
 	 */
-	protected TransactionManager retrieveTransactionManager() throws TransactionSystemException {
+	protected @Nullable TransactionManager retrieveTransactionManager() throws TransactionSystemException {
 		return null;
 	}
 
@@ -657,7 +663,7 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * or {@code null} if none found
 	 * @throws TransactionSystemException in case of errors
 	 */
-	protected TransactionSynchronizationRegistry retrieveTransactionSynchronizationRegistry() throws TransactionSystemException {
+	protected @Nullable TransactionSynchronizationRegistry retrieveTransactionSynchronizationRegistry() throws TransactionSystemException {
 		return null;
 	}
 
@@ -667,7 +673,7 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * @return the JTA UserTransaction reference, or {@code null} if not found
 	 * @see #DEFAULT_USER_TRANSACTION_NAME
 	 */
-	protected UserTransaction findUserTransaction() {
+	protected @Nullable UserTransaction findUserTransaction() {
 		String jndiName = DEFAULT_USER_TRANSACTION_NAME;
 		try {
 			UserTransaction ut = getJndiTemplate().lookup(jndiName, UserTransaction.class);
@@ -693,12 +699,12 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * @return the JTA TransactionManager reference, or {@code null} if not found
 	 * @see #FALLBACK_TRANSACTION_MANAGER_NAMES
 	 */
-	protected TransactionManager findTransactionManager(UserTransaction ut) {
-		if (ut instanceof TransactionManager) {
+	protected @Nullable TransactionManager findTransactionManager(@Nullable UserTransaction ut) {
+		if (ut instanceof TransactionManager tm) {
 			if (logger.isDebugEnabled()) {
 				logger.debug("JTA UserTransaction object [" + ut + "] implements TransactionManager");
 			}
-			return (TransactionManager) ut;
+			return tm;
 		}
 
 		// Check fallback JNDI locations.
@@ -724,7 +730,7 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	/**
 	 * Find the JTA 1.1 TransactionSynchronizationRegistry through autodetection:
 	 * checking whether the UserTransaction object or TransactionManager object
-	 * implements it, and checking Java EE 5's standard JNDI location.
+	 * implements it, and checking Jakarta EE's standard JNDI location.
 	 * <p>The default implementation simply returns {@code null}.
 	 * @param ut the JTA UserTransaction object
 	 * @param tm the JTA TransactionManager object
@@ -732,8 +738,8 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * or {@code null} if none found
 	 * @throws TransactionSystemException in case of errors
 	 */
-	protected TransactionSynchronizationRegistry findTransactionSynchronizationRegistry(UserTransaction ut, TransactionManager tm)
-			throws TransactionSystemException {
+	protected @Nullable TransactionSynchronizationRegistry findTransactionSynchronizationRegistry(
+			@Nullable UserTransaction ut, @Nullable TransactionManager tm) throws TransactionSystemException {
 
 		if (this.userTransactionObtainedFromJndi) {
 			// UserTransaction has already been obtained from JNDI, so the
@@ -753,11 +759,11 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 			}
 		}
 		// Check whether the UserTransaction or TransactionManager implements it...
-		if (ut instanceof TransactionSynchronizationRegistry) {
-			return (TransactionSynchronizationRegistry) ut;
+		if (ut instanceof TransactionSynchronizationRegistry tsr) {
+			return tsr;
 		}
-		if (tm instanceof TransactionSynchronizationRegistry) {
-			return (TransactionSynchronizationRegistry) tm;
+		if (tm instanceof TransactionSynchronizationRegistry tsr) {
+			return tsr;
 		}
 		// OK, so no JTA 1.1 TransactionSynchronizationRegistry is available...
 		return null;
@@ -816,7 +822,7 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * <p>JTA implementations might support nested transactions via further
 	 * {@code UserTransaction.begin()} invocations, but never support savepoints.
 	 * @see #doBegin
-	 * @see javax.transaction.UserTransaction#begin()
+	 * @see jakarta.transaction.UserTransaction#begin()
 	 */
 	@Override
 	protected boolean useSavepointForNestedTransaction() {
@@ -830,13 +836,7 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 		try {
 			doJtaBegin(txObject, definition);
 		}
-		catch (NotSupportedException ex) {
-			// assume nested transaction not supported
-			throw new NestedTransactionNotSupportedException(
-					"JTA implementation does not support nested transactions", ex);
-		}
-		catch (UnsupportedOperationException ex) {
-			// assume nested transaction not supported
+		catch (NotSupportedException | UnsupportedOperationException ex) {
 			throw new NestedTransactionNotSupportedException(
 					"JTA implementation does not support nested transactions", ex);
 		}
@@ -853,7 +853,7 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * <p>Calls {@code applyIsolationLevel} and {@code applyTimeout}
 	 * before invoking the UserTransaction's {@code begin} method.
 	 * @param txObject the JtaTransactionObject containing the UserTransaction
-	 * @param definition TransactionDefinition instance, describing propagation
+	 * @param definition the TransactionDefinition instance, describing propagation
 	 * behavior, isolation level, read-only flag, timeout, and transaction name
 	 * @throws NotSupportedException if thrown by JTA methods
 	 * @throws SystemException if thrown by JTA methods
@@ -862,8 +862,8 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * @see #applyIsolationLevel
 	 * @see #applyTimeout
 	 * @see JtaTransactionObject#getUserTransaction()
-	 * @see javax.transaction.UserTransaction#setTransactionTimeout
-	 * @see javax.transaction.UserTransaction#begin
+	 * @see jakarta.transaction.UserTransaction#setTransactionTimeout
+	 * @see jakarta.transaction.UserTransaction#begin
 	 */
 	protected void doJtaBegin(JtaTransactionObject txObject, TransactionDefinition definition)
 			throws NotSupportedException, SystemException {
@@ -871,7 +871,29 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 		applyIsolationLevel(txObject, definition.getIsolationLevel());
 		int timeout = determineTimeout(definition);
 		applyTimeout(txObject, timeout);
-		txObject.getUserTransaction().begin();
+
+		if (this.enforceReadOnly && definition.isReadOnly()) {
+			if (beginWithReadOnlyMethod == null) {
+				throw new NotSupportedException("enforceReadOnly requires JTA 2.1");
+			}
+			try {
+				beginWithReadOnlyMethod.invoke(txObject.getUserTransaction(), true);
+			}
+			catch (Exception ex) {
+				if (ex instanceof InvocationTargetException ite) {
+					if (ite.getTargetException() instanceof NotSupportedException nse) {
+						throw nse;
+					}
+					if (ite.getTargetException() instanceof SystemException se) {
+						throw se;
+					}
+				}
+				ReflectionUtils.handleReflectionException(ex);
+			}
+		}
+		else {
+			txObject.getUserTransaction().begin();
+		}
 	}
 
 	/**
@@ -902,11 +924,11 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * Apply the given transaction timeout. The default implementation will call
 	 * {@code UserTransaction.setTransactionTimeout} for a non-default timeout value.
 	 * @param txObject the JtaTransactionObject containing the UserTransaction
-	 * @param timeout timeout value taken from transaction definition
+	 * @param timeout the timeout value taken from transaction definition
 	 * @throws SystemException if thrown by the JTA implementation
 	 * @see #doJtaBegin
 	 * @see JtaTransactionObject#getUserTransaction()
-	 * @see javax.transaction.UserTransaction#setTransactionTimeout(int)
+	 * @see jakarta.transaction.UserTransaction#setTransactionTimeout(int)
 	 */
 	protected void applyTimeout(JtaTransactionObject txObject, int timeout) throws SystemException {
 		if (timeout > TransactionDefinition.TIMEOUT_DEFAULT) {
@@ -936,7 +958,7 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * @return the suspended JTA Transaction object
 	 * @throws SystemException if thrown by JTA methods
 	 * @see #getTransactionManager()
-	 * @see javax.transaction.TransactionManager#suspend()
+	 * @see jakarta.transaction.TransactionManager#suspend()
 	 */
 	protected Object doJtaSuspend(JtaTransactionObject txObject) throws SystemException {
 		if (getTransactionManager() == null) {
@@ -948,7 +970,7 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	}
 
 	@Override
-	protected void doResume(Object transaction, Object suspendedResources) {
+	protected void doResume(@Nullable Object transaction, Object suspendedResources) {
 		JtaTransactionObject txObject = (JtaTransactionObject) transaction;
 		try {
 			doJtaResume(txObject, suspendedResources);
@@ -972,9 +994,9 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * @throws InvalidTransactionException if thrown by JTA methods
 	 * @throws SystemException if thrown by JTA methods
 	 * @see #getTransactionManager()
-	 * @see javax.transaction.TransactionManager#resume(javax.transaction.Transaction)
+	 * @see jakarta.transaction.TransactionManager#resume(jakarta.transaction.Transaction)
 	 */
-	protected void doJtaResume(JtaTransactionObject txObject, Object suspendedTransaction)
+	protected void doJtaResume(@Nullable JtaTransactionObject txObject, Object suspendedTransaction)
 		throws InvalidTransactionException, SystemException {
 
 		if (getTransactionManager() == null) {
@@ -1020,7 +1042,14 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 				}
 				throw new UnexpectedRollbackException("JTA transaction already rolled back (probably due to a timeout)");
 			}
-			txObject.getUserTransaction().commit();
+
+			if (this.enforceReadOnly && status.isReadOnly()) {
+				// JTA 2.1 isReadOnly enforces a rollback call
+				txObject.getUserTransaction().rollback();
+			}
+			else {
+				txObject.getUserTransaction().commit();
+			}
 		}
 		catch (RollbackException ex) {
 			throw new UnexpectedRollbackException(
@@ -1128,12 +1157,12 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	 * If none of the two is available, a warning will be logged.
 	 * <p>Can be overridden in subclasses, for specific JTA implementations.
 	 * @param txObject the current transaction object
-	 * @param synchronizations List of TransactionSynchronization objects
+	 * @param synchronizations a List of TransactionSynchronization objects
 	 * @throws RollbackException if thrown by JTA methods
 	 * @throws SystemException if thrown by JTA methods
 	 * @see #getTransactionManager()
-	 * @see javax.transaction.Transaction#registerSynchronization
-	 * @see javax.transaction.TransactionSynchronizationRegistry#registerInterposedSynchronization
+	 * @see jakarta.transaction.Transaction#registerSynchronization
+	 * @see jakarta.transaction.TransactionSynchronizationRegistry#registerInterposedSynchronization
 	 */
 	protected void doRegisterAfterCompletionWithJtaTransaction(
 			JtaTransactionObject txObject, List<TransactionSynchronization> synchronizations)
@@ -1190,7 +1219,7 @@ public class JtaTransactionManager extends AbstractPlatformTransactionManager
 	//---------------------------------------------------------------------
 
 	@Override
-	public Transaction createTransaction(String name, int timeout) throws NotSupportedException, SystemException {
+	public Transaction createTransaction(@Nullable String name, int timeout) throws NotSupportedException, SystemException {
 		TransactionManager tm = getTransactionManager();
 		Assert.state(tm != null, "No JTA TransactionManager available");
 		if (timeout >= 0) {

@@ -1,20 +1,11 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License; Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing; software
- * distributed under the License is distributed on an "AS IS" BASIS;
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND; either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.test.web.servlet;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -33,13 +24,13 @@ public interface MvcResult {
 
 	/**
 	 * Return the performed request.
-	 * @return the request, never {@code null}
+	 * @return the request (never {@code null})
 	 */
 	MockHttpServletRequest getRequest();
 
 	/**
 	 * Return the resulting response.
-	 * @return the response, never {@code null}
+	 * @return the response (never {@code null})
 	 */
 	MockHttpServletResponse getResponse();
 
@@ -47,26 +38,26 @@ public interface MvcResult {
 	 * Return the executed handler.
 	 * @return the handler, possibly {@code null} if none were executed
 	 */
-	Object getHandler();
+	@Nullable Object getHandler();
 
 	/**
 	 * Return interceptors around the handler.
 	 * @return interceptors, or {@code null} if none were selected
 	 */
-	HandlerInterceptor[] getInterceptors();
+	HandlerInterceptor @Nullable [] getInterceptors();
 
 	/**
 	 * Return the {@code ModelAndView} prepared by the handler.
-	 * @return a {@code ModelAndView}, or {@code null}
+	 * @return a {@code ModelAndView}, or {@code null} if none
 	 */
-	ModelAndView getModelAndView();
+	@Nullable ModelAndView getModelAndView();
 
 	/**
 	 * Return any exception raised by a handler and successfully resolved
 	 * through a {@link HandlerExceptionResolver}.
-	 * @return an exception, possibly {@code null}
+	 * @return an exception, or {@code null} if none
 	 */
- 	Exception getResolvedException();
+	@Nullable Exception getResolvedException();
 
 	/**
 	 * Return the "output" flash attributes saved during request processing.
@@ -75,21 +66,28 @@ public interface MvcResult {
 	FlashMap getFlashMap();
 
 	/**
-	 * Get the result of async execution. This method will wait for the async result
-	 * to be set for up to the amount of time configured on the async request,
-	 * i.e. {@link org.springframework.mock.web.MockAsyncContext#getTimeout()}.
+	 * Get the result of async execution.
+	 * <p>This method will wait for the async result to be set within the
+	 * timeout value associated with the async request, see
+	 * {@link org.springframework.mock.web.MockAsyncContext#setTimeout
+	 * MockAsyncContext#setTimeout}. Alternatively, use
+	 * {@link #getAsyncResult(long)} to specify the amount of time to wait.
+	 * <p>As defined by {@link jakarta.servlet.AsyncContext#setTimeout(long)},
+	 * an async request timeout of zero or less specifies no timeout, in which
+	 * case this method waits indefinitely.
 	 * @throws IllegalStateException if the async result was not set
 	 */
-	Object getAsyncResult();
+	@Nullable Object getAsyncResult();
 
 	/**
-	 * Get the result of async execution. This method will wait for the async result
-	 * to be set for up to the specified amount of time.
+	 * Get the result of async execution and wait if necessary.
 	 * @param timeToWait how long to wait for the async result to be set, in
-	 * 	milliseconds; if -1, then the async request timeout value is used,
-	 *  i.e.{@link org.springframework.mock.web.MockAsyncContext#getTimeout()}.
+	 * 	milliseconds; if -1, then fall back on the timeout value associated with
+	 * 	the async request, see
+	 * 	{@link org.springframework.mock.web.MockAsyncContext#setTimeout
+	 * 	MockAsyncContext#setTimeout} for more details.
 	 * @throws IllegalStateException if the async result was not set
 	 */
-	Object getAsyncResult(long timeToWait);
+	@Nullable Object getAsyncResult(long timeToWait);
 
 }

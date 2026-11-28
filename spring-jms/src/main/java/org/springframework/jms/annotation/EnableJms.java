@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.annotation;
@@ -28,7 +17,7 @@ import org.springframework.context.annotation.Import;
  * Enable JMS listener annotated endpoints that are created under the cover
  * by a {@link org.springframework.jms.config.JmsListenerContainerFactory
  * JmsListenerContainerFactory}. To be used on
- * {@link org.springframework.context.annotation.Configuration Configuration}
+ * {@link org.springframework.context.annotation.Configuration @Configuration}
  * classes as follows:
  *
  * <pre class="code">
@@ -41,6 +30,7 @@ import org.springframework.context.annotation.Import;
  *       DefaultJmsListenerContainerFactory factory = new DefaultJmsListenerContainerFactory();
  *       factory.setConnectionFactory(connectionFactory());
  *       factory.setDestinationResolver(destinationResolver());
+ *       factory.setSessionTransacted(true);
  *       factory.setConcurrency("5");
  *       return factory;
  *     }
@@ -48,14 +38,14 @@ import org.springframework.context.annotation.Import;
  *     // other &#064;Bean definitions
  * }</pre>
  *
- * The {@code JmsListenerContainerFactory} is responsible to create the listener container
- * responsible for a particular endpoint. Typical implementations, as the
+ * <p>The {@code JmsListenerContainerFactory} is responsible for creating the listener
+ * container responsible for a particular endpoint. Typical implementations, as the
  * {@link org.springframework.jms.config.DefaultJmsListenerContainerFactory DefaultJmsListenerContainerFactory}
- * used in the sample above, provides the necessary configuration options that are supported by
+ * used in the sample above, provide the necessary configuration options that are supported by
  * the underlying {@link org.springframework.jms.listener.MessageListenerContainer MessageListenerContainer}.
  *
- * <p>{@code @EnableJms} enables detection of {@link JmsListener} annotations on any
- * Spring-managed bean in the container. For example, given a class {@code MyService}:
+ * <p>{@code @EnableJms} enables detection of {@link JmsListener @JmsListener} annotations
+ * on any Spring-managed bean in the container. For example, given a class {@code MyService}:
  *
  * <pre class="code">
  * package com.acme.foo;
@@ -68,14 +58,14 @@ import org.springframework.context.annotation.Import;
  *     }
  * }</pre>
  *
- * The container factory to use is identified by the {@link JmsListener#containerFactory() containerFactory}
+ * <p>The container factory to use is identified by the {@link JmsListener#containerFactory() containerFactory}
  * attribute defining the name of the {@code JmsListenerContainerFactory} bean to use.  When none
  * is set a {@code JmsListenerContainerFactory} bean with name {@code jmsListenerContainerFactory} is
  * assumed to be present.
  *
- * <p>the following configuration would ensure that every time a {@link javax.jms.Message}
- * is received on the {@link javax.jms.Destination} named "myQueue", {@code MyService.process()}
- * is called with the content of the message:
+ * <p>The following configuration would ensure that every time a {@link jakarta.jms.Message}
+ * is received on the {@link jakarta.jms.Destination} named "myQueue", {@code MyService.process()}
+ * is invoked with the content of the message:
  *
  * <pre class="code">
  * &#064;Configuration
@@ -90,7 +80,7 @@ import org.springframework.context.annotation.Import;
  *     // JMS infrastructure setup
  * }</pre>
  *
- * Alternatively, if {@code MyService} were annotated with {@code @Component}, the
+ * <p>Alternatively, if {@code MyService} were annotated with {@code @Component}, the
  * following configuration would ensure that its {@code @JmsListener} annotated
  * method is invoked with a matching incoming message:
  *
@@ -101,7 +91,7 @@ import org.springframework.context.annotation.Import;
  * public class AppConfig {
  * }</pre>
  *
- * Note that the created containers are not registered against the application context
+ * <p>Note that the created containers are not registered against the application context
  * but can be easily located for management purposes using the
  * {@link org.springframework.jms.config.JmsListenerEndpointRegistry JmsListenerEndpointRegistry}.
  *
@@ -116,8 +106,8 @@ import org.springframework.context.annotation.Import;
  *     // process incoming message
  * }</pre>
  *
- * These features are abstracted by the {@link org.springframework.messaging.handler.annotation.support.MessageHandlerMethodFactory}
- * that is responsible to build the necessary invoker to process the annotated method. By default,
+ * <p>These features are abstracted by the {@link org.springframework.messaging.handler.annotation.support.MessageHandlerMethodFactory}
+ * that is responsible for building the necessary invoker to process the annotated method. By default,
  * {@link org.springframework.messaging.handler.annotation.support.DefaultMessageHandlerMethodFactory} is used.
  *
  * <p>When more control is desired, a {@code @Configuration} class may implement
@@ -137,7 +127,7 @@ import org.springframework.context.annotation.Import;
  *     }
  *
  *     &#064;Bean
- *     public JmsListenerContainerFactory<?> myJmsListenerContainerFactory() {
+ *     public JmsListenerContainerFactory&lt;?&gt; myJmsListenerContainerFactory() {
  *         // factory settings
  *     }
  *
@@ -151,21 +141,21 @@ import org.springframework.context.annotation.Import;
  * configuration:
  *
  * <pre class="code">
- * {@code <beans>
+ * &lt;beans&gt;
  *
- *     <jms:annotation-driven container-factory="myJmsListenerContainerFactory"/>
+ *     &lt;jms:annotation-driven container-factory="myJmsListenerContainerFactory"/&gt;
  *
- *     <bean id="myJmsListenerContainerFactory" class="org.springframework.jms.config.DefaultJmsListenerContainerFactory">
+ *     &lt;bean id="myJmsListenerContainerFactory" class="org.springframework.jms.config.DefaultJmsListenerContainerFactory"&gt;
  *           // factory settings
- *     </bean>
+ *     &lt;/bean&gt;
  *
- *     <bean id="myService" class="com.acme.foo.MyService"/>
+ *     &lt;bean id="myService" class="com.acme.foo.MyService"/&gt;
  *
- * </beans>
+ * &lt;/beans&gt;
  * }</pre>
  *
- * It is also possible to specify a custom {@link org.springframework.jms.config.JmsListenerEndpointRegistry
- * JmsListenerEndpointRegistry} in case you need more control on the way the containers
+ * <p>It is also possible to specify a custom {@link org.springframework.jms.config.JmsListenerEndpointRegistry
+ * JmsListenerEndpointRegistry} in case you need more control over the way the containers
  * are created and managed. The example below also demonstrates how to customize the
  * {@code JmsHandlerMethodFactory} to use with a custom {@link org.springframework.validation.Validator
  * Validator} so that payloads annotated with {@link org.springframework.validation.annotation.Validated
@@ -183,7 +173,7 @@ import org.springframework.context.annotation.Import;
  *     }
  *
  *     &#064;Bean
- *     public JmsListenerEndpointRegistry<?> myJmsListenerEndpointRegistry() {
+ *     public JmsListenerEndpointRegistry&lt;?&gt; myJmsListenerEndpointRegistry() {
  *         // registry configuration
  *     }
  *
@@ -200,31 +190,31 @@ import org.springframework.context.annotation.Import;
  *     }
  * }</pre>
  *
- * For reference, the example above can be compared to the following Spring XML
+ * <p>For reference, the example above can be compared to the following Spring XML
  * configuration:
  * <pre class="code">
- * {@code <beans>
+ * &lt;beans&gt;
  *
- *     <jms:annotation-driven registry="myJmsListenerEndpointRegistry"
+ *     &lt;jms:annotation-driven registry="myJmsListenerEndpointRegistry"
  *         handler-method-factory="myJmsHandlerMethodFactory"/&gt;
  *
- *     <bean id="myJmsListenerEndpointRegistry"
- *           class="org.springframework.jms.config.JmsListenerEndpointRegistry">
+ *     &lt;bean id="myJmsListenerEndpointRegistry"
+ *           class="org.springframework.jms.config.JmsListenerEndpointRegistry"&gt;
  *           // registry configuration
- *     </bean>
+ *     &lt;/bean&gt;
  *
- *     <bean id="myJmsHandlerMethodFactory"
- *           class="org.springframework.messaging.handler.support.DefaultJmsHandlerMethodFactory">
- *         <property name="validator" ref="myValidator"/>
- *     </bean>
+ *     &lt;bean id="myJmsHandlerMethodFactory"
+ *           class="org.springframework.messaging.handler.support.DefaultJmsHandlerMethodFactory"&gt;
+ *         &lt;property name="validator" ref="myValidator"/&gt;
+ *     &lt;/bean&gt;
  *
- *     <bean id="myService" class="com.acme.foo.MyService"/>
+ *     &lt;bean id="myService" class="com.acme.foo.MyService"/&gt;
  *
- * </beans>
- * }</pre>
+ * &lt;/beans&gt;
+ * </pre>
  *
- * Implementing {@code JmsListenerConfigurer} also allows for fine-grained
- * control over endpoints registration via the {@code JmsListenerEndpointRegistrar}.
+ * <p>Implementing {@code JmsListenerConfigurer} also allows for fine-grained
+ * control over endpoint registration via the {@code JmsListenerEndpointRegistrar}.
  * For example, the following configures an extra endpoint:
  *
  * <pre class="code">
@@ -245,15 +235,15 @@ import org.springframework.context.annotation.Import;
  *     }
  *
  *     &#064;Bean
- *     public JmsListenerContainerFactory<?> anotherJmsListenerContainerFactory() {
+ *     public JmsListenerContainerFactory&lt;?&gt; anotherJmsListenerContainerFactory() {
  *         // ...
  *     }
  *
  *     // JMS infrastructure setup
  * }</pre>
  *
- * Note that all beans implementing {@code JmsListenerConfigurer} will be detected and
- * invoked in a similar fashion. The example above can be translated in a regular bean
+ * <p>Note that all beans implementing {@code JmsListenerConfigurer} will be detected and
+ * invoked in a similar fashion. The example above can be translated into a regular bean
  * definition registered in the context in case you use the XML configuration.
  *
  * @author Stephane Nicoll

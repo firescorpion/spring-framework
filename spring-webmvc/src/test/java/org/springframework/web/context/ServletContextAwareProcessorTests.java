@@ -1,170 +1,158 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.context;
 
-import javax.servlet.ServletConfig;
-import javax.servlet.ServletContext;
+import jakarta.servlet.ServletConfig;
+import jakarta.servlet.ServletContext;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Test;
-
-import org.springframework.mock.web.test.MockServletConfig;
-import org.springframework.mock.web.test.MockServletContext;
 import org.springframework.web.context.support.ServletContextAwareProcessor;
+import org.springframework.web.testfixture.servlet.MockServletConfig;
+import org.springframework.web.testfixture.servlet.MockServletContext;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Juergen Hoeller
  * @author Mark Fisher
  */
-public class ServletContextAwareProcessorTests {
+class ServletContextAwareProcessorTests {
 
 	@Test
-	public void servletContextAwareWithServletContext() {
+	void servletContextAwareWithServletContext() {
 		ServletContext servletContext = new MockServletContext();
 		ServletContextAwareProcessor processor = new ServletContextAwareProcessor(servletContext);
 		ServletContextAwareBean bean = new ServletContextAwareBean();
-		assertNull(bean.getServletContext());
+		assertThat(bean.getServletContext()).isNull();
 		processor.postProcessBeforeInitialization(bean, "testBean");
-		assertNotNull("ServletContext should have been set", bean.getServletContext());
-		assertEquals(servletContext, bean.getServletContext());
+		assertThat(bean.getServletContext()).as("ServletContext should have been set").isNotNull();
+		assertThat(bean.getServletContext()).isEqualTo(servletContext);
 	}
 
 	@Test
-	public void servletContextAwareWithServletConfig() {
+	void servletContextAwareWithServletConfig() {
 		ServletContext servletContext = new MockServletContext();
 		ServletConfig servletConfig = new MockServletConfig(servletContext);
 		ServletContextAwareProcessor processor = new ServletContextAwareProcessor(servletConfig);
 		ServletContextAwareBean bean = new ServletContextAwareBean();
-		assertNull(bean.getServletContext());
+		assertThat(bean.getServletContext()).isNull();
 		processor.postProcessBeforeInitialization(bean, "testBean");
-		assertNotNull("ServletContext should have been set", bean.getServletContext());
-		assertEquals(servletContext, bean.getServletContext());
+		assertThat(bean.getServletContext()).as("ServletContext should have been set").isNotNull();
+		assertThat(bean.getServletContext()).isEqualTo(servletContext);
 	}
 
 	@Test
-	public void servletContextAwareWithServletContextAndServletConfig() {
+	void servletContextAwareWithServletContextAndServletConfig() {
 		ServletContext servletContext = new MockServletContext();
 		ServletConfig servletConfig = new MockServletConfig(servletContext);
 		ServletContextAwareProcessor processor = new ServletContextAwareProcessor(servletContext, servletConfig);
 		ServletContextAwareBean bean = new ServletContextAwareBean();
-		assertNull(bean.getServletContext());
+		assertThat(bean.getServletContext()).isNull();
 		processor.postProcessBeforeInitialization(bean, "testBean");
-		assertNotNull("ServletContext should have been set", bean.getServletContext());
-		assertEquals(servletContext, bean.getServletContext());
+		assertThat(bean.getServletContext()).as("ServletContext should have been set").isNotNull();
+		assertThat(bean.getServletContext()).isEqualTo(servletContext);
 	}
 
 	@Test
-	public void servletContextAwareWithNullServletContextAndNonNullServletConfig() {
+	void servletContextAwareWithNullServletContextAndNonNullServletConfig() {
 		ServletContext servletContext = new MockServletContext();
 		ServletConfig servletConfig = new MockServletConfig(servletContext);
 		ServletContextAwareProcessor processor = new ServletContextAwareProcessor(null, servletConfig);
 		ServletContextAwareBean bean = new ServletContextAwareBean();
-		assertNull(bean.getServletContext());
+		assertThat(bean.getServletContext()).isNull();
 		processor.postProcessBeforeInitialization(bean, "testBean");
-		assertNotNull("ServletContext should have been set", bean.getServletContext());
-		assertEquals(servletContext, bean.getServletContext());
+		assertThat(bean.getServletContext()).as("ServletContext should have been set").isNotNull();
+		assertThat(bean.getServletContext()).isEqualTo(servletContext);
 	}
 
 	@Test
-	public void servletContextAwareWithNonNullServletContextAndNullServletConfig() {
+	void servletContextAwareWithNonNullServletContextAndNullServletConfig() {
 		ServletContext servletContext = new MockServletContext();
 		ServletContextAwareProcessor processor = new ServletContextAwareProcessor(servletContext, null);
 		ServletContextAwareBean bean = new ServletContextAwareBean();
-		assertNull(bean.getServletContext());
+		assertThat(bean.getServletContext()).isNull();
 		processor.postProcessBeforeInitialization(bean, "testBean");
-		assertNotNull("ServletContext should have been set", bean.getServletContext());
-		assertEquals(servletContext, bean.getServletContext());
+		assertThat(bean.getServletContext()).as("ServletContext should have been set").isNotNull();
+		assertThat(bean.getServletContext()).isEqualTo(servletContext);
 	}
 
 	@Test
-	public void servletContextAwareWithNullServletContext() {
+	void servletContextAwareWithNullServletContext() {
 		ServletContext servletContext = null;
 		ServletContextAwareProcessor processor = new ServletContextAwareProcessor(servletContext);
 		ServletContextAwareBean bean = new ServletContextAwareBean();
-		assertNull(bean.getServletContext());
+		assertThat(bean.getServletContext()).isNull();
 		processor.postProcessBeforeInitialization(bean, "testBean");
-		assertNull(bean.getServletContext());
+		assertThat(bean.getServletContext()).isNull();
 	}
 
 	@Test
-	public void servletConfigAwareWithServletContextOnly() {
+	void servletConfigAwareWithServletContextOnly() {
 		ServletContext servletContext = new MockServletContext();
 		ServletContextAwareProcessor processor = new ServletContextAwareProcessor(servletContext);
 		ServletConfigAwareBean bean = new ServletConfigAwareBean();
-		assertNull(bean.getServletConfig());
+		assertThat(bean.getServletConfig()).isNull();
 		processor.postProcessBeforeInitialization(bean, "testBean");
-		assertNull(bean.getServletConfig());
+		assertThat(bean.getServletConfig()).isNull();
 	}
 
 	@Test
-	public void servletConfigAwareWithServletConfig() {
+	void servletConfigAwareWithServletConfig() {
 		ServletContext servletContext = new MockServletContext();
 		ServletConfig servletConfig = new MockServletConfig(servletContext);
 		ServletContextAwareProcessor processor = new ServletContextAwareProcessor(servletConfig);
 		ServletConfigAwareBean bean = new ServletConfigAwareBean();
-		assertNull(bean.getServletConfig());
+		assertThat(bean.getServletConfig()).isNull();
 		processor.postProcessBeforeInitialization(bean, "testBean");
-		assertNotNull("ServletConfig should have been set", bean.getServletConfig());
-		assertEquals(servletConfig, bean.getServletConfig());
+		assertThat(bean.getServletConfig()).as("ServletConfig should have been set").isNotNull();
+		assertThat(bean.getServletConfig()).isEqualTo(servletConfig);
 	}
 
 	@Test
-	public void servletConfigAwareWithServletContextAndServletConfig() {
+	void servletConfigAwareWithServletContextAndServletConfig() {
 		ServletContext servletContext = new MockServletContext();
 		ServletConfig servletConfig = new MockServletConfig(servletContext);
 		ServletContextAwareProcessor processor = new ServletContextAwareProcessor(servletContext, servletConfig);
 		ServletConfigAwareBean bean = new ServletConfigAwareBean();
-		assertNull(bean.getServletConfig());
+		assertThat(bean.getServletConfig()).isNull();
 		processor.postProcessBeforeInitialization(bean, "testBean");
-		assertNotNull("ServletConfig should have been set", bean.getServletConfig());
-		assertEquals(servletConfig, bean.getServletConfig());
+		assertThat(bean.getServletConfig()).as("ServletConfig should have been set").isNotNull();
+		assertThat(bean.getServletConfig()).isEqualTo(servletConfig);
 	}
 
 	@Test
-	public void servletConfigAwareWithNullServletContextAndNonNullServletConfig() {
+	void servletConfigAwareWithNullServletContextAndNonNullServletConfig() {
 		ServletContext servletContext = new MockServletContext();
 		ServletConfig servletConfig = new MockServletConfig(servletContext);
 		ServletContextAwareProcessor processor = new ServletContextAwareProcessor(null, servletConfig);
 		ServletConfigAwareBean bean = new ServletConfigAwareBean();
-		assertNull(bean.getServletConfig());
+		assertThat(bean.getServletConfig()).isNull();
 		processor.postProcessBeforeInitialization(bean, "testBean");
-		assertNotNull("ServletConfig should have been set", bean.getServletConfig());
-		assertEquals(servletConfig, bean.getServletConfig());
+		assertThat(bean.getServletConfig()).as("ServletConfig should have been set").isNotNull();
+		assertThat(bean.getServletConfig()).isEqualTo(servletConfig);
 	}
 
 	@Test
-	public void servletConfigAwareWithNonNullServletContextAndNullServletConfig() {
+	void servletConfigAwareWithNonNullServletContextAndNullServletConfig() {
 		ServletContext servletContext = new MockServletContext();
 		ServletContextAwareProcessor processor = new ServletContextAwareProcessor(servletContext, null);
 		ServletConfigAwareBean bean = new ServletConfigAwareBean();
-		assertNull(bean.getServletConfig());
+		assertThat(bean.getServletConfig()).isNull();
 		processor.postProcessBeforeInitialization(bean, "testBean");
-		assertNull(bean.getServletConfig());
+		assertThat(bean.getServletConfig()).isNull();
 	}
 
 	@Test
-	public void servletConfigAwareWithNullServletContext() {
+	void servletConfigAwareWithNullServletContext() {
 		ServletContext servletContext = null;
 		ServletContextAwareProcessor processor = new ServletContextAwareProcessor(servletContext);
 		ServletConfigAwareBean bean = new ServletConfigAwareBean();
-		assertNull(bean.getServletConfig());
+		assertThat(bean.getServletConfig()).isNull();
 		processor.postProcessBeforeInitialization(bean, "testBean");
-		assertNull(bean.getServletConfig());
+		assertThat(bean.getServletConfig()).isNull();
 	}
 
 }

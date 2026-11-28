@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.core;
@@ -24,31 +13,34 @@ import java.sql.Statement;
 import java.sql.Types;
 import java.util.List;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
+import org.springframework.beans.testfixture.beans.TestBean;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.support.SQLStateSQLExceptionTranslator;
-import org.springframework.tests.sample.beans.TestBean;
 
-import static org.junit.Assert.*;
-import static org.mockito.BDDMockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
  * @author Juergen Hoeller
  * @author Sam Brannen
  * @since 02.08.2004
  */
-public class RowMapperTests {
+class RowMapperTests {
 
-	private final Connection connection = mock(Connection.class);
+	private final Connection connection = mock();
 
-	private final Statement statement = mock(Statement.class);
+	private final Statement statement = mock();
 
-	private final PreparedStatement preparedStatement = mock(PreparedStatement.class);
+	private final PreparedStatement preparedStatement = mock();
 
-	private final ResultSet resultSet = mock(ResultSet.class);
+	private final ResultSet resultSet = mock();
 
 	private final JdbcTemplate template = new JdbcTemplate();
 
@@ -57,8 +49,8 @@ public class RowMapperTests {
 
 	private List<TestBean> result;
 
-	@Before
-	public void setUp() throws SQLException {
+	@BeforeEach
+	void setUp() throws SQLException {
 		given(connection.createStatement()).willReturn(statement);
 		given(connection.prepareStatement(anyString())).willReturn(preparedStatement);
 		given(statement.executeQuery(anyString())).willReturn(resultSet);
@@ -72,45 +64,45 @@ public class RowMapperTests {
 		template.afterPropertiesSet();
 	}
 
-	@After
-	public void verifyClosed() throws Exception {
+	@AfterEach
+	void verifyClosed() throws Exception {
 		verify(resultSet).close();
-		// verify(connection).close();
 	}
 
-	@After
-	public void verifyResults() {
-		assertNotNull(result);
-		assertEquals(2, result.size());
+	@AfterEach
+	void verifyResults() {
+		assertThat(result).isNotNull();
+		assertThat(result).hasSize(2);
 		TestBean testBean1 = result.get(0);
 		TestBean testBean2 = result.get(1);
-		assertEquals("tb1", testBean1.getName());
-		assertEquals("tb2", testBean2.getName());
-		assertEquals(1, testBean1.getAge());
-		assertEquals(2, testBean2.getAge());
+		assertThat(testBean1.getName()).isEqualTo("tb1");
+		assertThat(testBean2.getName()).isEqualTo("tb2");
+		assertThat(testBean1.getAge()).isEqualTo(1);
+		assertThat(testBean2.getAge()).isEqualTo(2);
 	}
 
 	@Test
-	public void staticQueryWithRowMapper() throws SQLException {
+	void staticQueryWithRowMapper() throws SQLException {
 		result = template.query("some SQL", testRowMapper);
 		verify(statement).close();
 	}
 
 	@Test
-	public void preparedStatementCreatorWithRowMapper() throws SQLException {
+	void preparedStatementCreatorWithRowMapper() throws SQLException {
 		result = template.query(con -> preparedStatement, testRowMapper);
 		verify(preparedStatement).close();
 	}
 
 	@Test
-	public void preparedStatementSetterWithRowMapper() throws SQLException {
+	void preparedStatementSetterWithRowMapper() throws SQLException {
 		result = template.query("some SQL", ps -> ps.setString(1, "test"), testRowMapper);
 		verify(preparedStatement).setString(1, "test");
 		verify(preparedStatement).close();
 	}
 
 	@Test
-	public void queryWithArgsAndRowMapper() throws SQLException {
+	@SuppressWarnings("deprecation")
+	void queryWithArgsAndRowMapper() throws SQLException {
 		result = template.query("some SQL", new Object[] { "test1", "test2" }, testRowMapper);
 		preparedStatement.setString(1, "test1");
 		preparedStatement.setString(2, "test2");
@@ -118,7 +110,7 @@ public class RowMapperTests {
 	}
 
 	@Test
-	public void queryWithArgsAndTypesAndRowMapper() throws SQLException {
+	void queryWithArgsAndTypesAndRowMapper() throws SQLException {
 		result = template.query("some SQL",
 				new Object[] { "test1", "test2" },
 				new int[] { Types.VARCHAR, Types.VARCHAR },

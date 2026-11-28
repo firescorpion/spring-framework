@@ -1,24 +1,16 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.cache.jcache.config;
 
+import java.util.function.Supplier;
+
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.cache.annotation.AbstractCachingConfiguration;
-import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.interceptor.CacheResolver;
 import org.springframework.cache.jcache.interceptor.DefaultJCacheOperationSource;
 import org.springframework.cache.jcache.interceptor.JCacheOperationSource;
@@ -31,39 +23,32 @@ import org.springframework.context.annotation.Role;
  * structure for enabling JSR-107 annotation-driven cache management capability.
  *
  * @author Stephane Nicoll
+ * @author Juergen Hoeller
  * @since 4.1
  * @see JCacheConfigurer
  */
-@Configuration
-public class AbstractJCacheConfiguration extends AbstractCachingConfiguration {
+@Configuration(proxyBeanMethods = false)
+public abstract class AbstractJCacheConfiguration extends AbstractCachingConfiguration {
 
-	protected CacheResolver exceptionCacheResolver;
+	protected @Nullable Supplier<@Nullable CacheResolver> exceptionCacheResolver;
+
 
 	@Override
-	protected void useCachingConfigurer(CachingConfigurer config) {
-		super.useCachingConfigurer(config);
-		if (config instanceof JCacheConfigurer) {
-			this.exceptionCacheResolver = ((JCacheConfigurer) config).exceptionCacheResolver();
-		}
+	protected void useCachingConfigurer(CachingConfigurerSupplier cachingConfigurerSupplier) {
+		super.useCachingConfigurer(cachingConfigurerSupplier);
+		this.exceptionCacheResolver = cachingConfigurerSupplier.adapt(config -> {
+			if (config instanceof JCacheConfigurer jcacheConfigurer) {
+				return jcacheConfigurer.exceptionCacheResolver();
+			}
+			return null;
+		});
 	}
 
 	@Bean(name = "jCacheOperationSource")
 	@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 	public JCacheOperationSource cacheOperationSource() {
-		DefaultJCacheOperationSource source = new DefaultJCacheOperationSource();
-		if (this.cacheManager != null) {
-			source.setCacheManager(this.cacheManager);
-		}
-		if (this.keyGenerator != null) {
-			source.setKeyGenerator(this.keyGenerator);
-		}
-		if (this.cacheResolver != null) {
-			source.setCacheResolver(this.cacheResolver);
-		}
-		if (this.exceptionCacheResolver != null) {
-			source.setExceptionCacheResolver(this.exceptionCacheResolver);
-		}
-		return source;
+		return new DefaultJCacheOperationSource(
+				this.cacheManager, this.cacheResolver, this.exceptionCacheResolver, this.keyGenerator);
 	}
 
 }

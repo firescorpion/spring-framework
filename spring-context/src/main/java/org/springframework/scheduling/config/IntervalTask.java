@@ -1,20 +1,13 @@
 /*
- * Copyright 2002-2013 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.scheduling.config;
+
+import java.time.Duration;
+
+import org.springframework.util.Assert;
 
 /**
  * {@link Task} implementation defining a {@code Runnable} to be executed at a given
@@ -22,48 +15,104 @@ package org.springframework.scheduling.config;
  * context.
  *
  * @author Chris Beams
+ * @author Arjen Poutsma
  * @since 3.2
- * @see org.springframework.scheduling.annotation.Scheduled#fixedRate()
- * @see org.springframework.scheduling.annotation.Scheduled#fixedDelay()
- * @see ScheduledTaskRegistrar#setFixedRateTasksList(java.util.List)
- * @see ScheduledTaskRegistrar#setFixedDelayTasksList(java.util.List)
- * @see org.springframework.scheduling.TaskScheduler
+ * @see ScheduledTaskRegistrar#addFixedRateTask(IntervalTask)
+ * @see ScheduledTaskRegistrar#addFixedDelayTask(IntervalTask)
  */
-public class IntervalTask extends Task {
+public class IntervalTask extends DelayedTask {
 
-	private final long interval;
-
-	private final long initialDelay;
+	private final Duration interval;
 
 
 	/**
 	 * Create a new {@code IntervalTask}.
 	 * @param runnable the underlying task to execute
 	 * @param interval how often in milliseconds the task should be executed
-	 * @param initialDelay initial delay before first execution of the task
+	 * @param initialDelay the initial delay before first execution of the task
+	 * @deprecated as of 6.0, in favor on {@link #IntervalTask(Runnable, Duration, Duration)}
 	 */
+	@Deprecated(since = "6.0")
 	public IntervalTask(Runnable runnable, long interval, long initialDelay) {
-		super(runnable);
-		this.interval = interval;
-		this.initialDelay = initialDelay;
+		this(runnable, Duration.ofMillis(interval), Duration.ofMillis(initialDelay));
 	}
 
 	/**
 	 * Create a new {@code IntervalTask} with no initial delay.
 	 * @param runnable the underlying task to execute
 	 * @param interval how often in milliseconds the task should be executed
+	 * @deprecated as of 6.0, in favor on {@link #IntervalTask(Runnable, Duration)}
 	 */
+	@Deprecated(since = "6.0")
 	public IntervalTask(Runnable runnable, long interval) {
-		this(runnable, interval, 0);
+		this(runnable, Duration.ofMillis(interval), Duration.ZERO);
+	}
+
+	/**
+	 * Create a new {@code IntervalTask} with no initial delay.
+	 * @param runnable the underlying task to execute
+	 * @param interval how often the task should be executed
+	 * @since 6.0
+	 */
+	public IntervalTask(Runnable runnable, Duration interval) {
+		this(runnable, interval, Duration.ZERO);
+	}
+
+	/**
+	 * Create a new {@code IntervalTask}.
+	 * @param runnable the underlying task to execute
+	 * @param interval how often the task should be executed
+	 * @param initialDelay the initial delay before first execution of the task
+	 * @since 6.0
+	 */
+	public IntervalTask(Runnable runnable, Duration interval, Duration initialDelay) {
+		super(runnable, initialDelay);
+		Assert.notNull(interval, "Interval must not be null");
+		this.interval = interval;
+	}
+
+	/**
+	 * Copy constructor.
+	 */
+	IntervalTask(IntervalTask task) {
+		super(task);
+		this.interval = task.getIntervalDuration();
 	}
 
 
+	/**
+	 * Return how often in milliseconds the task should be executed.
+	 * @deprecated as of 6.0, in favor of {@link #getIntervalDuration()}
+	 */
+	@Deprecated(since = "6.0")
 	public long getInterval() {
+		return this.interval.toMillis();
+	}
+
+	/**
+	 * Return how often the task should be executed.
+	 * @since 6.0
+	 */
+	public Duration getIntervalDuration() {
 		return this.interval;
 	}
 
+	/**
+	 * Return the initial delay before first execution of the task.
+	 * @deprecated as of 6.0, in favor of {@link #getInitialDelayDuration()}
+	 */
+	@Deprecated(since = "6.0")
 	public long getInitialDelay() {
-		return this.initialDelay;
+		return getInitialDelayDuration().toMillis();
+	}
+
+	/**
+	 * Return the initial delay before first execution of the task.
+	 * @since 6.0
+	 */
+	@Override
+	public Duration getInitialDelayDuration() {
+		return super.getInitialDelayDuration();
 	}
 
 }

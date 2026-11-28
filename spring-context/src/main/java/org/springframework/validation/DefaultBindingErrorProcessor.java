@@ -1,23 +1,17 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.validation;
 
+import java.io.Serializable;
+
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.beans.PropertyAccessException;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
+import org.springframework.util.Assert;
 import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 
@@ -58,24 +52,23 @@ public class DefaultBindingErrorProcessor implements BindingErrorProcessor {
 		String fixedField = bindingResult.getNestedPath() + missingField;
 		String[] codes = bindingResult.resolveMessageCodes(MISSING_FIELD_ERROR_CODE, missingField);
 		Object[] arguments = getArgumentsForBindError(bindingResult.getObjectName(), fixedField);
-		bindingResult.addError(new FieldError(
-				bindingResult.getObjectName(), fixedField, "", true,
-				codes, arguments, "Field '" + fixedField + "' is required"));
+		bindingResult.addError(new BindingFieldError(
+				bindingResult.getObjectName(), fixedField, "", codes, arguments));
 	}
 
 	@Override
 	public void processPropertyAccessException(PropertyAccessException ex, BindingResult bindingResult) {
-		// Create field error with the exceptions's code, e.g. "typeMismatch".
+		// Create field error with the code of the exception, for example, "typeMismatch".
 		String field = ex.getPropertyName();
+		Assert.state(field != null, "No field in exception");
 		String[] codes = bindingResult.resolveMessageCodes(ex.getErrorCode(), field);
 		Object[] arguments = getArgumentsForBindError(bindingResult.getObjectName(), field);
 		Object rejectedValue = ex.getValue();
-		if (rejectedValue != null && rejectedValue.getClass().isArray()) {
+		if (ObjectUtils.isArray(rejectedValue)) {
 			rejectedValue = StringUtils.arrayToCommaDelimitedString(ObjectUtils.toObjectArray(rejectedValue));
 		}
-		bindingResult.addError(new FieldError(
-				bindingResult.getObjectName(), field, rejectedValue, true,
-				codes, arguments, ex.getLocalizedMessage()));
+		bindingResult.addError(new BindingFieldError(
+				bindingResult.getObjectName(), field, rejectedValue, codes, arguments, ex));
 	}
 
 	/**
@@ -92,6 +85,33 @@ public class DefaultBindingErrorProcessor implements BindingErrorProcessor {
 	protected Object[] getArgumentsForBindError(String objectName, String field) {
 		String[] codes = new String[] {objectName + Errors.NESTED_PATH_SEPARATOR + field, field};
 		return new Object[] {new DefaultMessageSourceResolvable(codes, field)};
+	}
+
+
+	/**
+	 * Subclass of {@code FieldError} with Spring-style default message rendering.
+	 */
+	@SuppressWarnings("serial")
+	private static class BindingFieldError extends FieldError implements Serializable {
+
+		public BindingFieldError(String objectName, String field, @Nullable Object rejectedValue, String[] codes,
+				Object[] arguments) {
+
+			super(objectName, field, rejectedValue, true, codes, arguments,
+					"Field '" + field + "' is required");
+		}
+
+		public BindingFieldError(String objectName, String field, @Nullable Object rejectedValue, String[] codes,
+				Object[] arguments, PropertyAccessException ex) {
+
+			super(objectName, field, rejectedValue, true, codes, arguments, ex.getLocalizedMessage());
+			wrap(ex);
+		}
+
+		@Override
+		public boolean shouldRenderDefaultMessage() {
+			return false;
+		}
 	}
 
 }

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans;
@@ -20,15 +9,19 @@ import java.beans.IntrospectionException;
 import java.beans.PropertyDescriptor;
 import java.lang.reflect.Method;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.BridgeMethodResolver;
-import org.springframework.core.GenericTypeResolver;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.ResolvableType;
+import org.springframework.core.convert.Property;
+import org.springframework.core.convert.TypeDescriptor;
+import org.springframework.util.Assert;
 import org.springframework.util.ClassUtils;
-import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 
 /**
@@ -43,32 +36,36 @@ final class GenericTypeAwarePropertyDescriptor extends PropertyDescriptor {
 
 	private final Class<?> beanClass;
 
-	private final Method readMethod;
+	private final @Nullable Method readMethod;
 
-	private final Method writeMethod;
+	private final @Nullable Method writeMethod;
 
-	private volatile Set<Method> ambiguousWriteMethods;
+	private @Nullable Set<Method> ambiguousWriteMethods;
 
-	private MethodParameter writeMethodParameter;
+	private volatile boolean ambiguousWriteMethodsLogged;
 
-	private Class<?> propertyType;
+	private @Nullable MethodParameter writeMethodParameter;
 
-	private final Class<?> propertyEditorClass;
+	private volatile @Nullable ResolvableType writeMethodType;
+
+	private @Nullable ResolvableType readMethodType;
+
+	private volatile @Nullable TypeDescriptor typeDescriptor;
+
+	private @Nullable Class<?> propertyType;
+
+	private final @Nullable Class<?> propertyEditorClass;
 
 
 	public GenericTypeAwarePropertyDescriptor(Class<?> beanClass, String propertyName,
-			Method readMethod, Method writeMethod, Class<?> propertyEditorClass)
-			throws IntrospectionException {
+			@Nullable Method readMethod, @Nullable Method writeMethod,
+			@Nullable Class<?> propertyEditorClass) throws IntrospectionException {
 
 		super(propertyName, null, null);
-
-		if (beanClass == null)  {
-			throw new IntrospectionException("Bean class must not be null");
-		}
 		this.beanClass = beanClass;
 
-		Method readMethodToUse = BridgeMethodResolver.findBridgedMethod(readMethod);
-		Method writeMethodToUse = BridgeMethodResolver.findBridgedMethod(writeMethod);
+		Method readMethodToUse = (readMethod != null ? BridgeMethodResolver.findBridgedMethod(readMethod) : null);
+		Method writeMethodToUse = (writeMethod != null ? BridgeMethodResolver.findBridgedMethod(writeMethod) : null);
 		if (writeMethodToUse == null && readMethodToUse != null) {
 			// Fallback: Original JavaBeans introspection might not have found matching setter
 			// method due to lack of bridge method resolution, in case of the getter using a
@@ -89,9 +86,9 @@ final class GenericTypeAwarePropertyDescriptor extends PropertyDescriptor {
 				// by the JDK's JavaBeans Introspector...
 				Set<Method> ambiguousCandidates = new HashSet<>();
 				for (Method method : beanClass.getMethods()) {
-					if (method.getName().equals(writeMethodToUse.getName()) &&
-							!method.equals(writeMethodToUse) && !method.isBridge() &&
-							method.getParameterCount() == writeMethodToUse.getParameterCount()) {
+					if (method.getName().equals(this.writeMethod.getName()) &&
+							!method.equals(this.writeMethod) && !method.isBridge() &&
+							method.getParameterCount() == this.writeMethod.getParameterCount()) {
 						ambiguousCandidates.add(method);
 					}
 				}
@@ -99,12 +96,12 @@ final class GenericTypeAwarePropertyDescriptor extends PropertyDescriptor {
 					this.ambiguousWriteMethods = ambiguousCandidates;
 				}
 			}
-			this.writeMethodParameter = new MethodParameter(this.writeMethod, 0);
-			GenericTypeResolver.resolveParameterType(this.writeMethodParameter, this.beanClass);
+			this.writeMethodParameter = new MethodParameter(this.writeMethod, 0).withContainingClass(this.beanClass);
 		}
 
 		if (this.readMethod != null) {
-			this.propertyType = GenericTypeResolver.resolveReturnType(this.readMethod, this.beanClass);
+			this.readMethodType = ResolvableType.forMethodReturnType(this.readMethod, this.beanClass);
+			this.propertyType = this.readMethodType.resolve(this.readMethod.getReturnType());
 		}
 		else if (this.writeMethodParameter != null) {
 			this.propertyType = this.writeMethodParameter.getParameterType();
@@ -119,59 +116,104 @@ final class GenericTypeAwarePropertyDescriptor extends PropertyDescriptor {
 	}
 
 	@Override
-	public Method getReadMethod() {
+	public @Nullable Method getReadMethod() {
 		return this.readMethod;
 	}
 
 	@Override
-	public Method getWriteMethod() {
+	public @Nullable Method getWriteMethod() {
 		return this.writeMethod;
 	}
 
 	public Method getWriteMethodForActualAccess() {
-		Set<Method> ambiguousCandidates = this.ambiguousWriteMethods;
-		if (ambiguousCandidates != null) {
-			this.ambiguousWriteMethods = null;
-			LogFactory.getLog(GenericTypeAwarePropertyDescriptor.class).warn("Invalid JavaBean property '" +
+		Assert.state(this.writeMethod != null, () -> noMethodAvailableMessage("write"));
+		if (this.ambiguousWriteMethods != null && !this.ambiguousWriteMethodsLogged) {
+			this.ambiguousWriteMethodsLogged = true;
+			LogFactory.getLog(GenericTypeAwarePropertyDescriptor.class).debug("Non-unique JavaBean property '" +
 					getName() + "' being accessed! Ambiguous write methods found next to actually used [" +
-					this.writeMethod + "]: " + ambiguousCandidates);
+					this.writeMethod + "]: " + this.ambiguousWriteMethods);
 		}
 		return this.writeMethod;
 	}
 
+	public @Nullable Method getWriteMethodFallback(@Nullable Class<?> valueType) {
+		if (this.ambiguousWriteMethods != null) {
+			for (Method method : this.ambiguousWriteMethods) {
+				Class<?> paramType = method.getParameterTypes()[0];
+				if (valueType != null ? paramType.isAssignableFrom(valueType) : !paramType.isPrimitive()) {
+					return method;
+				}
+			}
+		}
+		return null;
+	}
+
+	public @Nullable Method getUniqueWriteMethodFallback() {
+		if (this.ambiguousWriteMethods != null && this.ambiguousWriteMethods.size() == 1) {
+			return this.ambiguousWriteMethods.iterator().next();
+		}
+		return null;
+	}
+
+	public boolean hasUniqueWriteMethod() {
+		return (this.writeMethod != null && this.ambiguousWriteMethods == null);
+	}
+
 	public MethodParameter getWriteMethodParameter() {
+		Assert.state(this.writeMethodParameter != null, () -> noMethodAvailableMessage("write"));
 		return this.writeMethodParameter;
 	}
 
+	public ResolvableType getWriteMethodType() {
+		ResolvableType writeMethodType = this.writeMethodType;
+		if (writeMethodType == null) {
+			writeMethodType = ResolvableType.forMethodParameter(getWriteMethodParameter());
+			this.writeMethodType = writeMethodType;
+		}
+		return writeMethodType;
+	}
+
+	public ResolvableType getReadMethodType() {
+		Assert.state(this.readMethodType != null, () -> noMethodAvailableMessage("read"));
+		return this.readMethodType;
+	}
+
+	public TypeDescriptor getTypeDescriptor() {
+		TypeDescriptor typeDescriptor = this.typeDescriptor;
+		if (typeDescriptor == null) {
+			Property property = new Property(getBeanClass(), getReadMethod(), getWriteMethod(), getName());
+			typeDescriptor = new TypeDescriptor(property);
+			this.typeDescriptor = typeDescriptor;
+		}
+		return typeDescriptor;
+	}
+
 	@Override
-	public Class<?> getPropertyType() {
+	public @Nullable Class<?> getPropertyType() {
 		return this.propertyType;
 	}
 
 	@Override
-	public Class<?> getPropertyEditorClass() {
+	public @Nullable Class<?> getPropertyEditorClass() {
 		return this.propertyEditorClass;
+	}
+
+	private String noMethodAvailableMessage(String methodType) {
+		return "No " + methodType + " method available for property '" + getName() +
+				"' of bean class [" + this.beanClass.getName() + "]";
 	}
 
 
 	@Override
-	public boolean equals(Object other) {
-		if (this == other) {
-			return true;
-		}
-		if (!(other instanceof GenericTypeAwarePropertyDescriptor)) {
-			return false;
-		}
-		GenericTypeAwarePropertyDescriptor otherPd = (GenericTypeAwarePropertyDescriptor) other;
-		return (getBeanClass().equals(otherPd.getBeanClass()) && PropertyDescriptorUtils.equals(this, otherPd));
+	public boolean equals(@Nullable Object other) {
+		return (this == other || (other instanceof GenericTypeAwarePropertyDescriptor that &&
+				getBeanClass().equals(that.getBeanClass()) &&
+				PropertyDescriptorUtils.equals(this, that)));
 	}
 
 	@Override
 	public int hashCode() {
-		int hashCode = getBeanClass().hashCode();
-		hashCode = 29 * hashCode + ObjectUtils.nullSafeHashCode(getReadMethod());
-		hashCode = 29 * hashCode + ObjectUtils.nullSafeHashCode(getWriteMethod());
-		return hashCode;
+		return Objects.hash(getBeanClass(), getReadMethod(), getWriteMethod());
 	}
 
 }

@@ -1,22 +1,13 @@
 /*
- * Copyright 2002-2014 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.messaging;
 
 import java.security.Principal;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.context.ApplicationEvent;
 import org.springframework.messaging.Message;
@@ -24,7 +15,7 @@ import org.springframework.util.Assert;
 
 /**
  * A base class for events for a message received from a WebSocket client and
- * parsed into a higher-level sub-protocol (e.g. STOMP).
+ * parsed into a higher-level sub-protocol (for example, STOMP).
  *
  * @author Rossen Stoyanchev
  * @since 4.1
@@ -34,27 +25,24 @@ public abstract class AbstractSubProtocolEvent extends ApplicationEvent {
 
 	private final Message<byte[]> message;
 
-	private final Principal user;
+	private final @Nullable Principal user;
 
 
 	/**
 	 * Create a new AbstractSubProtocolEvent.
 	 * @param source the component that published the event (never {@code null})
-	 * @param message the incoming message
+	 * @param message the incoming message (never {@code null})
 	 */
 	protected AbstractSubProtocolEvent(Object source, Message<byte[]> message) {
-		super(source);
-		Assert.notNull(message, "Message must not be null");
-		this.message = message;
-		this.user = null;
+		this(source, message, null);
 	}
 
 	/**
 	 * Create a new AbstractSubProtocolEvent.
 	 * @param source the component that published the event (never {@code null})
-	 * @param message the incoming message
+	 * @param message the incoming message (never {@code null})
 	 */
-	protected AbstractSubProtocolEvent(Object source, Message<byte[]> message, Principal user) {
+	protected AbstractSubProtocolEvent(Object source, Message<byte[]> message, @Nullable Principal user) {
 		super(source);
 		Assert.notNull(message, "Message must not be null");
 		this.message = message;
@@ -80,7 +68,7 @@ public abstract class AbstractSubProtocolEvent extends ApplicationEvent {
 	/**
 	 * Return the user for the session associated with the event.
 	 */
-	public Principal getUser() {
+	public @Nullable Principal getUser() {
 		return this.user;
 	}
 

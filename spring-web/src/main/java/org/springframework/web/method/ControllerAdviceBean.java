@@ -1,248 +1,271 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.method;
 
-import java.lang.annotation.Annotation;
+import java.lang.reflect.AnnotatedElement;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.aop.scope.ScopedProxyUtils;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.BeanFactoryUtils;
+import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.beans.factory.NoSuchBeanDefinitionException;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.OrderComparator;
 import org.springframework.core.Ordered;
-import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.core.annotation.OrderUtils;
 import org.springframework.util.Assert;
 import org.springframework.util.ClassUtils;
-import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 
 /**
- * Encapsulates information about an {@linkplain ControllerAdvice @ControllerAdvice}
+ * Encapsulates information about an {@link ControllerAdvice @ControllerAdvice}
  * Spring-managed bean without necessarily requiring it to be instantiated.
+ * The {@link #findAnnotatedBeans(ApplicationContext)} method can be used to
+ * discover such beans.
  *
- * <p>The {@link #findAnnotatedBeans(ApplicationContext)} method can be used to
- * discover such beans. However, a {@code ControllerAdviceBean} may be created
- * from any object, including ones without an {@code @ControllerAdvice}.
+ * <p>This class is internal to Spring Framework and is not meant to be used
+ * by applications to manually create {@code @ControllerAdvice} beans.
  *
  * @author Rossen Stoyanchev
  * @author Brian Clozel
  * @author Juergen Hoeller
+ * @author Sam Brannen
  * @since 3.2
  */
 public class ControllerAdviceBean implements Ordered {
 
-	private final Object bean;
+	private final String beanName;
+
+	private final boolean isSingleton;
+
+	/**
+	 * Reference to the resolved bean instance, potentially lazily retrieved
+	 * via the {@code BeanFactory}.
+	 */
+	private @Nullable Object resolvedBean;
+
+	private final @Nullable Class<?> beanType;
+
+	private final HandlerTypePredicate beanTypePredicate;
 
 	private final BeanFactory beanFactory;
 
-	private final int order;
-
-	private final Set<String> basePackages;
-
-	private final List<Class<?>> assignableTypes;
-
-	private final List<Class<? extends Annotation>> annotations;
+	private @Nullable Integer order;
 
 
 	/**
-	 * Create a {@code ControllerAdviceBean} using the given bean instance.
-	 * @param bean the bean instance
-	 */
-	public ControllerAdviceBean(Object bean) {
-		this(bean, null);
-	}
-
-	/**
-	 * Create a {@code ControllerAdviceBean} using the given bean name.
+	 * Create a {@code ControllerAdviceBean} using the given bean name,
+	 * {@code BeanFactory}, and {@link ControllerAdvice @ControllerAdvice}
+	 * annotation.
 	 * @param beanName the name of the bean
-	 * @param beanFactory a BeanFactory that can be used later to resolve the bean
+	 * @param beanFactory a {@code BeanFactory} to retrieve the bean type initially
+	 * and later to resolve the actual bean
+	 * @param controllerAdvice the {@code @ControllerAdvice} annotation for the bean
+	 * @since 5.2
 	 */
-	public ControllerAdviceBean(String beanName, BeanFactory beanFactory) {
-		this((Object) beanName, beanFactory);
-	}
+	public ControllerAdviceBean(String beanName, BeanFactory beanFactory, ControllerAdvice controllerAdvice) {
+		Assert.hasText(beanName, "Bean name must contain text");
+		Assert.notNull(beanFactory, "BeanFactory must not be null");
+		Assert.isTrue(beanFactory.containsBean(beanName), () -> "BeanFactory [" + beanFactory +
+				"] does not contain specified controller advice bean '" + beanName + "'");
+		Assert.notNull(controllerAdvice, "ControllerAdvice must not be null");
 
-	private ControllerAdviceBean(Object bean, BeanFactory beanFactory) {
-		this.bean = bean;
+		this.beanName = beanName;
+		this.isSingleton = beanFactory.isSingleton(beanName);
+		this.beanType = getBeanType(beanName, beanFactory);
+		this.beanTypePredicate = createBeanTypePredicate(controllerAdvice);
 		this.beanFactory = beanFactory;
-		Class<?> beanType;
-
-		if (bean instanceof String) {
-			String beanName = (String) bean;
-			Assert.hasText(beanName, "Bean name must not be null");
-			Assert.notNull(beanFactory, "BeanFactory must not be null");
-			if (!beanFactory.containsBean(beanName)) {
-				throw new IllegalArgumentException("BeanFactory [" + beanFactory +
-						"] does not contain specified controller advice bean '" + beanName + "'");
-			}
-			beanType = this.beanFactory.getType(beanName);
-			this.order = initOrderFromBeanType(beanType);
-		}
-		else {
-			Assert.notNull(bean, "Bean must not be null");
-			beanType = bean.getClass();
-			this.order = initOrderFromBean(bean);
-		}
-
-		ControllerAdvice annotation =
-				AnnotatedElementUtils.findMergedAnnotation(beanType, ControllerAdvice.class);
-
-		if (annotation != null) {
-			this.basePackages = initBasePackages(annotation);
-			this.assignableTypes = Arrays.asList(annotation.assignableTypes());
-			this.annotations = Arrays.asList(annotation.annotations());
-		}
-		else {
-			this.basePackages = Collections.emptySet();
-			this.assignableTypes = Collections.emptyList();
-			this.annotations = Collections.emptyList();
-		}
 	}
 
 
 	/**
-	 * Returns the order value extracted from the {@link ControllerAdvice}
-	 * annotation, or {@link Ordered#LOWEST_PRECEDENCE} otherwise.
+	 * Get the order value for the contained bean.
+	 * <p>The order value is lazily retrieved using the following algorithm and cached.
+	 * Note, however, that a {@link ControllerAdvice @ControllerAdvice} bean that is
+	 * configured as a scoped bean &mdash; for example, as a request-scoped or
+	 * session-scoped bean &mdash; will not be eagerly resolved. Consequently,
+	 * {@link Ordered} is not honored for scoped {@code @ControllerAdvice} beans.
+	 * <ul>
+	 * <li>If the {@linkplain #resolveBean resolved bean} implements {@link Ordered},
+	 * use the value returned by {@link Ordered#getOrder()}.</li>
+	 * <li>If the {@linkplain org.springframework.context.annotation.Bean factory method}
+	 * is known, use the value returned by {@link OrderUtils#getOrder(AnnotatedElement)}.
+	 * <li>If the {@linkplain #getBeanType() bean type} is known, use the value returned
+	 * by {@link OrderUtils#getOrder(Class, int)} with {@link Ordered#LOWEST_PRECEDENCE}
+	 * used as the default order value.</li>
+	 * <li>Otherwise use {@link Ordered#LOWEST_PRECEDENCE} as the default, fallback
+	 * order value.</li>
+	 * </ul>
+	 * @see #resolveBean()
 	 */
 	@Override
 	public int getOrder() {
+		if (this.order == null) {
+			Object resolvedBean = null;
+			String targetBeanName = ScopedProxyUtils.getTargetBeanName(this.beanName);
+			boolean isScopedProxy = this.beanFactory.containsBean(targetBeanName);
+			// Avoid eager @ControllerAdvice bean resolution for scoped proxies,
+			// since attempting to do so during context initialization would result
+			// in an exception due to the current absence of the scope. For example,
+			// an HTTP request or session scope is not active during initialization.
+			if (!isScopedProxy && !ScopedProxyUtils.isScopedTarget(this.beanName)) {
+				resolvedBean = resolveBean();
+			}
+
+			if (resolvedBean instanceof Ordered ordered) {
+				this.order = ordered.getOrder();
+			}
+			else {
+				if (this.beanFactory instanceof ConfigurableBeanFactory cbf) {
+					try {
+						BeanDefinition bd = cbf.getMergedBeanDefinition(this.beanName);
+						if (bd instanceof RootBeanDefinition rbd) {
+							Method factoryMethod = rbd.getResolvedFactoryMethod();
+							if (factoryMethod != null) {
+								this.order = OrderUtils.getOrder(factoryMethod);
+							}
+						}
+					}
+					catch (NoSuchBeanDefinitionException ex) {
+						// ignore -> probably a manually registered singleton
+					}
+				}
+				if (this.order == null) {
+					if (this.beanType != null) {
+						this.order = OrderUtils.getOrder(this.beanType, Ordered.LOWEST_PRECEDENCE);
+					}
+					else {
+						this.order = Ordered.LOWEST_PRECEDENCE;
+					}
+				}
+			}
+		}
 		return this.order;
 	}
 
 	/**
 	 * Return the type of the contained bean.
-	 * <p>If the bean type is a CGLIB-generated class, the original
-	 * user-defined class is returned.
+	 * <p>If the bean type is a CGLIB-generated class, the original user-defined
+	 * class is returned.
 	 */
-	public Class<?> getBeanType() {
-		Class<?> clazz = (this.bean instanceof String ?
-				this.beanFactory.getType((String) this.bean) : this.bean.getClass());
-		return ClassUtils.getUserClass(clazz);
+	public @Nullable Class<?> getBeanType() {
+		return this.beanType;
 	}
 
 	/**
-	 * Return a bean instance if necessary resolving the bean name through the BeanFactory.
+	 * Get the bean instance for this {@code ControllerAdviceBean}, if necessary
+	 * resolving the bean name through the {@link BeanFactory}.
+	 * <p>Once the bean instance has been resolved it will be cached if it is a
+	 * singleton, thereby avoiding repeated lookups in the {@code BeanFactory}.
 	 */
 	public Object resolveBean() {
-		return (this.bean instanceof String ? this.beanFactory.getBean((String) this.bean) : this.bean);
+		if (this.resolvedBean == null) {
+			Object resolvedBean = this.beanFactory.getBean(this.beanName);
+			// Don't cache non-singletons (for example, prototypes).
+			if (!this.isSingleton) {
+				return resolvedBean;
+			}
+			this.resolvedBean = resolvedBean;
+		}
+		return this.resolvedBean;
 	}
 
 	/**
-	 * Check whether the given bean type should be assisted by this
-	 * {@code @ControllerAdvice} instance.
+	 * Check whether the given bean type should be advised by this
+	 * {@code ControllerAdviceBean}.
 	 * @param beanType the type of the bean to check
-	 * @see org.springframework.web.bind.annotation.ControllerAdvice
 	 * @since 4.0
+	 * @see ControllerAdvice
 	 */
-	public boolean isApplicableToBeanType(Class<?> beanType) {
-		if (!hasSelectors()) {
-			return true;
-		}
-		else if (beanType != null) {
-			for (String basePackage : this.basePackages) {
-				if (beanType.getName().startsWith(basePackage)) {
-					return true;
-				}
-			}
-			for (Class<?> clazz : this.assignableTypes) {
-				if (ClassUtils.isAssignable(clazz, beanType)) {
-					return true;
-				}
-			}
-			for (Class<? extends Annotation> annotationClass : this.annotations) {
-				if (AnnotationUtils.findAnnotation(beanType, annotationClass) != null) {
-					return true;
-				}
-			}
-		}
-		return false;
-	}
-
-	private boolean hasSelectors() {
-		return (!this.basePackages.isEmpty() || !this.assignableTypes.isEmpty() || !this.annotations.isEmpty());
+	public boolean isApplicableToBeanType(@Nullable Class<?> beanType) {
+		return this.beanTypePredicate.test(beanType);
 	}
 
 
 	@Override
-	public boolean equals(Object other) {
-		if (this == other) {
-			return true;
-		}
-		if (!(other instanceof ControllerAdviceBean)) {
-			return false;
-		}
-		ControllerAdviceBean otherAdvice = (ControllerAdviceBean) other;
-		return (this.bean.equals(otherAdvice.bean) && this.beanFactory == otherAdvice.beanFactory);
+	public boolean equals(@Nullable Object other) {
+		return (this == other || (other instanceof ControllerAdviceBean that &&
+				this.beanName.equals(that.beanName) && this.beanFactory == that.beanFactory));
 	}
 
 	@Override
 	public int hashCode() {
-		return this.bean.hashCode();
+		return this.beanName.hashCode();
 	}
 
 	@Override
 	public String toString() {
-		return this.bean.toString();
+		return this.beanName;
 	}
 
 
 	/**
-	 * Find the names of beans annotated with
-	 * {@linkplain ControllerAdvice @ControllerAdvice} in the given
-	 * ApplicationContext and wrap them as {@code ControllerAdviceBean} instances.
+	 * Find beans annotated with {@link ControllerAdvice @ControllerAdvice} in the
+	 * given {@link ApplicationContext} and wrap them as {@code ControllerAdviceBean}
+	 * instances.
+	 * <p>Note that the {@code ControllerAdviceBean} instances in the returned list
+	 * are sorted using {@link OrderComparator#sort(List)}.
+	 * @see #findAnnotatedBeans(ListableBeanFactory)
 	 */
-	public static List<ControllerAdviceBean> findAnnotatedBeans(ApplicationContext applicationContext) {
-		List<ControllerAdviceBean> beans = new ArrayList<>();
-		for (String name : BeanFactoryUtils.beanNamesForTypeIncludingAncestors(applicationContext, Object.class)) {
-			if (applicationContext.findAnnotationOnBean(name, ControllerAdvice.class) != null) {
-				beans.add(new ControllerAdviceBean(name, applicationContext));
+	public static List<ControllerAdviceBean> findAnnotatedBeans(ApplicationContext context) {
+		return findAnnotatedBeans((ListableBeanFactory) context);
+	}
+
+	/**
+	 * Find beans annotated with {@link ControllerAdvice @ControllerAdvice} in the
+	 * given {@link ListableBeanFactory} and wrap them as {@code ControllerAdviceBean}
+	 * instances.
+	 * <p>Note that the {@code ControllerAdviceBean} instances in the returned list
+	 * are sorted using {@link OrderComparator#sort(List)}.
+	 * @since 7.0
+	 * @see #getOrder()
+	 * @see OrderComparator
+	 * @see Ordered
+	 */
+	public static List<ControllerAdviceBean> findAnnotatedBeans(ListableBeanFactory beanFactory) {
+		if (beanFactory instanceof ConfigurableApplicationContext cac) {
+			// Use internal BeanFactory for potential downcast to ConfigurableBeanFactory in getOrder().
+			beanFactory = cac.getBeanFactory();
+		}
+		List<ControllerAdviceBean> adviceBeans = new ArrayList<>();
+		for (String name : BeanFactoryUtils.beanNamesForTypeIncludingAncestors(beanFactory, Object.class)) {
+			if (!ScopedProxyUtils.isScopedTarget(name)) {
+				ControllerAdvice controllerAdvice = beanFactory.findAnnotationOnBean(name, ControllerAdvice.class);
+				if (controllerAdvice != null) {
+					// Use the @ControllerAdvice annotation found by findAnnotationOnBean()
+					// in order to avoid a subsequent lookup of the same annotation.
+					adviceBeans.add(new ControllerAdviceBean(name, beanFactory, controllerAdvice));
+				}
 			}
 		}
-		return beans;
+		OrderComparator.sort(adviceBeans);
+		return adviceBeans;
 	}
 
-	private static int initOrderFromBean(Object bean) {
-		return (bean instanceof Ordered ? ((Ordered) bean).getOrder() : initOrderFromBeanType(bean.getClass()));
+	private static @Nullable Class<?> getBeanType(String beanName, BeanFactory beanFactory) {
+		Class<?> beanType = beanFactory.getType(beanName);
+		return (beanType != null ? ClassUtils.getUserClass(beanType) : null);
 	}
 
-	private static int initOrderFromBeanType(Class<?> beanType) {
-		return OrderUtils.getOrder(beanType, Ordered.LOWEST_PRECEDENCE);
-	}
-
-	private static Set<String> initBasePackages(ControllerAdvice annotation) {
-		Set<String> basePackages = new LinkedHashSet<>();
-		for (String basePackage : annotation.basePackages()) {
-			if (StringUtils.hasText(basePackage)) {
-				basePackages.add(adaptBasePackage(basePackage));
-			}
-		}
-		for (Class<?> markerClass : annotation.basePackageClasses()) {
-			basePackages.add(adaptBasePackage(ClassUtils.getPackageName(markerClass)));
-		}
-		return basePackages;
-	}
-
-	private static String adaptBasePackage(String basePackage) {
-		return (basePackage.endsWith(".") ? basePackage : basePackage + ".");
+	private static HandlerTypePredicate createBeanTypePredicate(ControllerAdvice controllerAdvice) {
+		return HandlerTypePredicate.builder()
+				.basePackage(controllerAdvice.basePackages())
+				.basePackageClass(controllerAdvice.basePackageClasses())
+				.assignableType(controllerAdvice.assignableTypes())
+				.annotation(controllerAdvice.annotations())
+				.build();
 	}
 
 }

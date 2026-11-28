@@ -1,106 +1,147 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.util;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
+ * Tests for {@link PatternMatchUtils}.
+ *
  * @author Juergen Hoeller
  * @author Johan Gorter
+ * @author Sam Brannen
  */
-public class PatternMatchUtilsTests {
+class PatternMatchUtilsTests {
 
 	@Test
-	public void testTrivial() {
-		assertEquals(false, PatternMatchUtils.simpleMatch((String) null, ""));
-		assertEquals(false, PatternMatchUtils.simpleMatch("1", null));
-		doTest("*", "123", true);
-		doTest("123", "123", true);
+	void nullAndEmptyValues() {
+		assertDoesNotMatch((String) null, null);
+		assertDoesNotMatch((String) null, "");
+		assertDoesNotMatch("123", null);
+
+		assertDoesNotMatch((String[]) null, null);
+		assertDoesNotMatch((String[]) null, "");
+		assertDoesNotMatch(new String[] {}, null);
 	}
 
 	@Test
-	public void testStartsWith() {
-		doTest("get*", "getMe", true);
-		doTest("get*", "setMe", false);
+	void trivial() {
+		assertMatches("", "");
+		assertMatches("123", "123");
+		assertMatches("*", "123");
+
+		assertMatches(new String[] { "" }, "");
+		assertMatches(new String[] { "123" }, "123");
+		assertMatches(new String[] { "*" }, "123");
+
+		assertMatches(new String[] { null, "" }, "");
+		assertMatches(new String[] { null, "123" }, "123");
+		assertMatches(new String[] { null, "*" }, "123");
+
+		testMixedCaseMatch("abC", "Abc");
 	}
 
 	@Test
-	public void testEndsWith() {
-		doTest("*Test", "getMeTest", true);
-		doTest("*Test", "setMe", false);
+	void startsWith() {
+		assertMatches("get*", "getMe");
+		assertDoesNotMatch("get*", "setMe");
+		testMixedCaseMatch("geT*", "GetMe");
 	}
 
 	@Test
-	public void testBetween() {
-		doTest("*stuff*", "getMeTest", false);
-		doTest("*stuff*", "getstuffTest", true);
-		doTest("*stuff*", "stuffTest", true);
-		doTest("*stuff*", "getstuff", true);
-		doTest("*stuff*", "stuff", true);
+	void endsWith() {
+		assertMatches("*Test", "getMeTest");
+		assertDoesNotMatch("*Test", "setMe");
+		testMixedCaseMatch("*TeSt", "getMeTesT");
 	}
 
 	@Test
-	public void testStartsEnds() {
-		doTest("on*Event", "onMyEvent", true);
-		doTest("on*Event", "onEvent", true);
-		doTest("3*3", "3", false);
-		doTest("3*3", "33", true);
+	void between() {
+		assertDoesNotMatch("*stuff*", "getMeTest");
+		assertMatches("*stuff*", "getstuffTest");
+		assertMatches("*stuff*", "stuffTest");
+		assertMatches("*stuff*", "getstuff");
+		assertMatches("*stuff*", "stuff");
+		testMixedCaseMatch("*stuff*", "getStuffTest");
+		testMixedCaseMatch("*stuff*", "StuffTest");
+		testMixedCaseMatch("*stuff*", "getStuff");
+		testMixedCaseMatch("*stuff*", "Stuff");
 	}
 
 	@Test
-	public void testStartsEndsBetween() {
-		doTest("12*45*78", "12345678", true);
-		doTest("12*45*78", "123456789", false);
-		doTest("12*45*78", "012345678", false);
-		doTest("12*45*78", "124578", true);
-		doTest("12*45*78", "1245457878", true);
-		doTest("3*3*3", "33", false);
-		doTest("3*3*3", "333", true);
+	void startsEnds() {
+		assertMatches("on*Event", "onMyEvent");
+		assertMatches("on*Event", "onEvent");
+		assertDoesNotMatch("3*3", "3");
+		assertMatches("3*3", "33");
+		testMixedCaseMatch("on*Event", "OnMyEvenT");
+		testMixedCaseMatch("on*Event", "OnEvenT");
 	}
 
 	@Test
-	public void testRidiculous() {
-		doTest("*1*2*3*", "0011002001010030020201030", true);
-		doTest("1*2*3*4", "10300204", false);
-		doTest("1*2*3*3", "10300203", false);
-		doTest("*1*2*3*", "123", true);
-		doTest("*1*2*3*", "132", false);
+	void startsEndsBetween() {
+		assertMatches("12*45*78", "12345678");
+		assertDoesNotMatch("12*45*78", "123456789");
+		assertDoesNotMatch("12*45*78", "012345678");
+		assertMatches("12*45*78", "124578");
+		assertMatches("12*45*78", "1245457878");
+		assertDoesNotMatch("3*3*3", "33");
+		assertMatches("3*3*3", "333");
 	}
 
 	@Test
-	public void testPatternVariants() {
-		doTest("*a", "*", false);
-		doTest("*a", "a", true);
-		doTest("*a", "b", false);
-		doTest("*a", "aa", true);
-		doTest("*a", "ba", true);
-		doTest("*a", "ab", false);
-		doTest("**a", "*", false);
-		doTest("**a", "a", true);
-		doTest("**a", "b", false);
-		doTest("**a", "aa", true);
-		doTest("**a", "ba", true);
-		doTest("**a", "ab", false);
+	void ridiculous() {
+		assertMatches("*1*2*3*", "0011002001010030020201030");
+		assertDoesNotMatch("1*2*3*4", "10300204");
+		assertDoesNotMatch("1*2*3*3", "10300203");
+		assertMatches("*1*2*3*", "123");
+		assertDoesNotMatch("*1*2*3*", "132");
 	}
 
-	private void doTest(String pattern, String str, boolean shouldMatch) {
-		assertEquals(shouldMatch, PatternMatchUtils.simpleMatch(pattern, str));
+	@Test
+	void patternVariants() {
+		assertDoesNotMatch("*a", "*");
+		assertMatches("*a", "a");
+		assertDoesNotMatch("*a", "b");
+		assertMatches("*a", "aa");
+		assertMatches("*a", "ba");
+		assertDoesNotMatch("*a", "ab");
+		assertDoesNotMatch("**a", "*");
+		assertMatches("**a", "a");
+		assertDoesNotMatch("**a", "b");
+		assertMatches("**a", "aa");
+		assertMatches("**a", "ba");
+		assertDoesNotMatch("**a", "ab");
+	}
+
+	private void assertMatches(String pattern, String str) {
+		assertThat(PatternMatchUtils.simpleMatch(pattern, str)).isTrue();
+		assertThat(PatternMatchUtils.simpleMatchIgnoreCase(pattern, str)).isTrue();
+	}
+
+	private void assertDoesNotMatch(String pattern, String str) {
+		assertThat(PatternMatchUtils.simpleMatch(pattern, str)).isFalse();
+		assertThat(PatternMatchUtils.simpleMatchIgnoreCase(pattern, str)).isFalse();
+	}
+
+	private void testMixedCaseMatch(String pattern, String str) {
+		assertThat(PatternMatchUtils.simpleMatch(pattern, str)).isFalse();
+		assertThat(PatternMatchUtils.simpleMatchIgnoreCase(pattern, str)).isTrue();
+	}
+
+	private void assertMatches(String[] patterns, String str) {
+		assertThat(PatternMatchUtils.simpleMatch(patterns, str)).isTrue();
+		assertThat(PatternMatchUtils.simpleMatchIgnoreCase(patterns, str)).isTrue();
+	}
+
+	private void assertDoesNotMatch(String[] patterns, String str) {
+		assertThat(PatternMatchUtils.simpleMatch(patterns, str)).isFalse();
+		assertThat(PatternMatchUtils.simpleMatchIgnoreCase(patterns, str)).isFalse();
 	}
 
 }

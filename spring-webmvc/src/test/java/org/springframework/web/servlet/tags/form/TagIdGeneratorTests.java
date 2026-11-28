@@ -1,51 +1,39 @@
 /*
- * Copyright 2002-2015 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.servlet.tags.form;
 
 import java.util.stream.IntStream;
 
-import javax.servlet.jsp.PageContext;
+import jakarta.servlet.jsp.PageContext;
+import org.junit.jupiter.api.Test;
 
-import org.junit.Test;
+import org.springframework.web.testfixture.servlet.MockPageContext;
 
-import org.springframework.mock.web.test.MockPageContext;
-
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Rob Harrop
  * @author Sam Brannen
  * @since 2.0
  */
-public class TagIdGeneratorTests {
+class TagIdGeneratorTests {
 
 	@Test
-	public void nextId() {
+	void nextId() {
 		// Repeat a few times just to be sure...
 		IntStream.rangeClosed(1, 5).forEach(i -> assertNextId());
 	}
 
 	private void assertNextId() {
 		PageContext pageContext = new MockPageContext();
-		assertEquals("foo1", TagIdGenerator.nextId("foo", pageContext));
-		assertEquals("foo2", TagIdGenerator.nextId("foo", pageContext));
-		assertEquals("foo3", TagIdGenerator.nextId("foo", pageContext));
-		assertEquals("foo4", TagIdGenerator.nextId("foo", pageContext));
-		assertEquals("bar1", TagIdGenerator.nextId("bar", pageContext));
+		assertThat(TagIdGenerator.nextId("foo", pageContext)).isEqualTo("foo1");
+		assertThat(TagIdGenerator.nextId("foo", pageContext)).isEqualTo("foo2");
+		assertThat(TagIdGenerator.nextId("foo", pageContext)).isEqualTo("foo3");
+		assertThat(TagIdGenerator.nextId("foo", pageContext)).isEqualTo("foo4");
+		assertThat(TagIdGenerator.nextId("bar", pageContext)).isEqualTo("bar1");
 	}
 
 }

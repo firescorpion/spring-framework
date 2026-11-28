@@ -1,20 +1,13 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.context.request.async;
+
+import java.util.function.Consumer;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.web.context.request.NativeWebRequest;
 
@@ -33,7 +26,7 @@ public interface AsyncWebRequest extends NativeWebRequest {
 	 * @param timeout amount of time in milliseconds; {@code null} means no
 	 * 	timeout, i.e. rely on the default timeout of the container.
 	 */
-	void setTimeout(Long timeout);
+	void setTimeout(@Nullable Long timeout);
 
 	/**
 	 * Add a handler to invoke when concurrent handling has timed out.
@@ -41,7 +34,14 @@ public interface AsyncWebRequest extends NativeWebRequest {
 	void addTimeoutHandler(Runnable runnable);
 
 	/**
-	 * Add a handle to invoke when request processing completes.
+	 * Add a handler to invoke when an error occurred while concurrent
+	 * handling of a request.
+	 * @since 5.0
+	 */
+	void addErrorHandler(Consumer<Throwable> exceptionHandler);
+
+	/**
+	 * Add a handler to invoke when request processing completes.
 	 */
 	void addCompletionHandler(Runnable runnable);
 

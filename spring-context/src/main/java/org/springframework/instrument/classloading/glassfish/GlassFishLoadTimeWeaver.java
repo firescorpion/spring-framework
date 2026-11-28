@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.instrument.classloading.glassfish;
@@ -19,6 +8,8 @@ package org.springframework.instrument.classloading.glassfish;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.OverridingClassLoader;
 import org.springframework.instrument.classloading.LoadTimeWeaver;
@@ -29,7 +20,7 @@ import org.springframework.util.ClassUtils;
  * {@link LoadTimeWeaver} implementation for GlassFish's
  * {@code org.glassfish.api.deployment.InstrumentableClassLoader InstrumentableClassLoader}.
  *
- * <p>As of Spring 4.0, this weaver supports GlassFish V3 and V4.
+ * <p>This weaver supports GlassFish 4+.
  *
  * @author Costin Leau
  * @author Juergen Hoeller
@@ -37,7 +28,8 @@ import org.springframework.util.ClassUtils;
  */
 public class GlassFishLoadTimeWeaver implements LoadTimeWeaver {
 
-	private static final String INSTRUMENTABLE_LOADER_CLASS_NAME = "org.glassfish.api.deployment.InstrumentableClassLoader";
+	private static final String INSTRUMENTABLE_LOADER_CLASS_NAME =
+			"org.glassfish.api.deployment.InstrumentableClassLoader";
 
 
 	private final ClassLoader classLoader;
@@ -47,26 +39,30 @@ public class GlassFishLoadTimeWeaver implements LoadTimeWeaver {
 	private final Method copyMethod;
 
 
+	/**
+	 * Create a new instance of the {@link GlassFishLoadTimeWeaver} class using
+	 * the default {@link ClassLoader class loader}.
+	 * @see org.springframework.util.ClassUtils#getDefaultClassLoader()
+	 */
 	public GlassFishLoadTimeWeaver() {
 		this(ClassUtils.getDefaultClassLoader());
 	}
 
-	public GlassFishLoadTimeWeaver(ClassLoader classLoader) {
+	/**
+	 * Create a new instance of the {@link GlassFishLoadTimeWeaver} class using
+	 * the supplied {@link ClassLoader}.
+	 * @param classLoader the {@code ClassLoader} to delegate to for weaving
+	 */
+	public GlassFishLoadTimeWeaver(@Nullable ClassLoader classLoader) {
 		Assert.notNull(classLoader, "ClassLoader must not be null");
 
 		Class<?> instrumentableLoaderClass;
 		try {
 			instrumentableLoaderClass = classLoader.loadClass(INSTRUMENTABLE_LOADER_CLASS_NAME);
-		}
-		catch (ClassNotFoundException ex) {
-			throw new IllegalStateException(
-					"Could not initialize GlassFishLoadTimeWeaver because GlassFish API classes are not available", ex);
-		}
-		try {
 			this.addTransformerMethod = instrumentableLoaderClass.getMethod("addTransformer", ClassFileTransformer.class);
 			this.copyMethod = instrumentableLoaderClass.getMethod("copy");
 		}
-		catch (Exception ex) {
+		catch (Throwable ex) {
 			throw new IllegalStateException(
 					"Could not initialize GlassFishLoadTimeWeaver because GlassFish API classes are not available", ex);
 		}
@@ -97,7 +93,7 @@ public class GlassFishLoadTimeWeaver implements LoadTimeWeaver {
 		catch (InvocationTargetException ex) {
 			throw new IllegalStateException("GlassFish addTransformer method threw exception", ex.getCause());
 		}
-		catch (Exception ex) {
+		catch (Throwable ex) {
 			throw new IllegalStateException("Could not invoke GlassFish addTransformer method", ex);
 		}
 	}
@@ -115,7 +111,7 @@ public class GlassFishLoadTimeWeaver implements LoadTimeWeaver {
 		catch (InvocationTargetException ex) {
 			throw new IllegalStateException("GlassFish copy method threw exception", ex.getCause());
 		}
-		catch (Exception ex) {
+		catch (Throwable ex) {
 			throw new IllegalStateException("Could not invoke GlassFish copy method", ex);
 		}
 	}

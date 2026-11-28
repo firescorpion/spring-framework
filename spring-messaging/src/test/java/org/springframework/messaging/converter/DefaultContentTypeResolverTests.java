@@ -1,96 +1,79 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.messaging.converter;
 
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Map;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.messaging.MessageHeaders;
 import org.springframework.util.InvalidMimeTypeException;
 import org.springframework.util.MimeTypeUtils;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /**
- * Test fixture for {@link org.springframework.messaging.converter.DefaultContentTypeResolver}.
+ * Tests for {@link DefaultContentTypeResolver}.
  *
  * @author Rossen Stoyanchev
  */
-public class DefaultContentTypeResolverTests {
+class DefaultContentTypeResolverTests {
 
-	private DefaultContentTypeResolver resolver;
+	private final DefaultContentTypeResolver resolver = new DefaultContentTypeResolver();
 
 
-	@Before
-	public void setup() {
-		this.resolver = new DefaultContentTypeResolver();
+	@Test
+	void resolve() {
+		MessageHeaders headers = headers(MimeTypeUtils.APPLICATION_JSON);
+		assertThat(this.resolver.resolve(headers)).isEqualTo(MimeTypeUtils.APPLICATION_JSON);
 	}
 
 	@Test
-	public void resolve() {
-		Map<String, Object> map = new HashMap<>();
-		map.put(MessageHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON);
-		MessageHeaders headers = new MessageHeaders(map);
-
-		assertEquals(MimeTypeUtils.APPLICATION_JSON, this.resolver.resolve(headers));
+	void resolveStringContentType() {
+		MessageHeaders headers = headers(MimeTypeUtils.APPLICATION_JSON_VALUE);
+		assertThat(this.resolver.resolve(headers)).isEqualTo(MimeTypeUtils.APPLICATION_JSON);
 	}
 
 	@Test
-	public void resolveStringContentType() {
-		Map<String, Object> map = new HashMap<>();
-		map.put(MessageHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON_VALUE);
-		MessageHeaders headers = new MessageHeaders(map);
-
-		assertEquals(MimeTypeUtils.APPLICATION_JSON, this.resolver.resolve(headers));
-	}
-
-	@Test(expected = InvalidMimeTypeException.class)
-	public void resolveInvalidStringContentType() {
-		Map<String, Object> map = new HashMap<>();
-		map.put(MessageHeaders.CONTENT_TYPE, "invalidContentType");
-		MessageHeaders headers = new MessageHeaders(map);
-		this.resolver.resolve(headers);
-	}
-
-	@Test(expected = IllegalArgumentException.class)
-	public void resolveUnknownHeaderType() {
-		Map<String, Object> map = new HashMap<>();
-		map.put(MessageHeaders.CONTENT_TYPE, new Integer(1));
-		MessageHeaders headers = new MessageHeaders(map);
-		this.resolver.resolve(headers);
+	void resolveInvalidStringContentType() {
+		MessageHeaders headers = headers("invalidContentType");
+		assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() -> this.resolver.resolve(headers));
 	}
 
 	@Test
-	public void resolveNoContentTypeHeader() {
-		MessageHeaders headers = new MessageHeaders(Collections.<String, Object>emptyMap());
-
-		assertNull(this.resolver.resolve(headers));
+	void resolveUnknownHeaderType() {
+		MessageHeaders headers = headers(1);
+		assertThatIllegalArgumentException().isThrownBy(() -> this.resolver.resolve(headers));
 	}
 
 	@Test
-	public void resolveDefaultMimeType() {
+	void resolveNoContentTypeHeader() {
+		MessageHeaders headers = new MessageHeaders(Collections.emptyMap());
+		assertThat(this.resolver.resolve(headers)).isNull();
+	}
+
+	@Test
+	void resolveDefaultMimeType() {
 		this.resolver.setDefaultMimeType(MimeTypeUtils.APPLICATION_JSON);
-		MessageHeaders headers = new MessageHeaders(Collections.<String, Object>emptyMap());
+		MessageHeaders headers = new MessageHeaders(Collections.emptyMap());
 
-		assertEquals(MimeTypeUtils.APPLICATION_JSON, this.resolver.resolve(headers));
+		assertThat(this.resolver.resolve(headers)).isEqualTo(MimeTypeUtils.APPLICATION_JSON);
+	}
+
+	@Test
+	void resolveDefaultMimeTypeWithNoHeader() {
+		this.resolver.setDefaultMimeType(MimeTypeUtils.APPLICATION_JSON);
+		assertThat(this.resolver.resolve(null)).isEqualTo(MimeTypeUtils.APPLICATION_JSON);
+	}
+
+	private MessageHeaders headers(Object mimeType) {
+		return new MessageHeaders(Map.of(MessageHeaders.CONTENT_TYPE, mimeType));
 	}
 
 }

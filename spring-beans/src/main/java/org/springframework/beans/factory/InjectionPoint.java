@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.beans.factory;
@@ -20,13 +9,21 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Field;
 import java.lang.reflect.Member;
+import java.util.Objects;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.MethodParameter;
 import org.springframework.util.Assert;
+import org.springframework.util.ObjectUtils;
 
 /**
  * A simple descriptor for an injection point, pointing to a method/constructor
- * parameter or a field. Exposed by {@link UnsatisfiedDependencyException}.
+ * parameter or a field.
+ *
+ * <p>Exposed by {@link UnsatisfiedDependencyException}. Also available as an
+ * argument for factory methods, reacting to the requesting injection point
+ * for building a customized bean instance.
  *
  * @author Juergen Hoeller
  * @since 4.3
@@ -35,11 +32,11 @@ import org.springframework.util.Assert;
  */
 public class InjectionPoint {
 
-	protected MethodParameter methodParameter;
+	protected @Nullable MethodParameter methodParameter;
 
-	protected Field field;
+	protected @Nullable Field field;
 
-	private volatile Annotation[] fieldAnnotations;
+	private volatile Annotation @Nullable [] fieldAnnotations;
 
 
 	/**
@@ -83,7 +80,7 @@ public class InjectionPoint {
 	 * <p>Note: Either MethodParameter or Field is available.
 	 * @return the MethodParameter, or {@code null} if none
 	 */
-	public MethodParameter getMethodParameter() {
+	public @Nullable MethodParameter getMethodParameter() {
 		return this.methodParameter;
 	}
 
@@ -92,8 +89,19 @@ public class InjectionPoint {
 	 * <p>Note: Either MethodParameter or Field is available.
 	 * @return the Field, or {@code null} if none
 	 */
-	public Field getField() {
+	public @Nullable Field getField() {
 		return this.field;
+	}
+
+	/**
+	 * Return the wrapped MethodParameter, assuming it is present.
+	 * @return the MethodParameter (never {@code null})
+	 * @throws IllegalStateException if no MethodParameter is available
+	 * @since 5.0
+	 */
+	protected final MethodParameter obtainMethodParameter() {
+		Assert.state(this.methodParameter != null, "MethodParameter is not available");
+		return this.methodParameter;
 	}
 
 	/**
@@ -101,14 +109,27 @@ public class InjectionPoint {
 	 */
 	public Annotation[] getAnnotations() {
 		if (this.field != null) {
-			if (this.fieldAnnotations == null) {
-				this.fieldAnnotations = this.field.getAnnotations();
+			Annotation[] fieldAnnotations = this.fieldAnnotations;
+			if (fieldAnnotations == null) {
+				fieldAnnotations = this.field.getAnnotations();
+				this.fieldAnnotations = fieldAnnotations;
 			}
-			return this.fieldAnnotations;
+			return fieldAnnotations;
 		}
 		else {
-			return this.methodParameter.getParameterAnnotations();
+			return obtainMethodParameter().getParameterAnnotations();
 		}
+	}
+
+	/**
+	 * Retrieve a field/parameter annotation of the given type, if any.
+	 * @param annotationType the annotation type to retrieve
+	 * @return the annotation instance, or {@code null} if none found
+	 * @since 4.3.9
+	 */
+	public <A extends Annotation> @Nullable A getAnnotation(Class<A> annotationType) {
+		return (this.field != null ? this.field.getAnnotation(annotationType) :
+				obtainMethodParameter().getParameterAnnotation(annotationType));
 	}
 
 	/**
@@ -116,7 +137,7 @@ public class InjectionPoint {
 	 * indicating the injection type.
 	 */
 	public Class<?> getDeclaredType() {
-		return (this.field != null ? this.field.getType() : this.methodParameter.getParameterType());
+		return (this.field != null ? this.field.getType() : obtainMethodParameter().getParameterType());
 	}
 
 	/**
@@ -124,7 +145,7 @@ public class InjectionPoint {
 	 * @return the Field / Method / Constructor as Member
 	 */
 	public Member getMember() {
-		return (this.field != null ? this.field : this.methodParameter.getMember());
+		return (this.field != null ? this.field : obtainMethodParameter().getMember());
 	}
 
 	/**
@@ -137,31 +158,31 @@ public class InjectionPoint {
 	 * @return the Field / Method / Constructor as AnnotatedElement
 	 */
 	public AnnotatedElement getAnnotatedElement() {
-		return (this.field != null ? this.field : this.methodParameter.getAnnotatedElement());
+		return (this.field != null ? this.field : obtainMethodParameter().getAnnotatedElement());
 	}
 
 
 	@Override
-	public boolean equals(Object other) {
+	public boolean equals(@Nullable Object other) {
 		if (this == other) {
 			return true;
 		}
-		if (getClass() != other.getClass()) {
+		if (other == null || getClass() != other.getClass()) {
 			return false;
 		}
 		InjectionPoint otherPoint = (InjectionPoint) other;
-		return (this.field != null ? this.field.equals(otherPoint.field) :
-				this.methodParameter.equals(otherPoint.methodParameter));
+		return (ObjectUtils.nullSafeEquals(this.field, otherPoint.field) &&
+				ObjectUtils.nullSafeEquals(this.methodParameter, otherPoint.methodParameter));
 	}
 
 	@Override
 	public int hashCode() {
-		return (this.field != null ? this.field.hashCode() : this.methodParameter.hashCode());
+		return Objects.hash(this.field, this.methodParameter);
 	}
 
 	@Override
 	public String toString() {
-		return (this.field != null ? "field '" + this.field.getName() + "'" : this.methodParameter.toString());
+		return (this.field != null ? "field '" + this.field.getName() + "'" : String.valueOf(this.methodParameter));
 	}
 
 }

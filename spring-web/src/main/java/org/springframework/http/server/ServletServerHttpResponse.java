@@ -1,42 +1,45 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.http.server;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.Map;
-import javax.servlet.http.HttpServletResponse;
 
+import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.Nullable;
+
+import org.springframework.core.SpringProperties;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.util.Assert;
-import org.springframework.util.CollectionUtils;
+import org.springframework.util.StreamUtils;
 
 /**
  * {@link ServerHttpResponse} implementation that is based on a {@link HttpServletResponse}.
  *
  * @author Arjen Poutsma
  * @author Rossen Stoyanchev
+ * @author Brian Clozel
  * @since 3.0
  */
 public class ServletServerHttpResponse implements ServerHttpResponse {
+
+	/**
+	 * System property that indicates whether {@code response.getBody().flush()}
+	 * should effectively flush to the network. This is by default disabled,
+	 * and developers must set the {@value}
+	 * {@linkplain org.springframework.core.SpringProperties Spring property} to
+	 * turn it on.
+	 * <p>Applications should instead {@link #flush()} on the response directly.
+	 * @since 7.0.6
+	 */
+	public static final String FLUSH_ENABLED_PROPERTY_NAME = "spring.http.response.flush.enabled";
+
+
+	private final boolean flushEnabled = SpringProperties.getFlag(FLUSH_ENABLED_PROPERTY_NAME);
 
 	private final HttpServletResponse servletResponse;
 
@@ -46,6 +49,8 @@ public class ServletServerHttpResponse implements ServerHttpResponse {
 
 	private boolean bodyUsed = false;
 
+	private @Nullable HttpHeaders readOnlyHeaders;
+
 
 	/**
 	 * Construct a new instance of the ServletServerHttpResponse based on the given {@link HttpServletResponse}.
@@ -54,7 +59,7 @@ public class ServletServerHttpResponse implements ServerHttpResponse {
 	public ServletServerHttpResponse(HttpServletResponse servletResponse) {
 		Assert.notNull(servletResponse, "HttpServletResponse must not be null");
 		this.servletResponse = servletResponse;
-		this.headers = new ServletResponseHttpHeaders();
+		this.headers = new HttpHeaders(new ServletResponseHeadersAdapter(servletResponse));
 	}
 
 
@@ -66,21 +71,39 @@ public class ServletServerHttpResponse implements ServerHttpResponse {
 	}
 
 	@Override
-	public void setStatusCode(HttpStatus status) {
-		Assert.notNull(status, "HttpStatus must not be null");
+	public void setStatusCode(HttpStatusCode status) {
+		Assert.notNull(status, "HttpStatusCode must not be null");
 		this.servletResponse.setStatus(status.value());
 	}
 
 	@Override
 	public HttpHeaders getHeaders() {
-		return (this.headersWritten ? HttpHeaders.readOnlyHttpHeaders(this.headers) : this.headers);
+		if (this.readOnlyHeaders != null) {
+			return this.readOnlyHeaders;
+		}
+		else if (this.headersWritten) {
+			this.readOnlyHeaders = HttpHeaders.readOnlyHttpHeaders(this.headers);
+			return this.readOnlyHeaders;
+		}
+		else {
+			return this.headers;
+		}
 	}
 
+	/**
+	 * Return the body of the message as an output stream.
+	 * <p>By default, flushing the output stream has no effect
+	 * (see {@link #FLUSH_ENABLED_PROPERTY_NAME}) and should be performed
+	 * using the ServerHttpResponse-level {@link #flush()} method instead.
+	 * @return the output stream body (never {@code null})
+	 * @throws IOException in case of I/O errors
+	 */
 	@Override
 	public OutputStream getBody() throws IOException {
 		this.bodyUsed = true;
 		writeHeaders();
-		return this.servletResponse.getOutputStream();
+		return (this.flushEnabled ? this.servletResponse.getOutputStream() :
+				StreamUtils.nonFlushing(this.servletResponse.getOutputStream()));
 	}
 
 	@Override
@@ -97,80 +120,7 @@ public class ServletServerHttpResponse implements ServerHttpResponse {
 	}
 
 	private void writeHeaders() {
-		if (!this.headersWritten) {
-			for (Map.Entry<String, List<String>> entry : this.headers.entrySet()) {
-				String headerName = entry.getKey();
-				for (String headerValue : entry.getValue()) {
-					this.servletResponse.addHeader(headerName, headerValue);
-				}
-			}
-			// HttpServletResponse exposes some headers as properties: we should include those if not already present
-			if (this.servletResponse.getContentType() == null && this.headers.getContentType() != null) {
-				this.servletResponse.setContentType(this.headers.getContentType().toString());
-			}
-			if (this.servletResponse.getCharacterEncoding() == null && this.headers.getContentType() != null &&
-					this.headers.getContentType().getCharset() != null) {
-				this.servletResponse.setCharacterEncoding(this.headers.getContentType().getCharset().name());
-			}
-			this.headersWritten = true;
-		}
-	}
-
-
-	/**
-	 * Extends HttpHeaders with the ability to look up headers already present in
-	 * the underlying HttpServletResponse.
-	 *
-	 * <p>The intent is merely to expose what is available through the HttpServletResponse
-	 * i.e. the ability to look up specific header values by name. All other
-	 * map-related operations (e.g. iteration, removal, etc) apply only to values
-	 * added directly through HttpHeaders methods.
-	 *
-	 * @since 4.0.3
-	 */
-	private class ServletResponseHttpHeaders extends HttpHeaders {
-
-		private static final long serialVersionUID = 3410708522401046302L;
-
-		@Override
-		public boolean containsKey(Object key) {
-			return (super.containsKey(key) || (get(key) != null));
-		}
-
-		@Override
-		public String getFirst(String headerName) {
-			String value = servletResponse.getHeader(headerName);
-			if (value != null) {
-				return value;
-			}
-			else {
-				return super.getFirst(headerName);
-			}
-		}
-
-		@Override
-		public List<String> get(Object key) {
-			Assert.isInstanceOf(String.class, key, "Key must be a String-based header name");
-
-			Collection<String> values1 = servletResponse.getHeaders((String) key);
-			boolean isEmpty1 = CollectionUtils.isEmpty(values1);
-
-			List<String> values2 = super.get(key);
-			boolean isEmpty2 = CollectionUtils.isEmpty(values2);
-
-			if (isEmpty1 && isEmpty2) {
-				return null;
-			}
-
-			List<String> values = new ArrayList<>();
-			if (!isEmpty1) {
-				values.addAll(values1);
-			}
-			if (!isEmpty2) {
-				values.addAll(values2);
-			}
-			return values;
-		}
+		this.headersWritten = true;
 	}
 
 }

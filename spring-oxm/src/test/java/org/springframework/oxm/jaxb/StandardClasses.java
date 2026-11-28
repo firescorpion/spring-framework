@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.oxm.jaxb;
@@ -25,16 +14,18 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.UUID;
-import javax.activation.DataHandler;
-import javax.activation.DataSource;
-import javax.activation.URLDataSource;
+
 import javax.imageio.ImageIO;
-import javax.xml.bind.JAXBElement;
 import javax.xml.datatype.DatatypeConfigurationException;
 import javax.xml.datatype.DatatypeFactory;
 import javax.xml.datatype.Duration;
 import javax.xml.datatype.XMLGregorianCalendar;
 import javax.xml.namespace.QName;
+
+import jakarta.activation.DataHandler;
+import jakarta.activation.DataSource;
+import jakarta.activation.URLDataSource;
+import jakarta.xml.bind.JAXBElement;
 
 /**
  * Used by {@link org.springframework.oxm.jaxb.Jaxb2MarshallerTests}.
@@ -43,7 +34,7 @@ import javax.xml.namespace.QName;
  */
 public class StandardClasses {
 
-	private static final QName NAME = new QName("http://springframework.org/oxm-test", "standard-classes");
+	private static final QName NAME = new QName("https://springframework.org/oxm-test", "standard-classes");
 
 	private DatatypeFactory factory;
 
@@ -57,7 +48,7 @@ public class StandardClasses {
 	javax.xml.datatype.Duration
 	java.lang.Object
 	java.awt.Image
-	javax.activation.DataHandler
+	jakarta.activation.DataHandler
 	javax.xml.transform.Source
 	java.util.UUID
 		 */
@@ -90,7 +81,7 @@ public class StandardClasses {
 	}
 
 	public JAXBElement<URI> standardClassURI() {
-		return new JAXBElement<>(NAME, URI.class, URI.create("http://springframework.org"));
+		return new JAXBElement<>(NAME, URI.class, URI.create("https://springframework.org"));
 	}
 
 	public JAXBElement<XMLGregorianCalendar> standardClassXMLGregorianCalendar() throws DatatypeConfigurationException {

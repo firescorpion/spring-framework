@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.handler;
@@ -22,6 +11,8 @@ import java.net.URI;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.util.Assert;
@@ -58,15 +49,15 @@ public class WebSocketSessionDecorator implements WebSocketSession {
 
 	public WebSocketSession getLastSession() {
 		WebSocketSession result = this.delegate;
-		while (result instanceof WebSocketSessionDecorator) {
-			result = ((WebSocketSessionDecorator) result).getDelegate();
+		while (result instanceof WebSocketSessionDecorator webSocketSessionDecorator) {
+			result = webSocketSessionDecorator.getDelegate();
 		}
 		return result;
 	}
 
 	public static WebSocketSession unwrap(WebSocketSession session) {
-		if (session instanceof WebSocketSessionDecorator) {
-			return ((WebSocketSessionDecorator) session).getLastSession();
+		if (session instanceof WebSocketSessionDecorator webSocketSessionDecorator) {
+			return webSocketSessionDecorator.getLastSession();
 		}
 		else {
 			return session;
@@ -79,7 +70,7 @@ public class WebSocketSessionDecorator implements WebSocketSession {
 	}
 
 	@Override
-	public URI getUri() {
+	public @Nullable URI getUri() {
 		return this.delegate.getUri();
 	}
 
@@ -94,22 +85,22 @@ public class WebSocketSessionDecorator implements WebSocketSession {
 	}
 
 	@Override
-	public Principal getPrincipal() {
+	public @Nullable Principal getPrincipal() {
 		return this.delegate.getPrincipal();
 	}
 
 	@Override
-	public InetSocketAddress getLocalAddress() {
+	public @Nullable InetSocketAddress getLocalAddress() {
 		return this.delegate.getLocalAddress();
 	}
 
 	@Override
-	public InetSocketAddress getRemoteAddress() {
+	public @Nullable InetSocketAddress getRemoteAddress() {
 		return this.delegate.getRemoteAddress();
 	}
 
 	@Override
-	public String getAcceptedProtocol() {
+	public @Nullable String getAcceptedProtocol() {
 		return this.delegate.getAcceptedProtocol();
 	}
 

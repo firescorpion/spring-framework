@@ -1,24 +1,16 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jndi;
 
 import javax.naming.NamingException;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 /**
@@ -26,11 +18,11 @@ import org.springframework.util.StringUtils;
  * providing configurable lookup of a specific JNDI resource.
  *
  * <p>Exposes a {@link #setJndiName "jndiName"} property. This may or may not
- * include the "java:comp/env/" prefix expected by J2EE applications when
+ * include the "java:comp/env/" prefix expected by Jakarta EE applications when
  * accessing a locally mapped (Environmental Naming Context) resource. If it
  * doesn't, the "java:comp/env/" prefix will be prepended if the "resourceRef"
  * property is true (the default is <strong>false</strong>) and no other scheme
- * (e.g. "java:") is given.
+ * (for example, "java:") is given.
  *
  * <p>Subclasses may invoke the {@link #lookup()} method whenever it is appropriate.
  * Some classes might do this on initialization, while others might do it
@@ -47,9 +39,9 @@ import org.springframework.util.StringUtils;
  */
 public abstract class JndiObjectLocator extends JndiLocatorSupport implements InitializingBean {
 
-	private String jndiName;
+	private @Nullable String jndiName;
 
-	private Class<?> expectedType;
+	private @Nullable Class<?> expectedType;
 
 
 	/**
@@ -58,14 +50,14 @@ public abstract class JndiObjectLocator extends JndiLocatorSupport implements In
 	 * @param jndiName the JNDI name to look up
 	 * @see #setResourceRef
 	 */
-	public void setJndiName(String jndiName) {
+	public void setJndiName(@Nullable String jndiName) {
 		this.jndiName = jndiName;
 	}
 
 	/**
 	 * Return the JNDI name to look up.
 	 */
-	public String getJndiName() {
+	public @Nullable String getJndiName() {
 		return this.jndiName;
 	}
 
@@ -73,7 +65,7 @@ public abstract class JndiObjectLocator extends JndiLocatorSupport implements In
 	 * Specify the type that the located JNDI object is supposed
 	 * to be assignable to, if any.
 	 */
-	public void setExpectedType(Class<?> expectedType) {
+	public void setExpectedType(@Nullable Class<?> expectedType) {
 		this.expectedType = expectedType;
 	}
 
@@ -81,7 +73,7 @@ public abstract class JndiObjectLocator extends JndiLocatorSupport implements In
 	 * Return the type that the located JNDI object is supposed
 	 * to be assignable to, if any.
 	 */
-	public Class<?> getExpectedType() {
+	public @Nullable Class<?> getExpectedType() {
 		return this.expectedType;
 	}
 
@@ -97,13 +89,15 @@ public abstract class JndiObjectLocator extends JndiLocatorSupport implements In
 	 * Perform the actual JNDI lookup for this locator's target resource.
 	 * @return the located target object
 	 * @throws NamingException if the JNDI lookup failed or if the
-	 * located JNDI object is not assigable to the expected type
+	 * located JNDI object is not assignable to the expected type
 	 * @see #setJndiName
 	 * @see #setExpectedType
 	 * @see #lookup(String, Class)
 	 */
 	protected Object lookup() throws NamingException {
-		return lookup(getJndiName(), getExpectedType());
+		String jndiName = getJndiName();
+		Assert.state(jndiName != null, "No JNDI name specified");
+		return lookup(jndiName, getExpectedType());
 	}
 
 }

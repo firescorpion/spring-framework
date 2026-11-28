@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.bind;
@@ -21,15 +10,15 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.PropertyValue;
 import org.springframework.beans.PropertyValues;
-import org.springframework.mock.web.test.MockHttpServletRequest;
-import org.springframework.tests.sample.beans.ITestBean;
-import org.springframework.tests.sample.beans.TestBean;
+import org.springframework.beans.testfixture.beans.ITestBean;
+import org.springframework.beans.testfixture.beans.TestBean;
+import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
 
-import static org.junit.Assert.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Rod Johnson
@@ -37,10 +26,10 @@ import static org.junit.Assert.*;
  * @author Chris Beams
  * @author Scott Andrews
  */
-public class ServletRequestDataBinderTests {
+class ServletRequestDataBinderTests {
 
 	@Test
-	public void testBindingWithNestedObjectCreation() throws Exception {
+	void bindingWithNestedObjectCreation() {
 		TestBean tb = new TestBean();
 
 		ServletRequestDataBinder binder = new ServletRequestDataBinder(tb, "person");
@@ -56,12 +45,12 @@ public class ServletRequestDataBinderTests {
 		request.addParameter("spouse.name", "test");
 		binder.bind(request);
 
-		assertNotNull(tb.getSpouse());
-		assertEquals("test", tb.getSpouse().getName());
+		assertThat(tb.getSpouse()).isNotNull();
+		assertThat(tb.getSpouse().getName()).isEqualTo("test");
 	}
 
 	@Test
-	public void testFieldPrefixCausesFieldReset() throws Exception {
+	void fieldPrefixCausesFieldReset() {
 		TestBean target = new TestBean();
 		ServletRequestDataBinder binder = new ServletRequestDataBinder(target);
 
@@ -69,15 +58,15 @@ public class ServletRequestDataBinderTests {
 		request.addParameter("_postProcessed", "visible");
 		request.addParameter("postProcessed", "on");
 		binder.bind(request);
-		assertTrue(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isTrue();
 
 		request.removeParameter("postProcessed");
 		binder.bind(request);
-		assertFalse(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isFalse();
 	}
 
 	@Test
-	public void testFieldPrefixCausesFieldResetWithIgnoreUnknownFields() throws Exception {
+	void fieldPrefixCausesFieldResetWithIgnoreUnknownFields() {
 		TestBean target = new TestBean();
 		ServletRequestDataBinder binder = new ServletRequestDataBinder(target);
 		binder.setIgnoreUnknownFields(false);
@@ -86,15 +75,15 @@ public class ServletRequestDataBinderTests {
 		request.addParameter("_postProcessed", "visible");
 		request.addParameter("postProcessed", "on");
 		binder.bind(request);
-		assertTrue(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isTrue();
 
 		request.removeParameter("postProcessed");
 		binder.bind(request);
-		assertFalse(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isFalse();
 	}
 
 	@Test
-	public void testFieldDefault() throws Exception {
+	void fieldDefault() {
 		TestBean target = new TestBean();
 		ServletRequestDataBinder binder = new ServletRequestDataBinder(target);
 
@@ -102,15 +91,15 @@ public class ServletRequestDataBinderTests {
 		request.addParameter("!postProcessed", "off");
 		request.addParameter("postProcessed", "on");
 		binder.bind(request);
-		assertTrue(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isTrue();
 
 		request.removeParameter("postProcessed");
 		binder.bind(request);
-		assertFalse(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isFalse();
 	}
 
 	@Test
-	public void testFieldDefaultPreemptsFieldMarker() throws Exception {
+	void fieldDefaultPreemptsFieldMarker() {
 		TestBean target = new TestBean();
 		ServletRequestDataBinder binder = new ServletRequestDataBinder(target);
 
@@ -119,19 +108,19 @@ public class ServletRequestDataBinderTests {
 		request.addParameter("_postProcessed", "visible");
 		request.addParameter("postProcessed", "on");
 		binder.bind(request);
-		assertTrue(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isTrue();
 
 		request.removeParameter("postProcessed");
 		binder.bind(request);
-		assertTrue(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isTrue();
 
 		request.removeParameter("!postProcessed");
 		binder.bind(request);
-		assertFalse(target.isPostProcessed());
+		assertThat(target.isPostProcessed()).isFalse();
 	}
 
 	@Test
-	public void testFieldDefaultNonBoolean() throws Exception {
+	void fieldDefaultNonBoolean() {
 		TestBean target = new TestBean();
 		ServletRequestDataBinder binder = new ServletRequestDataBinder(target);
 
@@ -139,15 +128,15 @@ public class ServletRequestDataBinderTests {
 		request.addParameter("!name", "anonymous");
 		request.addParameter("name", "Scott");
 		binder.bind(request);
-		assertEquals("Scott", target.getName());
+		assertThat(target.getName()).isEqualTo("Scott");
 
 		request.removeParameter("name");
 		binder.bind(request);
-		assertEquals("anonymous", target.getName());
+		assertThat(target.getName()).isEqualTo("anonymous");
 	}
 
 	@Test
-	public void testWithCommaSeparatedStringArray() throws Exception {
+	void withCommaSeparatedStringArray() {
 		TestBean target = new TestBean();
 		ServletRequestDataBinder binder = new ServletRequestDataBinder(target);
 
@@ -156,16 +145,16 @@ public class ServletRequestDataBinderTests {
 		request.addParameter("stringArray", "abc");
 		request.addParameter("stringArray", "123,def");
 		binder.bind(request);
-		assertEquals("Expected all three items to be bound", 3, target.getStringArray().length);
+		assertThat(target.getStringArray().length).as("Expected all three items to be bound").isEqualTo(3);
 
 		request.removeParameter("stringArray");
 		request.addParameter("stringArray", "123,def");
 		binder.bind(request);
-		assertEquals("Expected only 1 item to be bound", 1, target.getStringArray().length);
+		assertThat(target.getStringArray().length).as("Expected only 1 item to be bound").isEqualTo(1);
 	}
 
 	@Test
-	public void testBindingWithNestedObjectCreationAndWrongOrder() throws Exception {
+	void bindingWithNestedObjectCreationAndWrongOrder() {
 		TestBean tb = new TestBean();
 
 		ServletRequestDataBinder binder = new ServletRequestDataBinder(tb, "person");
@@ -181,12 +170,12 @@ public class ServletRequestDataBinderTests {
 		request.addParameter("spouse", "someValue");
 		binder.bind(request);
 
-		assertNotNull(tb.getSpouse());
-		assertEquals("test", tb.getSpouse().getName());
+		assertThat(tb.getSpouse()).isNotNull();
+		assertThat(tb.getSpouse().getName()).isEqualTo("test");
 	}
 
 	@Test
-	public void testNoPrefix() throws Exception {
+	void noPrefix() {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.addParameter("forname", "Tony");
 		request.addParameter("surname", "Blair");
@@ -197,63 +186,63 @@ public class ServletRequestDataBinderTests {
 	}
 
 	@Test
-	public void testPrefix() throws Exception {
+	void prefix() {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.addParameter("test_forname", "Tony");
 		request.addParameter("test_surname", "Blair");
 		request.addParameter("test_age", "" + 50);
 
 		ServletRequestParameterPropertyValues pvs = new ServletRequestParameterPropertyValues(request);
-		assertTrue("Didn't fidn normal when given prefix", !pvs.contains("forname"));
-		assertTrue("Did treat prefix as normal when not given prefix", pvs.contains("test_forname"));
+		assertThat(pvs.contains("forname")).as("Didn't find normal when given prefix").isFalse();
+		assertThat(pvs.contains("test_forname")).as("Did treat prefix as normal when not given prefix").isTrue();
 
 		pvs = new ServletRequestParameterPropertyValues(request, "test");
 		doTestTony(pvs);
 	}
 
 	@Test
-	public void testNoParameters() throws Exception {
+	void noParameters() {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		ServletRequestParameterPropertyValues pvs = new ServletRequestParameterPropertyValues(request);
-		assertTrue("Found no parameters", pvs.getPropertyValues().length == 0);
+		assertThat(pvs.getPropertyValues().length).as("Found no parameters").isEqualTo(0);
 	}
 
 	@Test
-	public void testMultipleValuesForParameter() throws Exception {
+	void multipleValuesForParameter() {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		String[] original = new String[] {"Tony", "Rod"};
 		request.addParameter("forname", original);
 
 		ServletRequestParameterPropertyValues pvs = new ServletRequestParameterPropertyValues(request);
-		assertTrue("Found 1 parameter", pvs.getPropertyValues().length == 1);
-		assertTrue("Found array value", pvs.getPropertyValue("forname").getValue() instanceof String[]);
+		assertThat(pvs.getPropertyValues().length).as("Found 1 parameter").isEqualTo(1);
+		assertThat(pvs.getPropertyValue("forname").getValue()).as("Found array value").isInstanceOf(String[].class);
 		String[] values = (String[]) pvs.getPropertyValue("forname").getValue();
-		assertEquals("Correct values", Arrays.asList(values), Arrays.asList(original));
+		assertThat(Arrays.asList(original)).as("Correct values").isEqualTo(Arrays.asList(values));
 	}
 
 	/**
 	 * Must contain: forname=Tony surname=Blair age=50
 	 */
-	protected void doTestTony(PropertyValues pvs) throws Exception {
-		assertTrue("Contains 3", pvs.getPropertyValues().length == 3);
-		assertTrue("Contains forname", pvs.contains("forname"));
-		assertTrue("Contains surname", pvs.contains("surname"));
-		assertTrue("Contains age", pvs.contains("age"));
-		assertTrue("Doesn't contain tory", !pvs.contains("tory"));
+	protected void doTestTony(PropertyValues pvs) {
+		assertThat(pvs.getPropertyValues().length).as("Contains 3").isEqualTo(3);
+		assertThat(pvs.contains("forname")).as("Contains forname").isTrue();
+		assertThat(pvs.contains("surname")).as("Contains surname").isTrue();
+		assertThat(pvs.contains("age")).as("Contains age").isTrue();
+		assertThat(pvs.contains("tory")).as("Doesn't contain tory").isFalse();
 
 		PropertyValue[] ps = pvs.getPropertyValues();
 		Map<String, String> m = new HashMap<>();
 		m.put("forname", "Tony");
 		m.put("surname", "Blair");
 		m.put("age", "50");
-		for (int i = 0; i < ps.length; i++) {
-			Object val = m.get(ps[i].getName());
-			assertTrue("Can't have unexpected value", val != null);
-			assertTrue("Val i string", val instanceof String);
-			assertTrue("val matches expected", val.equals(ps[i].getValue()));
-			m.remove(ps[i].getName());
+		for (PropertyValue element : ps) {
+			Object val = m.get(element.getName());
+			assertThat(val).as("Can't have unexpected value").isNotNull();
+			assertThat(val).as("Val i string").isInstanceOf(String.class);
+			assertThat(val).as("val matches expected").isEqualTo(element.getValue());
+			m.remove(element.getName());
 		}
-		assertTrue("Map size is 0", m.size() == 0);
+		assertThat(m.size()).as("Map size is 0").isEqualTo(0);
 	}
 
 }

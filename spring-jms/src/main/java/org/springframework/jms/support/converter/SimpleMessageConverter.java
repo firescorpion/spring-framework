@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jms.support.converter;
@@ -20,13 +9,15 @@ import java.io.Serializable;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Map;
-import javax.jms.BytesMessage;
-import javax.jms.JMSException;
-import javax.jms.MapMessage;
-import javax.jms.Message;
-import javax.jms.ObjectMessage;
-import javax.jms.Session;
-import javax.jms.TextMessage;
+
+import jakarta.jms.BytesMessage;
+import jakarta.jms.JMSException;
+import jakarta.jms.MapMessage;
+import jakarta.jms.Message;
+import jakarta.jms.ObjectMessage;
+import jakarta.jms.Session;
+import jakarta.jms.TextMessage;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.ObjectUtils;
 
@@ -36,11 +27,16 @@ import org.springframework.util.ObjectUtils;
  * by {@link org.springframework.jms.core.JmsTemplate}, for
  * {@code convertAndSend} and {@code receiveAndConvert} operations.
  *
- * <p>Converts a String to a {@link javax.jms.TextMessage}, a byte array to a
- * {@link javax.jms.BytesMessage}, a Map to a {@link javax.jms.MapMessage}, and
- * a Serializable object to a {@link javax.jms.ObjectMessage} (or vice versa).
+ * <p>Converts a String to a {@link jakarta.jms.TextMessage}, a byte array to a
+ * {@link jakarta.jms.BytesMessage}, a Map to a {@link jakarta.jms.MapMessage}, and
+ * a Serializable object to a {@link jakarta.jms.ObjectMessage} (or vice versa).
+ *
+ * <p><b>Note that this converter must only be used against trusted broker setups,
+ * with trusted packages for {@code ObjectMessage} deserialization to be configured
+ * at the broker level (for example: in the ActiveMQ setup) if necessary.</b>
  *
  * @author Juergen Hoeller
+ * @author Sam Brannen
  * @since 1.1
  * @see org.springframework.jms.core.JmsTemplate#convertAndSend
  * @see org.springframework.jms.core.JmsTemplate#receiveAndConvert
@@ -58,20 +54,20 @@ public class SimpleMessageConverter implements MessageConverter {
 	 */
 	@Override
 	public Message toMessage(Object object, Session session) throws JMSException, MessageConversionException {
-		if (object instanceof Message) {
-			return (Message) object;
+		if (object instanceof Message message) {
+			return message;
 		}
-		else if (object instanceof String) {
-			return createMessageForString((String) object, session);
+		else if (object instanceof String text) {
+			return createMessageForString(text, session);
 		}
-		else if (object instanceof byte[]) {
-			return createMessageForByteArray((byte[]) object, session);
+		else if (object instanceof byte[] bytes) {
+			return createMessageForByteArray(bytes, session);
 		}
-		else if (object instanceof Map) {
-			return createMessageForMap((Map<? ,?>) object, session);
+		else if (object instanceof Map<?, ?> map) {
+			return createMessageForMap(map, session);
 		}
-		else if (object instanceof Serializable) {
-			return createMessageForSerializable(((Serializable) object), session);
+		else if (object instanceof Serializable serializable) {
+			return createMessageForSerializable(serializable, session);
 		}
 		else {
 			throw new MessageConversionException("Cannot convert object of type [" +
@@ -85,24 +81,26 @@ public class SimpleMessageConverter implements MessageConverter {
 	 * ByteMessage back to a byte array, a MapMessage back to a Map,
 	 * and an ObjectMessage back to a Serializable object. Returns
 	 * the plain Message object in case of an unknown message type.
+	 * <p>Note that a {@code TextMessage} or {@code ObjectMessage} whose body was
+	 * never set is converted to {@code null}, per the JMS specification.
 	 * @see #extractStringFromMessage
 	 * @see #extractByteArrayFromMessage
 	 * @see #extractMapFromMessage
 	 * @see #extractSerializableFromMessage
 	 */
 	@Override
-	public Object fromMessage(Message message) throws JMSException, MessageConversionException {
-		if (message instanceof TextMessage) {
-			return extractStringFromMessage((TextMessage) message);
+	public @Nullable Object fromMessage(Message message) throws JMSException, MessageConversionException {
+		if (message instanceof TextMessage textMessage) {
+			return extractStringFromMessage(textMessage);
 		}
-		else if (message instanceof BytesMessage) {
-			return extractByteArrayFromMessage((BytesMessage) message);
+		else if (message instanceof BytesMessage bytesMessage) {
+			return extractByteArrayFromMessage(bytesMessage);
 		}
-		else if (message instanceof MapMessage) {
-			return extractMapFromMessage((MapMessage) message);
+		else if (message instanceof MapMessage mapMessage) {
+			return extractMapFromMessage(mapMessage);
 		}
-		else if (message instanceof ObjectMessage) {
-			return extractSerializableFromMessage((ObjectMessage) message);
+		else if (message instanceof ObjectMessage objectMessage) {
+			return extractSerializableFromMessage(objectMessage);
 		}
 		else {
 			return message;
@@ -116,7 +114,7 @@ public class SimpleMessageConverter implements MessageConverter {
 	 * @param session current JMS session
 	 * @return the resulting message
 	 * @throws JMSException if thrown by JMS methods
-	 * @see javax.jms.Session#createTextMessage
+	 * @see jakarta.jms.Session#createTextMessage
 	 */
 	protected TextMessage createMessageForString(String text, Session session) throws JMSException {
 		return session.createTextMessage(text);
@@ -124,11 +122,11 @@ public class SimpleMessageConverter implements MessageConverter {
 
 	/**
 	 * Create a JMS BytesMessage for the given byte array.
-	 * @param bytes the byyte array to convert
+	 * @param bytes the byte array to convert
 	 * @param session current JMS session
 	 * @return the resulting message
 	 * @throws JMSException if thrown by JMS methods
-	 * @see javax.jms.Session#createBytesMessage
+	 * @see jakarta.jms.Session#createBytesMessage
 	 */
 	protected BytesMessage createMessageForByteArray(byte[] bytes, Session session) throws JMSException {
 		BytesMessage message = session.createBytesMessage();
@@ -142,16 +140,17 @@ public class SimpleMessageConverter implements MessageConverter {
 	 * @param session current JMS session
 	 * @return the resulting message
 	 * @throws JMSException if thrown by JMS methods
-	 * @see javax.jms.Session#createMapMessage
+	 * @see jakarta.jms.Session#createMapMessage
 	 */
 	protected MapMessage createMessageForMap(Map<?, ?> map, Session session) throws JMSException {
 		MapMessage message = session.createMapMessage();
 		for (Map.Entry<?, ?> entry : map.entrySet()) {
-			if (!(entry.getKey() instanceof String)) {
+			Object key = entry.getKey();
+			if (!(key instanceof String str)) {
 				throw new MessageConversionException("Cannot convert non-String key of type [" +
-						ObjectUtils.nullSafeClassName(entry.getKey()) + "] to JMS MapMessage entry");
+						ObjectUtils.nullSafeClassName(key) + "] to JMS MapMessage entry");
 			}
-			message.setObject((String) entry.getKey(), entry.getValue());
+			message.setObject(str, entry.getValue());
 		}
 		return message;
 	}
@@ -162,7 +161,7 @@ public class SimpleMessageConverter implements MessageConverter {
 	 * @param session current JMS session
 	 * @return the resulting message
 	 * @throws JMSException if thrown by JMS methods
-	 * @see javax.jms.Session#createObjectMessage
+	 * @see jakarta.jms.Session#createObjectMessage
 	 */
 	protected ObjectMessage createMessageForSerializable(Serializable object, Session session) throws JMSException {
 		return session.createObjectMessage(object);
@@ -172,10 +171,10 @@ public class SimpleMessageConverter implements MessageConverter {
 	/**
 	 * Extract a String from the given TextMessage.
 	 * @param message the message to convert
-	 * @return the resulting String
+	 * @return the resulting String, or {@code null} if the message body was never set
 	 * @throws JMSException if thrown by JMS methods
 	 */
-	protected String extractStringFromMessage(TextMessage message) throws JMSException {
+	protected @Nullable String extractStringFromMessage(TextMessage message) throws JMSException {
 		return message.getText();
 	}
 
@@ -211,10 +210,11 @@ public class SimpleMessageConverter implements MessageConverter {
 	/**
 	 * Extract a Serializable object from the given {@link ObjectMessage}.
 	 * @param message the message to convert
-	 * @return the resulting Serializable object
+	 * @return the resulting Serializable object, or {@code null} if the message body
+	 * was never set
 	 * @throws JMSException if thrown by JMS methods
 	 */
-	protected Serializable extractSerializableFromMessage(ObjectMessage message) throws JMSException {
+	protected @Nullable Serializable extractSerializableFromMessage(ObjectMessage message) throws JMSException {
 		return message.getObject();
 	}
 

@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.context.annotation;
@@ -44,15 +33,14 @@ import org.springframework.instrument.classloading.LoadTimeWeaver;
  * The example above is equivalent to the following Spring XML configuration:
  *
  * <pre class="code">
- * {@code
- * <beans>
+ * &lt;beans&gt;
  *
- *     <context:load-time-weaver/>
+ *     &lt;context:load-time-weaver/&gt;
  *
- *     <!-- application-specific <bean> definitions -->
+ *     &lt;!-- application-specific &lt;bean&gt; definitions --&gt;
  *
- * </beans>
- * }</pre>
+ * &lt;/beans&gt;
+ * </pre>
  *
  * <h2>The {@code LoadTimeWeaverAware} interface</h2>
  * Any bean that implements the {@link
@@ -85,16 +73,15 @@ import org.springframework.instrument.classloading.LoadTimeWeaver;
  * <p>The example above can be compared to the following Spring XML configuration:
  *
  * <pre class="code">
- * {@code
- * <beans>
+ * &lt;beans&gt;
  *
- *     <context:load-time-weaver weaverClass="com.acme.MyLoadTimeWeaver"/>
+ *     &lt;context:load-time-weaver weaverClass="com.acme.MyLoadTimeWeaver"/&gt;
  *
- * </beans>
- * }</pre>
+ * &lt;/beans&gt;
+ * </pre>
  *
  * <p>The code example differs from the XML example in that it actually instantiates the
- * {@code MyLoadTimeWeaver} type, meaning that it can also configure the instance, e.g.
+ * {@code MyLoadTimeWeaver} type, meaning that it can also configure the instance, for example,
  * calling the {@code #addClassTransformer} method. This demonstrates how the code-based
  * configuration approach is more flexible through direct programmatic access.
  *
@@ -115,13 +102,12 @@ import org.springframework.instrument.classloading.LoadTimeWeaver;
  * <p>The example above can be compared to the following Spring XML configuration:
  *
  * <pre class="code">
- * {@code
- * <beans>
+ * &lt;beans&gt;
  *
- *     <context:load-time-weaver aspectj-weaving="on"/>
+ *     &lt;context:load-time-weaver aspectj-weaving="on"/&gt;
  *
- * </beans>
- * }</pre>
+ * &lt;/beans&gt;
+ * </pre>
  *
  * <p>The two examples are equivalent with one significant exception: in the XML case,
  * the functionality of {@code <context:spring-configured>} is implicitly enabled when
@@ -147,6 +133,9 @@ public @interface EnableLoadTimeWeaving {
 	AspectJWeaving aspectjWeaving() default AspectJWeaving.AUTODETECT;
 
 
+	/**
+	 * AspectJ weaving enablement options.
+	 */
 	enum AspectJWeaving {
 
 		/**
@@ -165,7 +154,7 @@ public @interface EnableLoadTimeWeaving {
 		 * is present in the classpath. If there is no such resource, then AspectJ
 		 * load-time weaving will be switched off.
 		 */
-		AUTODETECT;
+		AUTODETECT
 	}
 
 }

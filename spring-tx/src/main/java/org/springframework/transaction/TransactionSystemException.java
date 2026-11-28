@@ -1,20 +1,11 @@
 /*
- * Copyright 2002-2012 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.transaction;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
 
@@ -28,7 +19,7 @@ import org.springframework.util.Assert;
 @SuppressWarnings("serial")
 public class TransactionSystemException extends TransactionException {
 
-	private Throwable applicationException;
+	private @Nullable Throwable applicationException;
 
 
 	/**
@@ -69,7 +60,7 @@ public class TransactionSystemException extends TransactionException {
 	 * if any.
 	 * @return the application exception, or {@code null} if none set
 	 */
-	public final Throwable getApplicationException() {
+	public final @Nullable Throwable getApplicationException() {
 		return this.applicationException;
 	}
 
@@ -78,12 +69,12 @@ public class TransactionSystemException extends TransactionException {
 	 * i.e. the application exception, if any, or the TransactionSystemException's own cause.
 	 * @return the original exception, or {@code null} if there was none
 	 */
-	public Throwable getOriginalException() {
+	public @Nullable Throwable getOriginalException() {
 		return (this.applicationException != null ? this.applicationException : getCause());
 	}
 
 	@Override
-	public boolean contains(Class<?> exType) {
+	public boolean contains(@Nullable Class<?> exType) {
 		return super.contains(exType) || (exType != null && exType.isInstance(this.applicationException));
 	}
 

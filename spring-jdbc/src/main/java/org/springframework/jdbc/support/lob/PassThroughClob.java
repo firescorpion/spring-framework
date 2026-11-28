@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.jdbc.support.lob;
@@ -23,11 +12,12 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.Reader;
 import java.io.StringReader;
-import java.io.UnsupportedEncodingException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.sql.Clob;
 import java.sql.SQLException;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.FileCopyUtils;
 
@@ -38,15 +28,16 @@ import org.springframework.util.FileCopyUtils;
  * @author Juergen Hoeller
  * @since 2.5.3
  */
+@Deprecated(since = "6.2")
 class PassThroughClob implements Clob {
 
-	private String content;
+	private @Nullable String content;
 
-	private Reader characterStream;
+	private @Nullable Reader characterStream;
 
-	private InputStream asciiStream;
+	private @Nullable InputStream asciiStream;
 
-	private long contentLength;
+	private final long contentLength;
 
 
 	public PassThroughClob(String content) {
@@ -72,19 +63,16 @@ class PassThroughClob implements Clob {
 
 	@Override
 	public Reader getCharacterStream() throws SQLException {
-		try {
-			if (this.content != null) {
-				return new StringReader(this.content);
-			}
-			else if (this.characterStream != null) {
-				return this.characterStream;
-			}
-			else {
-				return new InputStreamReader(this.asciiStream, "US-ASCII");
-			}
+		if (this.content != null) {
+			return new StringReader(this.content);
 		}
-		catch (UnsupportedEncodingException ex) {
-			throw new SQLException("US-ASCII encoding not supported: " + ex);
+		else if (this.characterStream != null) {
+			return this.characterStream;
+		}
+		else {
+			return new InputStreamReader(
+					(this.asciiStream != null ? this.asciiStream : InputStream.nullInputStream()),
+					StandardCharsets.US_ASCII);
 		}
 	}
 
@@ -99,11 +87,8 @@ class PassThroughClob implements Clob {
 				return new ByteArrayInputStream(tempContent.getBytes(StandardCharsets.US_ASCII));
 			}
 			else {
-				return this.asciiStream;
+				return (this.asciiStream != null ? this.asciiStream : InputStream.nullInputStream());
 			}
-		}
-		catch (UnsupportedEncodingException ex) {
-			throw new SQLException("US-ASCII encoding not supported: " + ex);
 		}
 		catch (IOException ex) {
 			throw new SQLException("Failed to read stream content: " + ex);

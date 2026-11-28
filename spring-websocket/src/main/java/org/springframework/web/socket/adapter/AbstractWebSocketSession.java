@@ -1,17 +1,6 @@
 /*
- * Copyright 2002-2016 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.web.socket.adapter;
@@ -22,8 +11,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.util.Assert;
+import org.springframework.util.IdGenerator;
+import org.springframework.util.JdkIdGenerator;
 import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.PingMessage;
@@ -37,26 +29,30 @@ import org.springframework.web.socket.WebSocketSession;
  *
  * @author Rossen Stoyanchev
  * @since 4.0
+ * @param <T> the native session type
  */
 public abstract class AbstractWebSocketSession<T> implements NativeWebSocketSession {
+
+	protected static final IdGenerator idGenerator = new JdkIdGenerator();
 
 	protected static final Log logger = LogFactory.getLog(NativeWebSocketSession.class);
 
 
-	private T nativeSession;
-
 	private final Map<String, Object> attributes = new ConcurrentHashMap<>();
+
+	private @Nullable T nativeSession;
 
 
 	/**
 	 * Create a new instance and associate the given attributes with it.
-	 *
-	 * @param attributes attributes from the HTTP handshake to associate with the WebSocket
+	 * @param attributes the attributes from the HTTP handshake to associate with the WebSocket
 	 * session; the provided attributes are copied, the original map is not used.
 	 */
-	public AbstractWebSocketSession(Map<String, Object> attributes) {
+	public AbstractWebSocketSession(@Nullable Map<String, Object> attributes) {
 		if (attributes != null) {
-			this.attributes.putAll(attributes);
+			attributes.entrySet().stream()
+					.filter(entry -> (entry.getKey() != null && entry.getValue() != null))
+					.forEach(entry -> this.attributes.put(entry.getKey(), entry.getValue()));
 		}
 	}
 
@@ -68,22 +64,18 @@ public abstract class AbstractWebSocketSession<T> implements NativeWebSocketSess
 
 	@Override
 	public T getNativeSession() {
+		Assert.state(this.nativeSession != null, "WebSocket session not yet initialized");
 		return this.nativeSession;
 	}
 
 	@SuppressWarnings("unchecked")
 	@Override
-	public <R> R getNativeSession(Class<R> requiredType) {
-		if (requiredType != null) {
-			if (requiredType.isInstance(this.nativeSession)) {
-				return (R) this.nativeSession;
-			}
-		}
-		return null;
+	public <R> @Nullable R getNativeSession(@Nullable Class<R> requiredType) {
+		return (requiredType == null || requiredType.isInstance(this.nativeSession) ? (R) this.nativeSession : null);
 	}
 
 	public void initializeNativeSession(T session) {
-		Assert.notNull(session, "session must not be null");
+		Assert.notNull(session, "WebSocket session must not be null");
 		this.nativeSession = session;
 	}
 
@@ -93,24 +85,23 @@ public abstract class AbstractWebSocketSession<T> implements NativeWebSocketSess
 
 	@Override
 	public final void sendMessage(WebSocketMessage<?> message) throws IOException {
-
 		checkNativeSessionInitialized();
 
 		if (logger.isTraceEnabled()) {
 			logger.trace("Sending " + message + ", " + this);
 		}
 
-		if (message instanceof TextMessage) {
-			sendTextMessage((TextMessage) message);
+		if (message instanceof TextMessage textMessage) {
+			sendTextMessage(textMessage);
 		}
-		else if (message instanceof BinaryMessage) {
-			sendBinaryMessage((BinaryMessage) message);
+		else if (message instanceof BinaryMessage binaryMessage) {
+			sendBinaryMessage(binaryMessage);
 		}
-		else if (message instanceof PingMessage) {
-			sendPingMessage((PingMessage) message);
+		else if (message instanceof PingMessage pingMessage) {
+			sendPingMessage(pingMessage);
 		}
-		else if (message instanceof PongMessage) {
-			sendPongMessage((PongMessage) message);
+		else if (message instanceof PongMessage pongMessage) {
+			sendPongMessage(pongMessage);
 		}
 		else {
 			throw new IllegalStateException("Unexpected WebSocketMessage type: " + message);
@@ -124,6 +115,7 @@ public abstract class AbstractWebSocketSession<T> implements NativeWebSocketSess
 	protected abstract void sendPingMessage(PingMessage message) throws IOException;
 
 	protected abstract void sendPongMessage(PongMessage message) throws IOException;
+
 
 	@Override
 	public final void close() throws IOException {
